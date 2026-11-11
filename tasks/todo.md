@@ -1,6 +1,6 @@
 # Implementation backlog
 
-11 November 2026 · All implementation work is pending
+11 November 2026 · Design package complete; P0.1 editor experiment in progress; release work remains pending
 
 The confirmed product scope and proposed architecture are in [the plan](plan.md). Tasks below are ordered by dependency. File paths are proposed module locations, not files that already exist. Each item should fit a focused change touching roughly 3–5 implementation/test files; split further if it exceeds that boundary. Scaffolding and broad release checkpoints may require several such changes.
 

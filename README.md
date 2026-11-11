@@ -11,4 +11,8 @@ Privacy-first, self-hosted notes and multilingual meetings. Working name: Mindma
 - [Issue manifest](tasks/github-issues.json): 117 specific tasks spanning design, the first release, Projects, and later native/hosted work.
 - [GitHub repository](https://github.com/grejojoby/mindmax) and [issues](https://github.com/grejojoby/mindmax/issues).
 
-This workspace contains planning documents and a local design review gallery. The application has not been implemented or benchmarked. Technical choices and performance thresholds are proposed; confirmed requirements came from the interview. The repository is private while the open-source license and publication details are being settled.
+The first implementation is a [local editor experiment](prototypes/server/README.md): a rich-text editor, device persistence, explicit sync, and conflict review. It is a disposable P0.1 prototype for synthetic notes, not a production self-hosted release. The remaining application and AI features have not been implemented or benchmarked.
+
+See the [prototype verification record](docs/editor-prototype-verification.md) for tests, browser evidence and remaining checks. The [published issue index](docs/github-issues/README.md) links every task, including Projects as the first phase after release.
+
+Technical choices and performance thresholds are proposed; confirmed requirements came from the interview. The repository is private while the open-source license and publication details are being settled.
