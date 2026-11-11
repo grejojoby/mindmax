@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('meeting_validate', HERE / 'validate.py')
@@ -37,6 +38,28 @@ class ManifestTests(unittest.TestCase):
         self.meeting['permissions']['external_audio'] = True
         self.assertEqual(validator.validate(self.manifest, scope='external-audio')['errors'], [])
         self.assertIn('external_text', '\n'.join(validator.validate(self.manifest, scope='external-text')['errors']))
+
+    def test_denied_permissions_never_open_sample_bytes(self):
+        for denial in ('consent', 'allowed_use', 'local', 'external-audio', 'external-text'):
+            with self.subTest(denial=denial), tempfile.TemporaryDirectory() as tmp:
+                manifest = copy.deepcopy(self.manifest)
+                meeting = manifest['meetings'][0]
+                permission = meeting['permissions']
+                scope = 'local'
+                if denial == 'consent':
+                    meeting['source']['kind'] = 'real_audio'
+                elif denial == 'allowed_use':
+                    permission['allowed_uses'] = []
+                elif denial == 'local':
+                    permission['local_processing'] = False
+                else:
+                    scope = denial
+                # No source exists: opening it at all would breach the permission gate.
+                with patch.object(Path, 'open', side_effect=PermissionError('sample must stay unread')) as open_file:
+                    report = validator.validate(manifest, Path(tmp), scope)
+                self.assertFalse(report['manifest_valid'])
+                self.assertTrue(report['errors'])
+                open_file.assert_not_called()
 
     def test_real_audio_requires_consent_and_evaluation_use(self):
         self.meeting['source']['kind'] = 'real_audio'

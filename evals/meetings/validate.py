@@ -84,21 +84,26 @@ def validate(manifest, asset_root=None, scope='local'):
             fail('duplicate meeting ID')
         seen_meetings.add(mid)
         source, permission = meeting['source'], meeting['permissions']
+        source_authorized = True
         if source['kind'] == 'real_audio':
             real.append(meeting)
             if permission['participant_consent'] != 'granted':
                 fail('real audio needs granted participant consent')
+                source_authorized = False
         elif permission['participant_consent'] != 'not_applicable_synthetic':
             fail('synthetic text must be explicitly marked synthetic consent')
+            source_authorized = False
         if 'evaluation' not in permission['allowed_uses'] or not permission['local_processing']:
             fail('evaluation allowed use and local processing permission required')
+            source_authorized = False
         if scope != 'local' and not permission[scope.replace('-', '_')]:
             fail(f'{scope.replace("-", "_")} permission required for requested scope')
+            source_authorized = False
         # A true external flag records permission; this checker never exercises it.
         path = PurePosixPath(source['path'])
         if path.is_absolute() or '..' in path.parts or '\\' in source['path'] or ':' in source['path'] or source['path'] in ('', '.'):
             fail('source path must be relative, local, and stay within the asset root')
-        elif asset_root is not None:
+        elif asset_root is not None and source_authorized:
             root = Path(asset_root).resolve()
             target = (root / source['path']).resolve()
             if not target.is_relative_to(root):

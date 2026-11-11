@@ -24,8 +24,9 @@ python3 -B evals/meetings/validate.py /private-corpus/manifest.json --asset-root
 ```
 
 `--asset-root` explicitly enables reading local source files and checking SHA-256
-in bounded chunks. Paths must remain within that directory, including after symlink
-resolution. Without it, only reference syntax and hash format are checked. Never
+in bounded chunks. A sample denied consent, evaluation use, local processing, or
+the requested external scope is rejected without opening its source bytes. Paths
+must remain within that directory, including after symlink resolution. Without it, only reference syntax and hash format are checked. Never
 use a passing default check as proof a recording exists or its bytes were verified.
 
 `--scope external-audio` or `--scope external-text` checks the corresponding explicit
