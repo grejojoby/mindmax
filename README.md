@@ -11,7 +11,15 @@ Privacy-first, self-hosted notes and multilingual meetings. Working name: Mindma
 - [Issue manifest](tasks/github-issues.json): 117 specific tasks spanning design, the first release, Projects, and later native/hosted work.
 - [GitHub repository](https://github.com/grejojoby/mindmax) and [issues](https://github.com/grejojoby/mindmax/issues).
 
-The first implementation is a [local editor experiment](prototypes/server/README.md): a rich-text editor, device persistence, explicit sync, and conflict review. It is a disposable P0.1 prototype for synthetic notes, not a production self-hosted release. The remaining application and AI features have not been implemented or benchmarked.
+The first implementation is a [local editor experiment](prototypes/server/README.md): a rich-text editor, device persistence, explicit sync, and conflict review. It is a disposable P0.1 prototype for synthetic notes, not a production self-hosted release.
+
+Parallel evaluation work now includes:
+
+- [Editor recovery checks](docs/evaluations/editor-recovery.md) and the [v1 sync decision](docs/decisions/0001-offline-sync.md), supported by a runnable Yjs comparison.
+- [Search storage measurements](docs/evaluations/search-storage.md): 100,000 synthetic chunks, float32/half precision, exact/HNSW retrieval and permission checks within a 2-core/4 GB database container. Full-scale and multilingual semantic quality remain unqualified.
+- [Meeting corpus validator](evals/meetings/README.md): permissions, private file hashes, heldout splits and annotation evidence. Real consented audio and bilingual review are still required; no speech accuracy is claimed.
+
+The production application, meeting pipeline and AI provider integrations remain pending. See the [current implementation status](docs/evaluations/README.md) for completed work and remaining gates.
 
 See the [prototype verification record](docs/editor-prototype-verification.md) for tests, browser evidence and remaining checks. The [published issue index](docs/github-issues/README.md) links every task, including Projects as the first phase after release.
 

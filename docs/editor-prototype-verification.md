@@ -16,6 +16,14 @@ A React/Tiptap editor stores notes and pending save requests in IndexedDB. A loo
 
 ## Browser walkthrough
 
+This initial manual record is retained for provenance. The later
+[repeatable browser evaluation](evaluations/editor-recovery.md) adds two
+same-origin isolated browser contexts, a verified 320 px viewport, exact lost
+response retries, all conflict choices, server restart, synthetic composition,
+and a single-writer safeguard for same-profile tabs. It supersedes the initial
+two-profile and viewport gaps below. The [Yjs comparison and sync decision](decisions/0001-offline-sync.md)
+are also complete as experiments.
+
 Used the built-in browser because the Aside connection was unavailable. Synthetic notes were kept outside the repository.
 
 1. Created a note containing Devanagari and Roman Hinglish, saved locally, synced, and reloaded.
@@ -31,11 +39,10 @@ The walkthrough found that changing Tiptap editability emitted a content-update 
 
 ## Still required for P0.1 and release
 
-- Real two-profile/device testing beyond the isolated-origin walkthrough.
-- Hindi keyboard composition/IME verification; inserting Hindi text does not prove composition handling.
-- Yjs comparison and the final sync architecture decision.
+- A human usability walkthrough and real-device coverage beyond automated isolated browser contexts.
+- Native OS Hindi keyboard/IME verification; the automated composition check does not prove native keyboard behavior.
 - Offline app-shell caching: this prototype supports editing an already loaded page, not opening a fresh page without the server.
-- Multi-tab coordination, production identity/authorization, PostgreSQL persistence, safe upgrades and backup recovery.
-- Full keyboard/screen-reader/zoom/320-pixel application testing and measured resource targets.
+- Production identity/authorization, PostgreSQL persistence, safe upgrades and backup recovery. The prototype now prevents concurrent participating tabs from editing the same browser store.
+- Full keyboard/screen-reader/zoom testing and measured resource targets. The 320-pixel automated overflow check is complete for the tested editor state.
 
 No AI provider, speech accuracy, meeting pipeline, project feature, Docker package, native Linux installer or Apple client is complete because this experiment exists.
