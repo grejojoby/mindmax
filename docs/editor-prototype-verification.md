@@ -11,7 +11,7 @@ A React/Tiptap editor stores notes and pending save requests in IndexedDB. A loo
 - 11 Go tests pass with the race detector. They cover durable retry after restart, competing edits, mutation-ID reuse, failed writes, input and size limits, invalid disk state, private responses, host/origin restrictions and the supported document grammar.
 - 11 frontend tests pass. They cover pending-request recovery, preserving both conflict versions, saving a copy, newer local edits during retries, clean-server refresh versus dirty local state, failed persistence, malformed responses, schema-invalid documents, exact response revisions and valid links.
 - Go vet and the server build pass.
-- The production-mode editor asset build passes. Its approximately 643 kB JavaScript bundle produces a Vite size warning; this disposable spike has not been optimized for the release performance budget.
+- The production-mode editor asset build passes. After the tab safeguard, its approximately 646 kB JavaScript bundle produces a Vite size warning; this disposable spike has not been optimized for the release performance budget.
 - npm's official-registry audit reported zero known vulnerabilities after dependency updates. This is not a security certification.
 
 ## Browser walkthrough

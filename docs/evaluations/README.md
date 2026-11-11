@@ -26,6 +26,23 @@ Automatic co-editing remains future work. Meeting transcription/summarization an
 provider subscription connections are not implemented by these evaluation tools.
 P0.3 and P0.5, and the overall Phase 0 checkpoint, remain open.
 
+## Integration verification
+
+All four implementation streams were reviewed and merged into `main`. Checks on
+the integrated tree passed: 11 Go tests with the race detector and Go vet; 11
+frontend unit tests; three real-browser recovery tests; five sync-comparison tests;
+20 meeting-manifest tests; and eight search harness tests. The independent search
+report verifier checked all 432 vector cases and 18 keyword cases. The targeted
+PostgreSQL NULL-permission regression also passed in the search worktree before
+merge; the large measured run was not repeated after the validator-only fix.
+
+The editor builds successfully. Its approximately 646 kB JavaScript bundle still
+produces a size warning; it is not yet within a validated production performance
+budget. Fresh pinned dependency installs with lifecycle scripts disabled passed,
+and npm reported zero known vulnerabilities for both editor and sync experiments.
+These checks do not establish production security, model accuracy or release
+readiness. No acceptance criteria were reduced to close Phase 0 issues.
+
 The next automated work can extend the search evaluation and provider capability
 checks. The native keyboard/usability check and private corpus collection require
 human evidence. Projects remain Phase 7, first after the initial release and before
