@@ -13,7 +13,7 @@ Open the loopback URL printed by Vite. Its `/api` proxy targets `127.0.0.1:8787`
 
 Create and edit notes locally; Sync sends the selected note. Load server notes retrieves notes not yet present on this device. Changes and pending requests persist in IndexedDB before a save/sync claim. A lost response retries the same mutation ID. Conflicts preserve both versions and offer explicit choices. After keeping this device version, press Sync again. A saved copy is a separate unsynced note; the original conflict remains.
 
-Offline editing works while the page is loaded, subject to browser storage availability. There is no offline app shell or guarantee that a fresh page load works without network access. Browser storage may be cleared. This spike is not a backup or security boundary. It does not synchronize automatically, merge text, delete, share, handle multi-tab concurrent editing, or resolve account isolation. Native OS Hindi IME testing, multi-tab coordination, and the comparison with a Yjs approach remain pending.
+Offline editing works while the page is loaded, subject to browser storage availability. There is no offline app shell or guarantee that a fresh page load works without network access. Browser storage may be cleared. This spike is not a backup or security boundary. It does not synchronize automatically, merge text, delete, share, or resolve account isolation. One tab per browser profile and origin can open the editor at a time; another must reload after the writer closes. Browsers without Web Locks cannot open the editor. Native OS Hindi IME testing remains pending. See the [sync comparison](../sync-comparison/README.md) and [architecture decision](../../docs/decisions/0001-offline-sync.md).
 
 
 ## Browser recovery evaluation
