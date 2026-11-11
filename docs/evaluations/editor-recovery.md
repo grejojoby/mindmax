@@ -1,0 +1,11 @@
+# Editor recovery evaluation
+
+11 November 2026 · P0.1 experiment, synthetic content
+
+The reproducible `npm run test:browser` suite uses Playwright Core with two isolated Chromium browser contexts against one real Go server on `127.0.0.1:8791`, with a unique scratch state directory. The editor README documents prerequisites and commands. On this workstation, `npm ci --ignore-scripts`, the 11 frontend unit tests, the production build, and the browser suite passed. The build retained its existing bundle-size warning.
+
+The browser run verified local note persistence across reload; independent device edits producing a conflict whose two versions survive reload; keeping the device version and syncing again; keeping the server version; and saving a copy while the original remains conflicted. It dropped a response after the server processed a save, reloaded, retried, and compared the complete request bodies for equality. It edited while offline, reconnected, synced, restarted the server, and loaded the result in the second context. At a 320 CSS-pixel viewport it checked no document overflow, a keyboard focus transition, and a visible offline indicator. The indicator had previously been hidden at that width; the layout now retains it.
+
+The browser also used Chrome DevTools Protocol `Input.imeSetComposition` and `Input.insertText` to exercise a synthetic Devanagari composition and confirmed it persisted across reload. This is not a native operating-system Hindi input method test; human verification with an actual Hindi IME remains required. The keyboard check is not a complete accessibility or screen-reader audit.
+
+Boundaries: this is a disposable single-user prototype, not a backup. Offline editing assumes an already loaded page; there is no offline app shell. Browser storage can be unavailable or cleared, and the existing export path only appears after a storage write fails. The browser suite does not simulate disk-full IndexedDB failures, abrupt power loss, browser eviction, or two tabs editing the same IndexedDB note. Multi-tab coordination is not implemented: concurrent same-device tabs can overwrite each other's local state, so use one tab and do not infer safe multi-tab recovery from the two independent contexts. Production identity, authorization, backup and the sync architecture decision remain open.
