@@ -1,0 +1,563 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mindmax:meeting-manifest:1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "1.0"
+      ]
+    },
+    "corpus_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "meetings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/meeting"
+      },
+      "minItems": 0,
+      "uniqueItems": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "corpus_id",
+    "meetings"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "source": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "real_audio",
+            "synthetic_text"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "kind",
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "permissions": {
+      "type": "object",
+      "properties": {
+        "participant_consent": {
+          "enum": [
+            "granted",
+            "not_applicable_synthetic"
+          ]
+        },
+        "consent_record_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "allowed_uses": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "evaluation",
+              "training"
+            ]
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "local_processing": {
+          "type": "boolean"
+        },
+        "external_audio": {
+          "type": "boolean"
+        },
+        "external_text": {
+          "type": "boolean"
+        },
+        "retention_days": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "permission_record_ref": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "participant_consent",
+        "consent_record_ref",
+        "allowed_uses",
+        "local_processing",
+        "external_audio",
+        "external_text",
+        "retention_days",
+        "permission_record_ref"
+      ],
+      "additionalProperties": false
+    },
+    "speaker": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "participant_id": {
+          "type": "string",
+          "pattern": "^p-[a-f0-9]{16}$"
+        }
+      },
+      "required": [
+        "id",
+        "participant_id"
+      ],
+      "additionalProperties": false
+    },
+    "span": {
+      "type": "object",
+      "properties": {
+        "start_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end_seconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "start_seconds",
+        "end_seconds"
+      ],
+      "additionalProperties": false
+    },
+    "turn": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "start_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "speaker_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "original_text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "English",
+              "Hindi"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "overlap": {
+          "type": "boolean"
+        },
+        "uncertain": {
+          "type": "boolean"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "start_seconds",
+        "end_seconds",
+        "speaker_id",
+        "original_text",
+        "languages",
+        "overlap",
+        "uncertain",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    "switch": {
+      "type": "object",
+      "properties": {
+        "start_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "speaker_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "English",
+              "Hindi"
+            ]
+          },
+          "minItems": 2,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "start_seconds",
+        "end_seconds",
+        "speaker_id",
+        "languages"
+      ],
+      "additionalProperties": false
+    },
+    "deadline": {
+      "type": "object",
+      "properties": {
+        "original_phrase": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "normalized_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "original_phrase",
+        "normalized_date",
+        "evidence_ids"
+      ],
+      "additionalProperties": false
+    },
+    "action": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owner_speaker_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "owner_evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "deadline": {
+          "$ref": "#/$defs/deadline"
+        },
+        "uncertain": {
+          "type": "boolean"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "owner_speaker_id",
+        "owner_evidence_ids",
+        "deadline",
+        "uncertain",
+        "evidence_ids"
+      ],
+      "additionalProperties": false
+    },
+    "conclusion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "agreed",
+            "conditional",
+            "rejected",
+            "unresolved"
+          ]
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0,
+          "uniqueItems": false
+        },
+        "supersedes_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "uncertain": {
+          "type": "boolean"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "kind",
+        "conditions",
+        "supersedes_ids",
+        "uncertain",
+        "evidence_ids"
+      ],
+      "additionalProperties": false
+    },
+    "annotation": {
+      "type": "object",
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "bilingual_adjudicated"
+          ]
+        },
+        "review_record_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "turns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/turn"
+          },
+          "minItems": 1,
+          "uniqueItems": false
+        },
+        "overlap_spans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/span"
+          },
+          "minItems": 0,
+          "uniqueItems": false
+        },
+        "code_switch_spans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/switch"
+          },
+          "minItems": 0,
+          "uniqueItems": false
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/action"
+          },
+          "minItems": 0,
+          "uniqueItems": false
+        },
+        "conclusions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/conclusion"
+          },
+          "minItems": 0,
+          "uniqueItems": false
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "review_status",
+        "review_record_ref",
+        "turns",
+        "overlap_spans",
+        "code_switch_spans",
+        "actions",
+        "conclusions",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    "meeting": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "discussion_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "dev",
+            "heldout"
+          ]
+        },
+        "language": {
+          "enum": [
+            "English",
+            "Hindi",
+            "Hinglish"
+          ]
+        },
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 7200
+        },
+        "meeting_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "permissions": {
+          "$ref": "#/$defs/permissions"
+        },
+        "speakers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/speaker"
+          },
+          "minItems": 2,
+          "maxItems": 8
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "clean",
+              "indian_english",
+              "room_echo",
+              "quiet_speakers",
+              "interruptions",
+              "similar_voices",
+              "technical_vocabulary",
+              "names",
+              "amounts",
+              "dates",
+              "overlap",
+              "code_switching",
+              "silence",
+              "background_media"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "annotation": {
+          "$ref": "#/$defs/annotation"
+        }
+      },
+      "required": [
+        "id",
+        "discussion_id",
+        "split",
+        "language",
+        "duration_seconds",
+        "meeting_date",
+        "timezone",
+        "source",
+        "permissions",
+        "speakers",
+        "conditions",
+        "annotation"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
