@@ -12,3 +12,4 @@ coverage/
 /models/
 /recordings/
 /fixtures/private/
+/.worktrees/
