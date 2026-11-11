@@ -1,0 +1,54 @@
+{
+  "scope": "Synthetic sync-engine experiment, not a rich-text integration or application capacity benchmark",
+  "runtime": "v24.16.0",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "yjsVersion": "13.6.33",
+  "scenarios": {
+    "independent": {
+      "converged": true,
+      "merged": [
+        "device A · नमस्ते। Draft Friday tak bhejna hai. काम जारी है।",
+        "device B · Security review is pending."
+      ],
+      "reloaded": [
+        "device A · नमस्ते। Draft Friday tak bhejna hai. काम जारी है।",
+        "device B · Security review is pending."
+      ]
+    },
+    "deadline": {
+      "converged": true,
+      "merged": "Send on MondayTuesday."
+    },
+    "deletedBlock": {
+      "converged": true,
+      "visibleBlock": false,
+      "offlineEditBeforeMerge": "नमस्ते। Draft Friday tak bhejna hai. unacknowledged edit"
+    },
+    "title": {
+      "converged": true,
+      "visibleTitle": "Research A",
+      "originalTitles": [
+        "Research A",
+        "Research B"
+      ]
+    }
+  },
+  "payloadMeasurement": {
+    "edits": 500,
+    "initialStateBytes": 44419,
+    "finalStateBytes": 45419,
+    "stateVectorBytes": 9,
+    "updateBytes": 11500,
+    "snapshotRequestBytes": 22546140,
+    "combinedLoopMs": 40.21,
+    "restartMatches": true
+  },
+  "caveats": [
+    "Client IDs are random: the chosen scalar value and replacement ordering may vary.",
+    "Payload bytes exclude transport framing, acknowledgements, state-vector handshakes and database history.",
+    "The timed loop combines CRDT editing and JSON snapshot serialization; it is not a speed comparison.",
+    "Y.Text and nested Y.Map are tested; ProseMirror/Yjs binding, native input methods and mobile memory are not.",
+    "Deleted or overwritten visible content needs an application recovery policy even when replicas converge."
+  ]
+}

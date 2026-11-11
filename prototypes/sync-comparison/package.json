@@ -1,0 +1,13 @@
+{
+  "name": "mindmax-sync-comparison",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test comparison.test.mjs",
+    "evaluate": "node evaluate.mjs"
+  },
+  "packageManager": "npm@11.13.0",
+  "dependencies": {
+    "yjs": "13.6.33"
+  }
+}
