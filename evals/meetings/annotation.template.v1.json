@@ -1,0 +1,99 @@
+{
+  "review_status": "draft",
+  "review_record_ref": null,
+  "turns": [
+    {
+      "id": "turn-1",
+      "start_seconds": 0,
+      "end_seconds": 4,
+      "speaker_id": "speaker-1",
+      "original_text": "Draft Friday tak?",
+      "languages": [
+        "English",
+        "Hindi"
+      ],
+      "overlap": false,
+      "uncertain": false,
+      "revision": 1
+    },
+    {
+      "id": "turn-2",
+      "start_seconds": 5,
+      "end_seconds": 10,
+      "speaker_id": "speaker-2",
+      "original_text": "Friday nahi, Monday tak bhej dunga.",
+      "languages": [
+        "English",
+        "Hindi"
+      ],
+      "overlap": false,
+      "uncertain": false,
+      "revision": 1
+    },
+    {
+      "id": "turn-3",
+      "start_seconds": 11,
+      "end_seconds": 18,
+      "speaker_id": "speaker-1",
+      "original_text": "Option B, security review ke baad.",
+      "languages": [
+        "English",
+        "Hindi"
+      ],
+      "overlap": false,
+      "uncertain": false,
+      "revision": 1
+    }
+  ],
+  "overlap_spans": [],
+  "code_switch_spans": [
+    {
+      "start_seconds": 5,
+      "end_seconds": 10,
+      "speaker_id": "speaker-2",
+      "languages": [
+        "English",
+        "Hindi"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "action-1",
+      "text": "Send the draft by Monday.",
+      "owner_speaker_id": "speaker-2",
+      "owner_evidence_ids": [
+        "turn-2"
+      ],
+      "deadline": {
+        "original_phrase": "Monday tak",
+        "normalized_date": null,
+        "evidence_ids": [
+          "turn-1",
+          "turn-2"
+        ]
+      },
+      "uncertain": false,
+      "evidence_ids": [
+        "turn-1",
+        "turn-2"
+      ]
+    }
+  ],
+  "conclusions": [
+    {
+      "id": "decision-1",
+      "text": "Option B is conditional on security review.",
+      "kind": "conditional",
+      "conditions": [
+        "Security review completed"
+      ],
+      "supersedes_ids": [],
+      "uncertain": false,
+      "evidence_ids": [
+        "turn-3"
+      ]
+    }
+  ],
+  "revision": 1
+}
