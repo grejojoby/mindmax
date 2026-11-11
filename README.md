@@ -18,8 +18,10 @@ Parallel evaluation work now includes:
 - [Editor recovery checks](docs/evaluations/editor-recovery.md) and the [v1 sync decision](docs/decisions/0001-offline-sync.md), supported by a runnable Yjs comparison.
 - [Search storage measurements](docs/evaluations/search-storage.md): 100,000 synthetic chunks, float32/half precision, exact/HNSW retrieval and permission checks within a 2-core/4 GB database container. Full-scale and multilingual semantic quality remain unqualified.
 - [Meeting corpus validator](evals/meetings/README.md): permissions, private file hashes, heldout splits and annotation evidence. Real consented audio and bilingual review are still required; no speech accuracy is claimed.
+- [Provider connection probe](prototypes/providers/README.md) and [eligibility research](docs/evaluations/provider-eligibility.md): default-off synthetic API checks for OpenRouter, FastRouter and Anthropic, with separate subscription-integration gates. Live credentials and provider approvals remain unverified.
+- [Multilingual search scorer](docs/evaluations/search-quality.md): current-source and permission checks, complete query coverage, and separate English/Hindi/Hinglish metrics. Fabricated label replay tests scoring mechanics; it does not establish model quality.
 
-The production application, meeting pipeline and AI provider integrations remain pending. See the [current implementation status](docs/evaluations/README.md) for completed work and remaining gates.
+The production application, meeting pipeline and in-app AI provider integrations remain pending. See the [current implementation status](docs/evaluations/README.md) for completed work and remaining gates.
 
 See the [prototype verification record](docs/editor-prototype-verification.md) for tests, browser evidence and remaining checks. The [published issue index](docs/github-issues/README.md) links every task, including Projects as the first phase after release.
 

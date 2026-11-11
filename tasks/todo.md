@@ -1,6 +1,6 @@
 # Implementation backlog
 
-11 November 2026 · Design package complete; P0.1/P0.2/P0.4 evaluation work implemented; qualification gates remain open
+11 November 2026 · Design complete; P0.1/P0.2/P0.4/P0.5 evaluation tooling implemented; qualification gates remain open
 
 The confirmed product scope and proposed architecture are in [the plan](plan.md). Tasks below are ordered by dependency. File paths are proposed module locations, not files that already exist. Each item should fit a focused change touching roughly 3–5 implementation/test files; split further if it exceeds that boundary. Scaffolding and broad release checkpoints may require several such changes.
 
@@ -9,7 +9,8 @@ The confirmed product scope and proposed architecture are in [the plan](plan.md)
 Current evidence is linked in the [evaluation status](../docs/evaluations/README.md).
 The editor has repeatable browser recovery checks and a recorded sync decision;
 the meeting manifest has an executable validator; search has a measured
-100,000-chunk synthetic subset. These milestones remain unchecked until their
+100,000-chunk synthetic subset. Provider eligibility research and default-off API
+checks are implemented, alongside a multilingual scoring contract. These milestones remain unchecked until their
 human, real-corpus and full-scale acceptance criteria pass.
 
 - [ ] P0.1 — Evaluate the editor and offline recovery model. Build a disposable note editor that persists changes, disconnects, and reconnects across two browser profiles. Compare explicit revision conflicts with an early Yjs option. Acceptance: neither side's edits disappear; conflict recovery is understandable; Hindi composition input works. Verify: browser fault/reconnect tests and a recorded usability walkthrough. Depends: none. Likely area: prototypes/editor, prototypes/sync, docs/decisions.

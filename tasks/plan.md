@@ -231,6 +231,13 @@ Proposed default: retain source audio for 30 days after successful processing, c
 
 ### Separate model access from subscription access
 
+The [current eligibility assessment](../docs/evaluations/provider-eligibility.md)
+records documented deployment and approval boundaries. A
+[standalone synthetic probe](../prototypes/providers/README.md) now implements
+default-off, fixed-destination text API checks; it does not enable subscription
+logins or establish live account/retention behavior. Application integration and
+all unavailable approval-dependent paths remain separately gated.
+
 | Connection | Planned route | Shipping condition |
 | --- | --- | --- |
 | OpenRouter | API adapter, streaming, tool calls where supported, budgets and explicit provider routing | Verify capabilities for selected models and privacy settings. |
