@@ -40,20 +40,30 @@
       "number": 4,
       "url": "https://github.com/grejojoby/mindmax/issues/4",
       "title": "[P0.1] Evaluate the editor and offline recovery model",
-      "body_sha256": "8a5ac0ad92d3f930f57b931e1e92a41f6e615c83783531097b4280d385543a86",
-      "source_body_sha256": "30f3f0a949586770588be9b9608c0f0012c939823a75599e3cb4f95b2a146a4c",
+      "body_sha256": "29aeaf8fdb6b135497e7610d2b8c38c42848af8e44826d8a9dc6baeaac9dd1ed",
+      "source_body_sha256": "3b4e1763a74a4be4e461a36c41e5dc76b0b8a7d775d21a45203cd398f736cc8e",
       "created_at": "2026-11-11T06:48:13Z",
-      "publication_status": "created"
+      "publication_status": "created",
+      "initial_body_sha256": "8a5ac0ad92d3f930f57b931e1e92a41f6e615c83783531097b4280d385543a86",
+      "initial_source_body_sha256": "30f3f0a949586770588be9b9608c0f0012c939823a75599e3cb4f95b2a146a4c",
+      "evidence_source_commit": "e3d085233be6fe88a63bcf83a3a9e25c83295f0f",
+      "last_updated_at": "2026-11-11T13:03:12Z",
+      "evidence_update_status": "verified-open"
     },
     {
       "id": "P0.2",
       "number": 5,
       "url": "https://github.com/grejojoby/mindmax/issues/5",
       "title": "[P0.2] Assemble the meeting evaluation manifest",
-      "body_sha256": "4488ce1335be6eec8f7afc4257d6ffa888e2d1cdf736a266fe79be17f97a2092",
-      "source_body_sha256": "b401f5036df27e3c82584dd2200faec894d2c783b745875669695f307135ae50",
+      "body_sha256": "25541ac83996477a4a0e995db094af92ca8194ae2819310eea3ac4a46f6346b5",
+      "source_body_sha256": "307e373f467d4136f7a1da721979f5a799cb1e88888349558490f6d284ba65d8",
       "created_at": "2026-11-11T06:48:15Z",
-      "publication_status": "created"
+      "publication_status": "created",
+      "initial_body_sha256": "4488ce1335be6eec8f7afc4257d6ffa888e2d1cdf736a266fe79be17f97a2092",
+      "initial_source_body_sha256": "b401f5036df27e3c82584dd2200faec894d2c783b745875669695f307135ae50",
+      "evidence_source_commit": "e3d085233be6fe88a63bcf83a3a9e25c83295f0f",
+      "last_updated_at": "2026-11-11T13:03:14Z",
+      "evidence_update_status": "verified-open"
     },
     {
       "id": "P0.3",
@@ -70,10 +80,15 @@
       "number": 7,
       "url": "https://github.com/grejojoby/mindmax/issues/7",
       "title": "[P0.4] Benchmark retrieval representations",
-      "body_sha256": "d49def1ce39520e704c6317db615786be01a9a97bd866a585e239c5a7f2a1229",
-      "source_body_sha256": "5898b46549965bce8ac3a5dd58e5ed1bf120dae68661675669c51f41049b684f",
+      "body_sha256": "a35407857f3d3183dc7b1c305ebecaa584af38da49b162984af9699fe3da8a4e",
+      "source_body_sha256": "a8197e50e3015eab78cedca225e41793844320c1383ae7f372b8e25e4716a8da",
       "created_at": "2026-11-11T06:48:20Z",
-      "publication_status": "created"
+      "publication_status": "created",
+      "initial_body_sha256": "d49def1ce39520e704c6317db615786be01a9a97bd866a585e239c5a7f2a1229",
+      "initial_source_body_sha256": "5898b46549965bce8ac3a5dd58e5ed1bf120dae68661675669c51f41049b684f",
+      "evidence_source_commit": "e3d085233be6fe88a63bcf83a3a9e25c83295f0f",
+      "last_updated_at": "2026-11-11T13:03:17Z",
+      "evidence_update_status": "verified-open"
     },
     {
       "id": "P0.5",
