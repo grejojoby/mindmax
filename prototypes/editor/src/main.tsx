@@ -206,6 +206,26 @@ function App() {
   </div>
 }
 function textContent(node: JSONContent): string { return [node.text ?? '', ...(node.content ?? []).map(textContent)].filter(Boolean).join('\n') }
-createRoot(document.getElementById('root')!).render(<React.StrictMode>
-  <App />
-</React.StrictMode>)
+const root = createRoot(document.getElementById('root')!)
+function blocked(message: string) {
+  root.render(<main><article className="empty" role="alert">
+    <h1>Editor unavailable</h1>
+    <p>{message}</p>
+    <button className="sync" onClick={() => window.location.reload()}>Reload editor</button>
+  </article></main>)
+}
+
+// Hold the exclusive lock for this page's lifetime. A blocked tab must reload
+// and acquire it before reading storage, so it never writes a stale snapshot.
+if (!navigator.locks) {
+  blocked('This browser cannot coordinate editor tabs. Use a browser that supports Web Locks.')
+} else {
+  navigator.locks.request('mindmax-editor-writer', { ifAvailable: true }, async lock => {
+    if (!lock) {
+      blocked('This workspace is open in another tab. Close that tab, then reload this editor.')
+      return
+    }
+    root.render(<React.StrictMode><App /></React.StrictMode>)
+    await new Promise<void>(() => {})
+  }).catch(() => blocked('The editor could not coordinate tabs. Reload to try again.'))
+}
