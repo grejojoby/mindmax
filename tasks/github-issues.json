@@ -2,7 +2,7 @@
   "version": 1,
   "product": "Mindmax",
   "generated_at": "2026-11-11",
-  "state": "prepared-not-published",
+  "state": "published",
   "source_files": [
     "tasks/plan.md",
     "tasks/todo.md",
@@ -16,7 +16,11 @@
       "body": "<!-- mindmax-task:D0.1 -->\n\n## Goal\n\nCreate visual mockups before application implementation, using the confirmed notes-first experience and the current design direction.\n\n## Acceptance criteria\n\n- [ ] Show a generous note editor with navigation, note hierarchy, attachments, search, and clear local/server save states.\n- [ ] Show meeting recording and the separate Transcript, Summary, Actions, and Conclusions views with evidence navigation.\n- [ ] Show provider/privacy settings and agent before/after review with selective accept/reject.\n\n## Verification\n\n- [ ] Inspect readable full-size mockups against tasks/plan.md product experience.\n- [ ] Check that UI concepts show English, Hindi, and Hinglish content and avoid implying unimplemented provider eligibility.\n\n## Dependencies\n\nNone\n\n## Likely areas\n\nDesign mockups and review notes; no app implementation\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
       "phase": "Design",
       "scope": "design",
-      "dependencies": []
+      "dependencies": [],
+      "github": {
+        "number": 1,
+        "url": "https://github.com/grejojoby/mindmax/issues/1"
+      }
     },
     {
       "id": "D0.2",
@@ -26,7 +30,11 @@
       "scope": "design",
       "dependencies": [
         "D0.1"
-      ]
+      ],
+      "github": {
+        "number": 2,
+        "url": "https://github.com/grejojoby/mindmax/issues/2"
+      }
     },
     {
       "id": "D0.3",
@@ -36,7 +44,11 @@
       "scope": "design",
       "dependencies": [
         "D0.2"
-      ]
+      ],
+      "github": {
+        "number": 3,
+        "url": "https://github.com/grejojoby/mindmax/issues/3"
+      }
     },
     {
       "id": "P0.1",
@@ -46,7 +58,11 @@
       "scope": "v1",
       "dependencies": [
         "D0.3"
-      ]
+      ],
+      "github": {
+        "number": 4,
+        "url": "https://github.com/grejojoby/mindmax/issues/4"
+      }
     },
     {
       "id": "P0.2",
@@ -54,7 +70,11 @@
       "body": "<!-- mindmax-task:P0.2 -->\n\n## Goal\n\nAssemble the meeting evaluation manifest.\n\n## Acceptance criteria\n\n- [ ] consented samples cover English, Hindi, Hinglish, speaker counts, overlap, and long meetings.\n- [ ] held-out speakers are separate.\n\n## Verification\n\n- [ ] bilingual annotation review and manifest validation.\n\n## Multilingual meeting contract\n\nCover English, Hindi, and Hinglish, including language switches within a sentence, 2–8 speakers, and the proposed up-to-two-hour envelope. A speaker changing language keeps the same meeting-local identity. Preserve the original transcript; summaries, actions, and conclusions default to English with Hindi/Hinglish output selection. Report quality by language/condition rather than hiding failed slices in an overall average. Apply the critical entity, unsupported owner/deadline, conditional/reversed decision, evidence, and negation gates in `docs/meeting-quality.md`.\n\n## Dependencies\n\nNone\n\n## Likely areas\n\nevals/meetings, docs/meeting-quality.md; audio stays outside Git\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Also `docs/meeting-quality.md`; keep evaluation recordings outside Git.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
       "phase": "P0",
       "scope": "v1",
-      "dependencies": []
+      "dependencies": [],
+      "github": {
+        "number": 5,
+        "url": "https://github.com/grejojoby/mindmax/issues/5"
+      }
     },
     {
       "id": "P0.3",
@@ -64,7 +84,11 @@
       "scope": "v1",
       "dependencies": [
         "P0.2"
-      ]
+      ],
+      "github": {
+        "number": 6,
+        "url": "https://github.com/grejojoby/mindmax/issues/6"
+      }
     },
     {
       "id": "P0.4",
@@ -72,7 +96,11 @@
       "body": "<!-- mindmax-task:P0.4 -->\n\n## Goal\n\nBenchmark retrieval representations.\n\n## Acceptance criteria\n\n- [ ] 100k-document/500k-chunk corpus supports permission-scoped keyword and semantic retrieval.\n- [ ] compare exact/HNSW and float32/half precision.\n- [ ] include Hindi and Hinglish queries.\n\n## Verification\n\n- [ ] repeatable load run and labelled-query score report on the 2-core/4 GB limit.\n\n## Dependencies\n\nNone\n\n## Likely areas\n\nprototypes/search, evals/search, docs/decisions\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
       "phase": "P0",
       "scope": "v1",
-      "dependencies": []
+      "dependencies": [],
+      "github": {
+        "number": 7,
+        "url": "https://github.com/grejojoby/mindmax/issues/7"
+      }
     },
     {
       "id": "P0.5",
@@ -80,7 +108,11 @@
       "body": "<!-- mindmax-task:P0.5 -->\n\n## Goal\n\nValidate provider connections.\n\n## Acceptance criteria\n\n- [ ] capability/eligibility matrix covers FastRouter, OpenRouter, Claude, Codex/ChatGPT, Cursor, and the speech candidate.\n- [ ] registration/approval gaps are explicit.\n\n## Verification\n\n- [ ] official documentation and opt-in authenticated smoke tests for supported routes; no invented credentials or token scraping.\n\n## Dependencies\n\nNone\n\n## Likely areas\n\nprototypes/providers, docs/decisions\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Recheck official provider documentation for each deployment before implementation; working credentials alone do not establish eligibility.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
       "phase": "P0",
       "scope": "v1",
-      "dependencies": []
+      "dependencies": [],
+      "github": {
+        "number": 8,
+        "url": "https://github.com/grejojoby/mindmax/issues/8"
+      }
     },
     {
       "id": "CP0",
@@ -94,7 +126,11 @@
         "P0.3",
         "P0.4",
         "P0.5"
-      ]
+      ],
+      "github": {
+        "number": 9,
+        "url": "https://github.com/grejojoby/mindmax/issues/9"
+      }
     },
     {
       "id": "P1.1",
@@ -105,7 +141,11 @@
       "dependencies": [
         "CP0",
         "D0.3"
-      ]
+      ],
+      "github": {
+        "number": 10,
+        "url": "https://github.com/grejojoby/mindmax/issues/10"
+      }
     },
     {
       "id": "P1.2",
@@ -115,7 +155,11 @@
       "scope": "v1",
       "dependencies": [
         "P1.1"
-      ]
+      ],
+      "github": {
+        "number": 11,
+        "url": "https://github.com/grejojoby/mindmax/issues/11"
+      }
     },
     {
       "id": "P1.3",
@@ -125,7 +169,11 @@
       "scope": "v1",
       "dependencies": [
         "P1.2"
-      ]
+      ],
+      "github": {
+        "number": 12,
+        "url": "https://github.com/grejojoby/mindmax/issues/12"
+      }
     },
     {
       "id": "P1.4",
@@ -135,7 +183,11 @@
       "scope": "v1",
       "dependencies": [
         "P1.3"
-      ]
+      ],
+      "github": {
+        "number": 13,
+        "url": "https://github.com/grejojoby/mindmax/issues/13"
+      }
     },
     {
       "id": "P1.5",
@@ -145,7 +197,11 @@
       "scope": "v1",
       "dependencies": [
         "P1.3"
-      ]
+      ],
+      "github": {
+        "number": 14,
+        "url": "https://github.com/grejojoby/mindmax/issues/14"
+      }
     },
     {
       "id": "P1.6",
@@ -156,7 +212,11 @@
       "dependencies": [
         "P1.3",
         "P1.5"
-      ]
+      ],
+      "github": {
+        "number": 15,
+        "url": "https://github.com/grejojoby/mindmax/issues/15"
+      }
     },
     {
       "id": "CP1",
@@ -171,7 +231,11 @@
         "P1.4",
         "P1.5",
         "P1.6"
-      ]
+      ],
+      "github": {
+        "number": 16,
+        "url": "https://github.com/grejojoby/mindmax/issues/16"
+      }
     },
     {
       "id": "P2.1",
@@ -182,7 +246,11 @@
       "dependencies": [
         "P1.3",
         "P0.1"
-      ]
+      ],
+      "github": {
+        "number": 17,
+        "url": "https://github.com/grejojoby/mindmax/issues/17"
+      }
     },
     {
       "id": "P2.2",
@@ -192,7 +260,11 @@
       "scope": "v1",
       "dependencies": [
         "P2.1"
-      ]
+      ],
+      "github": {
+        "number": 18,
+        "url": "https://github.com/grejojoby/mindmax/issues/18"
+      }
     },
     {
       "id": "P2.3",
@@ -203,7 +275,11 @@
       "dependencies": [
         "P2.2",
         "P1.6"
-      ]
+      ],
+      "github": {
+        "number": 19,
+        "url": "https://github.com/grejojoby/mindmax/issues/19"
+      }
     },
     {
       "id": "P2.4",
@@ -214,7 +290,11 @@
       "dependencies": [
         "P1.5",
         "P1.6"
-      ]
+      ],
+      "github": {
+        "number": 20,
+        "url": "https://github.com/grejojoby/mindmax/issues/20"
+      }
     },
     {
       "id": "P2.5",
@@ -225,7 +305,11 @@
       "dependencies": [
         "P1.4",
         "P1.5"
-      ]
+      ],
+      "github": {
+        "number": 21,
+        "url": "https://github.com/grejojoby/mindmax/issues/21"
+      }
     },
     {
       "id": "P2.6",
@@ -235,7 +319,11 @@
       "scope": "v1",
       "dependencies": [
         "P2.5"
-      ]
+      ],
+      "github": {
+        "number": 22,
+        "url": "https://github.com/grejojoby/mindmax/issues/22"
+      }
     },
     {
       "id": "P2.7",
@@ -246,7 +334,11 @@
       "dependencies": [
         "P2.5",
         "P2.6"
-      ]
+      ],
+      "github": {
+        "number": 23,
+        "url": "https://github.com/grejojoby/mindmax/issues/23"
+      }
     },
     {
       "id": "CP2",
@@ -262,7 +354,11 @@
         "P2.5",
         "P2.6",
         "P2.7"
-      ]
+      ],
+      "github": {
+        "number": 24,
+        "url": "https://github.com/grejojoby/mindmax/issues/24"
+      }
     },
     {
       "id": "P3.1",
@@ -273,7 +369,11 @@
       "dependencies": [
         "P1.2",
         "P0.5"
-      ]
+      ],
+      "github": {
+        "number": 25,
+        "url": "https://github.com/grejojoby/mindmax/issues/25"
+      }
     },
     {
       "id": "P3.2",
@@ -283,7 +383,11 @@
       "scope": "v1",
       "dependencies": [
         "P2.4"
-      ]
+      ],
+      "github": {
+        "number": 26,
+        "url": "https://github.com/grejojoby/mindmax/issues/26"
+      }
     },
     {
       "id": "P3.3",
@@ -295,7 +399,11 @@
         "P3.1",
         "P3.2",
         "P0.4"
-      ]
+      ],
+      "github": {
+        "number": 27,
+        "url": "https://github.com/grejojoby/mindmax/issues/27"
+      }
     },
     {
       "id": "P3.4",
@@ -305,7 +413,11 @@
       "scope": "v1",
       "dependencies": [
         "P3.3"
-      ]
+      ],
+      "github": {
+        "number": 28,
+        "url": "https://github.com/grejojoby/mindmax/issues/28"
+      }
     },
     {
       "id": "P3.5",
@@ -316,7 +428,11 @@
       "dependencies": [
         "P3.1",
         "P3.4"
-      ]
+      ],
+      "github": {
+        "number": 29,
+        "url": "https://github.com/grejojoby/mindmax/issues/29"
+      }
     },
     {
       "id": "CP3",
@@ -330,7 +446,11 @@
         "P3.3",
         "P3.4",
         "P3.5"
-      ]
+      ],
+      "github": {
+        "number": 30,
+        "url": "https://github.com/grejojoby/mindmax/issues/30"
+      }
     },
     {
       "id": "P4.1",
@@ -341,7 +461,11 @@
       "dependencies": [
         "P2.1",
         "P1.5"
-      ]
+      ],
+      "github": {
+        "number": 31,
+        "url": "https://github.com/grejojoby/mindmax/issues/31"
+      }
     },
     {
       "id": "P4.2",
@@ -352,7 +476,11 @@
       "dependencies": [
         "P4.1",
         "P3.1"
-      ]
+      ],
+      "github": {
+        "number": 32,
+        "url": "https://github.com/grejojoby/mindmax/issues/32"
+      }
     },
     {
       "id": "P4.3",
@@ -363,7 +491,11 @@
       "dependencies": [
         "P4.2",
         "P0.3"
-      ]
+      ],
+      "github": {
+        "number": 33,
+        "url": "https://github.com/grejojoby/mindmax/issues/33"
+      }
     },
     {
       "id": "P4.4",
@@ -374,7 +506,11 @@
       "dependencies": [
         "P4.3",
         "P3.3"
-      ]
+      ],
+      "github": {
+        "number": 34,
+        "url": "https://github.com/grejojoby/mindmax/issues/34"
+      }
     },
     {
       "id": "P4.5",
@@ -385,7 +521,11 @@
       "dependencies": [
         "P4.3",
         "P3.1"
-      ]
+      ],
+      "github": {
+        "number": 35,
+        "url": "https://github.com/grejojoby/mindmax/issues/35"
+      }
     },
     {
       "id": "P4.6",
@@ -395,7 +535,11 @@
       "scope": "v1",
       "dependencies": [
         "P4.5"
-      ]
+      ],
+      "github": {
+        "number": 36,
+        "url": "https://github.com/grejojoby/mindmax/issues/36"
+      }
     },
     {
       "id": "P4.7",
@@ -405,7 +549,11 @@
       "scope": "v1",
       "dependencies": [
         "P4.5"
-      ]
+      ],
+      "github": {
+        "number": 37,
+        "url": "https://github.com/grejojoby/mindmax/issues/37"
+      }
     },
     {
       "id": "P4.8",
@@ -419,7 +567,11 @@
         "P4.6",
         "P4.7",
         "P2.7"
-      ]
+      ],
+      "github": {
+        "number": 38,
+        "url": "https://github.com/grejojoby/mindmax/issues/38"
+      }
     },
     {
       "id": "CP4",
@@ -436,7 +588,11 @@
         "P4.6",
         "P4.7",
         "P4.8"
-      ]
+      ],
+      "github": {
+        "number": 39,
+        "url": "https://github.com/grejojoby/mindmax/issues/39"
+      }
     },
     {
       "id": "P5.1",
@@ -446,7 +602,11 @@
       "scope": "v1",
       "dependencies": [
         "P3.5"
-      ]
+      ],
+      "github": {
+        "number": 41,
+        "url": "https://github.com/grejojoby/mindmax/issues/41"
+      }
     },
     {
       "id": "P5.2",
@@ -457,7 +617,11 @@
       "dependencies": [
         "P5.1",
         "P2.2"
-      ]
+      ],
+      "github": {
+        "number": 42,
+        "url": "https://github.com/grejojoby/mindmax/issues/42"
+      }
     },
     {
       "id": "P5.3",
@@ -469,7 +633,11 @@
         "P3.1",
         "P5.1",
         "P0.5"
-      ]
+      ],
+      "github": {
+        "number": 43,
+        "url": "https://github.com/grejojoby/mindmax/issues/43"
+      }
     },
     {
       "id": "P5.4",
@@ -480,7 +648,11 @@
       "dependencies": [
         "P0.5",
         "P5.2"
-      ]
+      ],
+      "github": {
+        "number": 44,
+        "url": "https://github.com/grejojoby/mindmax/issues/44"
+      }
     },
     {
       "id": "P5.5",
@@ -491,7 +663,11 @@
       "dependencies": [
         "P0.5",
         "P5.2"
-      ]
+      ],
+      "github": {
+        "number": 45,
+        "url": "https://github.com/grejojoby/mindmax/issues/45"
+      }
     },
     {
       "id": "P5.6",
@@ -502,7 +678,11 @@
       "dependencies": [
         "P0.5",
         "P5.2"
-      ]
+      ],
+      "github": {
+        "number": 46,
+        "url": "https://github.com/grejojoby/mindmax/issues/46"
+      }
     },
     {
       "id": "P5.7",
@@ -513,7 +693,11 @@
       "dependencies": [
         "P5.2",
         "P5.3"
-      ]
+      ],
+      "github": {
+        "number": 47,
+        "url": "https://github.com/grejojoby/mindmax/issues/47"
+      }
     },
     {
       "id": "CP5",
@@ -531,7 +715,11 @@
         "P5.4",
         "P5.5",
         "P5.6"
-      ]
+      ],
+      "github": {
+        "number": 48,
+        "url": "https://github.com/grejojoby/mindmax/issues/48"
+      }
     },
     {
       "id": "P6.1",
@@ -545,7 +733,11 @@
         "CP3",
         "CP4",
         "CP5"
-      ]
+      ],
+      "github": {
+        "number": 49,
+        "url": "https://github.com/grejojoby/mindmax/issues/49"
+      }
     },
     {
       "id": "P6.2",
@@ -555,7 +747,11 @@
       "scope": "v1",
       "dependencies": [
         "P6.1"
-      ]
+      ],
+      "github": {
+        "number": 50,
+        "url": "https://github.com/grejojoby/mindmax/issues/50"
+      }
     },
     {
       "id": "P6.3",
@@ -567,7 +763,11 @@
         "P6.1",
         "P6.2",
         "P2.7"
-      ]
+      ],
+      "github": {
+        "number": 51,
+        "url": "https://github.com/grejojoby/mindmax/issues/51"
+      }
     },
     {
       "id": "P6.4",
@@ -580,7 +780,11 @@
         "CP3",
         "CP4",
         "CP5"
-      ]
+      ],
+      "github": {
+        "number": 52,
+        "url": "https://github.com/grejojoby/mindmax/issues/52"
+      }
     },
     {
       "id": "P6.5",
@@ -592,7 +796,11 @@
         "P6.2",
         "P6.3",
         "P6.4"
-      ]
+      ],
+      "github": {
+        "number": 53,
+        "url": "https://github.com/grejojoby/mindmax/issues/53"
+      }
     },
     {
       "id": "CP6",
@@ -606,7 +814,11 @@
         "P6.3",
         "P6.4",
         "P6.5"
-      ]
+      ],
+      "github": {
+        "number": 54,
+        "url": "https://github.com/grejojoby/mindmax/issues/54"
+      }
     },
     {
       "id": "P7.1",
@@ -616,7 +828,11 @@
       "scope": "future",
       "dependencies": [
         "CP6"
-      ]
+      ],
+      "github": {
+        "number": 55,
+        "url": "https://github.com/grejojoby/mindmax/issues/55"
+      }
     },
     {
       "id": "P7.2",
@@ -628,7 +844,11 @@
         "P7.1",
         "P1.4",
         "P2.4"
-      ]
+      ],
+      "github": {
+        "number": 56,
+        "url": "https://github.com/grejojoby/mindmax/issues/56"
+      }
     },
     {
       "id": "P7.3",
@@ -639,7 +859,11 @@
       "dependencies": [
         "P7.1",
         "P4.8"
-      ]
+      ],
+      "github": {
+        "number": 57,
+        "url": "https://github.com/grejojoby/mindmax/issues/57"
+      }
     },
     {
       "id": "P7.4",
@@ -652,7 +876,11 @@
         "P7.3",
         "P3.5",
         "P5.2"
-      ]
+      ],
+      "github": {
+        "number": 58,
+        "url": "https://github.com/grejojoby/mindmax/issues/58"
+      }
     },
     {
       "id": "P7.5",
@@ -664,7 +892,11 @@
         "P7.2",
         "P7.3",
         "P2.3"
-      ]
+      ],
+      "github": {
+        "number": 59,
+        "url": "https://github.com/grejojoby/mindmax/issues/59"
+      }
     },
     {
       "id": "P7.6",
@@ -676,7 +908,11 @@
         "P7.4",
         "P7.5",
         "P2.7"
-      ]
+      ],
+      "github": {
+        "number": 60,
+        "url": "https://github.com/grejojoby/mindmax/issues/60"
+      }
     },
     {
       "id": "P7.7",
@@ -687,7 +923,11 @@
       "dependencies": [
         "P7.4",
         "P7.5"
-      ]
+      ],
+      "github": {
+        "number": 61,
+        "url": "https://github.com/grejojoby/mindmax/issues/61"
+      }
     },
     {
       "id": "CP7",
@@ -703,7 +943,11 @@
         "P7.5",
         "P7.6",
         "P7.7"
-      ]
+      ],
+      "github": {
+        "number": 62,
+        "url": "https://github.com/grejojoby/mindmax/issues/62"
+      }
     },
     {
       "id": "L1.1",
@@ -715,7 +959,11 @@
         "CP2",
         "D0.3",
         "CP7"
-      ]
+      ],
+      "github": {
+        "number": 63,
+        "url": "https://github.com/grejojoby/mindmax/issues/63"
+      }
     },
     {
       "id": "L1.2",
@@ -726,7 +974,11 @@
       "dependencies": [
         "L1.1",
         "P1.2"
-      ]
+      ],
+      "github": {
+        "number": 64,
+        "url": "https://github.com/grejojoby/mindmax/issues/64"
+      }
     },
     {
       "id": "L1.3",
@@ -737,7 +989,11 @@
       "dependencies": [
         "L1.2",
         "P2.3"
-      ]
+      ],
+      "github": {
+        "number": 65,
+        "url": "https://github.com/grejojoby/mindmax/issues/65"
+      }
     },
     {
       "id": "L1.4",
@@ -748,7 +1004,11 @@
       "dependencies": [
         "L1.3",
         "P4.8"
-      ]
+      ],
+      "github": {
+        "number": 66,
+        "url": "https://github.com/grejojoby/mindmax/issues/66"
+      }
     },
     {
       "id": "L1.5",
@@ -758,7 +1018,11 @@
       "scope": "future",
       "dependencies": [
         "L1.4"
-      ]
+      ],
+      "github": {
+        "number": 67,
+        "url": "https://github.com/grejojoby/mindmax/issues/67"
+      }
     },
     {
       "id": "L1.6",
@@ -769,7 +1033,11 @@
       "dependencies": [
         "L1.3",
         "P3.2"
-      ]
+      ],
+      "github": {
+        "number": 68,
+        "url": "https://github.com/grejojoby/mindmax/issues/68"
+      }
     },
     {
       "id": "L1.7",
@@ -780,7 +1048,11 @@
       "dependencies": [
         "L1.4",
         "P0.3"
-      ]
+      ],
+      "github": {
+        "number": 69,
+        "url": "https://github.com/grejojoby/mindmax/issues/69"
+      }
     },
     {
       "id": "L1.8",
@@ -792,7 +1064,11 @@
         "L1.3",
         "L1.4",
         "L1.6"
-      ]
+      ],
+      "github": {
+        "number": 70,
+        "url": "https://github.com/grejojoby/mindmax/issues/70"
+      }
     },
     {
       "id": "L2.1",
@@ -804,7 +1080,11 @@
         "L1.1",
         "CP2",
         "L1.8"
-      ]
+      ],
+      "github": {
+        "number": 71,
+        "url": "https://github.com/grejojoby/mindmax/issues/71"
+      }
     },
     {
       "id": "L2.2",
@@ -815,7 +1095,11 @@
       "dependencies": [
         "L2.1",
         "L1.2"
-      ]
+      ],
+      "github": {
+        "number": 72,
+        "url": "https://github.com/grejojoby/mindmax/issues/72"
+      }
     },
     {
       "id": "L2.3",
@@ -826,7 +1110,11 @@
       "dependencies": [
         "L2.2",
         "P2.3"
-      ]
+      ],
+      "github": {
+        "number": 73,
+        "url": "https://github.com/grejojoby/mindmax/issues/73"
+      }
     },
     {
       "id": "L2.4",
@@ -837,7 +1125,11 @@
       "dependencies": [
         "L2.3",
         "P1.5"
-      ]
+      ],
+      "github": {
+        "number": 74,
+        "url": "https://github.com/grejojoby/mindmax/issues/74"
+      }
     },
     {
       "id": "L2.5",
@@ -848,7 +1140,11 @@
       "dependencies": [
         "L2.3",
         "P4.8"
-      ]
+      ],
+      "github": {
+        "number": 75,
+        "url": "https://github.com/grejojoby/mindmax/issues/75"
+      }
     },
     {
       "id": "L2.6",
@@ -859,7 +1155,11 @@
       "dependencies": [
         "L2.3",
         "L1.6"
-      ]
+      ],
+      "github": {
+        "number": 76,
+        "url": "https://github.com/grejojoby/mindmax/issues/76"
+      }
     },
     {
       "id": "L2.7",
@@ -870,7 +1170,11 @@
       "dependencies": [
         "L2.5",
         "L1.7"
-      ]
+      ],
+      "github": {
+        "number": 77,
+        "url": "https://github.com/grejojoby/mindmax/issues/77"
+      }
     },
     {
       "id": "L2.8",
@@ -881,7 +1185,11 @@
       "dependencies": [
         "D0.3",
         "L2.2"
-      ]
+      ],
+      "github": {
+        "number": 78,
+        "url": "https://github.com/grejojoby/mindmax/issues/78"
+      }
     },
     {
       "id": "L2.9",
@@ -894,7 +1202,11 @@
         "L2.4",
         "L2.5",
         "L2.6"
-      ]
+      ],
+      "github": {
+        "number": 79,
+        "url": "https://github.com/grejojoby/mindmax/issues/79"
+      }
     },
     {
       "id": "L3.1",
@@ -905,7 +1217,11 @@
       "dependencies": [
         "CP2",
         "P5.2"
-      ]
+      ],
+      "github": {
+        "number": 80,
+        "url": "https://github.com/grejojoby/mindmax/issues/80"
+      }
     },
     {
       "id": "L3.2",
@@ -916,7 +1232,11 @@
       "dependencies": [
         "L3.1",
         "P2.4"
-      ]
+      ],
+      "github": {
+        "number": 81,
+        "url": "https://github.com/grejojoby/mindmax/issues/81"
+      }
     },
     {
       "id": "L3.3",
@@ -926,7 +1246,11 @@
       "scope": "future",
       "dependencies": [
         "L3.2"
-      ]
+      ],
+      "github": {
+        "number": 82,
+        "url": "https://github.com/grejojoby/mindmax/issues/82"
+      }
     },
     {
       "id": "L3.4",
@@ -937,7 +1261,11 @@
       "dependencies": [
         "L3.1",
         "L3.3"
-      ]
+      ],
+      "github": {
+        "number": 83,
+        "url": "https://github.com/grejojoby/mindmax/issues/83"
+      }
     },
     {
       "id": "L3.5",
@@ -948,7 +1276,11 @@
       "dependencies": [
         "L3.3",
         "L3.4"
-      ]
+      ],
+      "github": {
+        "number": 84,
+        "url": "https://github.com/grejojoby/mindmax/issues/84"
+      }
     },
     {
       "id": "L3.6",
@@ -958,7 +1290,11 @@
       "scope": "future",
       "dependencies": [
         "L3.3"
-      ]
+      ],
+      "github": {
+        "number": 85,
+        "url": "https://github.com/grejojoby/mindmax/issues/85"
+      }
     },
     {
       "id": "L3.7",
@@ -971,7 +1307,11 @@
         "L3.5",
         "L3.6",
         "P6.3"
-      ]
+      ],
+      "github": {
+        "number": 86,
+        "url": "https://github.com/grejojoby/mindmax/issues/86"
+      }
     },
     {
       "id": "L4.1",
@@ -982,7 +1322,11 @@
       "dependencies": [
         "CP2",
         "P2.4"
-      ]
+      ],
+      "github": {
+        "number": 87,
+        "url": "https://github.com/grejojoby/mindmax/issues/87"
+      }
     },
     {
       "id": "L4.2",
@@ -993,7 +1337,11 @@
       "dependencies": [
         "L4.1",
         "P2.6"
-      ]
+      ],
+      "github": {
+        "number": 88,
+        "url": "https://github.com/grejojoby/mindmax/issues/88"
+      }
     },
     {
       "id": "L4.3",
@@ -1003,7 +1351,11 @@
       "scope": "future",
       "dependencies": [
         "L4.2"
-      ]
+      ],
+      "github": {
+        "number": 89,
+        "url": "https://github.com/grejojoby/mindmax/issues/89"
+      }
     },
     {
       "id": "L4.4",
@@ -1013,7 +1365,11 @@
       "scope": "future",
       "dependencies": [
         "L4.2"
-      ]
+      ],
+      "github": {
+        "number": 90,
+        "url": "https://github.com/grejojoby/mindmax/issues/90"
+      }
     },
     {
       "id": "L4.5",
@@ -1023,7 +1379,11 @@
       "scope": "future",
       "dependencies": [
         "L4.1"
-      ]
+      ],
+      "github": {
+        "number": 91,
+        "url": "https://github.com/grejojoby/mindmax/issues/91"
+      }
     },
     {
       "id": "L4.6",
@@ -1034,7 +1394,11 @@
       "dependencies": [
         "L4.4",
         "L4.5"
-      ]
+      ],
+      "github": {
+        "number": 92,
+        "url": "https://github.com/grejojoby/mindmax/issues/92"
+      }
     },
     {
       "id": "L4.7",
@@ -1045,7 +1409,11 @@
       "dependencies": [
         "L4.3",
         "L4.6"
-      ]
+      ],
+      "github": {
+        "number": 93,
+        "url": "https://github.com/grejojoby/mindmax/issues/93"
+      }
     },
     {
       "id": "L5.1",
@@ -1057,7 +1425,11 @@
         "CP3",
         "P1.5",
         "P4.2"
-      ]
+      ],
+      "github": {
+        "number": 94,
+        "url": "https://github.com/grejojoby/mindmax/issues/94"
+      }
     },
     {
       "id": "L5.2",
@@ -1067,7 +1439,11 @@
       "scope": "future",
       "dependencies": [
         "L5.1"
-      ]
+      ],
+      "github": {
+        "number": 95,
+        "url": "https://github.com/grejojoby/mindmax/issues/95"
+      }
     },
     {
       "id": "L5.3",
@@ -1079,7 +1455,11 @@
         "L5.1",
         "L5.2",
         "P3.5"
-      ]
+      ],
+      "github": {
+        "number": 96,
+        "url": "https://github.com/grejojoby/mindmax/issues/96"
+      }
     },
     {
       "id": "L5.4",
@@ -1090,7 +1470,11 @@
       "dependencies": [
         "CP3",
         "P3.1"
-      ]
+      ],
+      "github": {
+        "number": 97,
+        "url": "https://github.com/grejojoby/mindmax/issues/97"
+      }
     },
     {
       "id": "L5.5",
@@ -1101,7 +1485,11 @@
       "dependencies": [
         "L5.4",
         "L5.3"
-      ]
+      ],
+      "github": {
+        "number": 98,
+        "url": "https://github.com/grejojoby/mindmax/issues/98"
+      }
     },
     {
       "id": "L5.6",
@@ -1112,7 +1500,11 @@
       "dependencies": [
         "L5.4",
         "P2.6"
-      ]
+      ],
+      "github": {
+        "number": 99,
+        "url": "https://github.com/grejojoby/mindmax/issues/99"
+      }
     },
     {
       "id": "L5.7",
@@ -1123,7 +1515,11 @@
       "dependencies": [
         "L5.5",
         "L5.6"
-      ]
+      ],
+      "github": {
+        "number": 100,
+        "url": "https://github.com/grejojoby/mindmax/issues/100"
+      }
     },
     {
       "id": "L5.8",
@@ -1134,7 +1530,11 @@
       "dependencies": [
         "L1.5",
         "P4.8"
-      ]
+      ],
+      "github": {
+        "number": 101,
+        "url": "https://github.com/grejojoby/mindmax/issues/101"
+      }
     },
     {
       "id": "L5.9",
@@ -1145,7 +1545,11 @@
       "dependencies": [
         "P4.8",
         "CP4"
-      ]
+      ],
+      "github": {
+        "number": 102,
+        "url": "https://github.com/grejojoby/mindmax/issues/102"
+      }
     },
     {
       "id": "L5.10",
@@ -1156,7 +1560,11 @@
       "dependencies": [
         "L5.4",
         "L3.3"
-      ]
+      ],
+      "github": {
+        "number": 103,
+        "url": "https://github.com/grejojoby/mindmax/issues/103"
+      }
     },
     {
       "id": "L6.1",
@@ -1167,7 +1575,11 @@
       "dependencies": [
         "CP5",
         "P0.5"
-      ]
+      ],
+      "github": {
+        "number": 104,
+        "url": "https://github.com/grejojoby/mindmax/issues/104"
+      }
     },
     {
       "id": "L6.2",
@@ -1178,7 +1590,11 @@
       "dependencies": [
         "CP6",
         "L3.3"
-      ]
+      ],
+      "github": {
+        "number": 105,
+        "url": "https://github.com/grejojoby/mindmax/issues/105"
+      }
     },
     {
       "id": "L6.3",
@@ -1188,7 +1604,11 @@
       "scope": "future",
       "dependencies": [
         "L6.2"
-      ]
+      ],
+      "github": {
+        "number": 106,
+        "url": "https://github.com/grejojoby/mindmax/issues/106"
+      }
     },
     {
       "id": "L6.4",
@@ -1199,7 +1619,11 @@
       "dependencies": [
         "L6.2",
         "P6.3"
-      ]
+      ],
+      "github": {
+        "number": 107,
+        "url": "https://github.com/grejojoby/mindmax/issues/107"
+      }
     },
     {
       "id": "L6.5",
@@ -1210,7 +1634,11 @@
       "dependencies": [
         "L6.2",
         "P5.7"
-      ]
+      ],
+      "github": {
+        "number": 108,
+        "url": "https://github.com/grejojoby/mindmax/issues/108"
+      }
     },
     {
       "id": "L6.6",
@@ -1221,7 +1649,11 @@
       "dependencies": [
         "L6.4",
         "L6.5"
-      ]
+      ],
+      "github": {
+        "number": 109,
+        "url": "https://github.com/grejojoby/mindmax/issues/109"
+      }
     },
     {
       "id": "L6.7",
@@ -1231,7 +1663,11 @@
       "scope": "future",
       "dependencies": [
         "L6.3"
-      ]
+      ],
+      "github": {
+        "number": 110,
+        "url": "https://github.com/grejojoby/mindmax/issues/110"
+      }
     },
     {
       "id": "L6.8",
@@ -1243,7 +1679,11 @@
         "L6.4",
         "L6.6",
         "P6.3"
-      ]
+      ],
+      "github": {
+        "number": 111,
+        "url": "https://github.com/grejojoby/mindmax/issues/111"
+      }
     },
     {
       "id": "L6.9",
@@ -1255,7 +1695,11 @@
         "L6.2",
         "L6.3",
         "L6.7"
-      ]
+      ],
+      "github": {
+        "number": 112,
+        "url": "https://github.com/grejojoby/mindmax/issues/112"
+      }
     },
     {
       "id": "L6.10",
@@ -1266,7 +1710,11 @@
       "dependencies": [
         "L6.8",
         "L6.9"
-      ]
+      ],
+      "github": {
+        "number": 113,
+        "url": "https://github.com/grejojoby/mindmax/issues/113"
+      }
     },
     {
       "id": "L6.11",
@@ -1277,7 +1725,11 @@
       "dependencies": [
         "L6.2",
         "L3.2"
-      ]
+      ],
+      "github": {
+        "number": 114,
+        "url": "https://github.com/grejojoby/mindmax/issues/114"
+      }
     },
     {
       "id": "L6.12",
@@ -1288,7 +1740,11 @@
       "dependencies": [
         "L6.11",
         "L3.3"
-      ]
+      ],
+      "github": {
+        "number": 115,
+        "url": "https://github.com/grejojoby/mindmax/issues/115"
+      }
     },
     {
       "id": "L6.13",
@@ -1299,7 +1755,11 @@
       "dependencies": [
         "CP5",
         "L6.3"
-      ]
+      ],
+      "github": {
+        "number": 116,
+        "url": "https://github.com/grejojoby/mindmax/issues/116"
+      }
     },
     {
       "id": "L6.14",
@@ -1310,7 +1770,11 @@
       "dependencies": [
         "L6.6",
         "CP3"
-      ]
+      ],
+      "github": {
+        "number": 117,
+        "url": "https://github.com/grejojoby/mindmax/issues/117"
+      }
     },
     {
       "id": "L6.15",
@@ -1324,8 +1788,23 @@
         "L6.8",
         "L6.9",
         "L6.10"
-      ]
+      ],
+      "github": {
+        "number": 118,
+        "url": "https://github.com/grejojoby/mindmax/issues/118"
+      }
     }
   ],
-  "repository": "https://github.com/grejojoby/mindmax"
+  "repository": "https://github.com/grejojoby/mindmax",
+  "publication": {
+    "repository": "https://github.com/grejojoby/mindmax",
+    "default_branch": "main",
+    "source_commit": "ab5bb8b",
+    "canonical_issue_count": 117,
+    "verified_at": "2026-11-11T06:55:23Z",
+    "receipt": "docs/github-issues/publication.json",
+    "index": "docs/github-issues/README.md",
+    "closed_duplicate_count": 1,
+    "body_format": "Issue body fields retain the source templates. Published bodies resolve source paths and task IDs into verified repository/issue links; exact published-body hashes are in the receipt."
+  }
 }

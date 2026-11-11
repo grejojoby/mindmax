@@ -1,0 +1,1207 @@
+{
+  "version": 1,
+  "repository": "https://github.com/grejojoby/mindmax",
+  "default_branch": "main",
+  "source_commit": "ab5bb8b",
+  "state": "verified-published",
+  "issues": [
+    {
+      "id": "D0.1",
+      "number": 1,
+      "url": "https://github.com/grejojoby/mindmax/issues/1",
+      "title": "[D0.1] Produce section-specific interface mockups",
+      "body_sha256": "880b04e9d81c4caabb66ebeddef4066cfd3a0cab6562269cda72b5afb7965591",
+      "source_body_sha256": "542d8f464df334e1e9db9aec899fb69a9ba6ea461dd606184601dd494d901d51",
+      "created_at": "2026-11-11T06:48:06Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "D0.2",
+      "number": 2,
+      "url": "https://github.com/grejojoby/mindmax/issues/2",
+      "title": "[D0.2] Storyboard the main knowledge and meeting journeys",
+      "body_sha256": "2cc233551666ac012ee7232ffefba04bd20497cd18eeafea2cee74971069d386",
+      "source_body_sha256": "61bfbf1708db0c02b0139400516ec87503a9a91734fe2402d6c359a065304cac",
+      "created_at": "2026-11-11T06:48:09Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "D0.3",
+      "number": 3,
+      "url": "https://github.com/grejojoby/mindmax/issues/3",
+      "title": "[D0.3] Review responsive layouts and failure states",
+      "body_sha256": "0e55545ffb840559e375ce26153df51f660b2ca5e4e69a278e2b4e8316c239ba",
+      "source_body_sha256": "ad37f76c61e26d23cfce12e6957f5c7bd5cf0bc58a723c60b9464d925297f9c8",
+      "created_at": "2026-11-11T06:48:11Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P0.1",
+      "number": 4,
+      "url": "https://github.com/grejojoby/mindmax/issues/4",
+      "title": "[P0.1] Evaluate the editor and offline recovery model",
+      "body_sha256": "8a5ac0ad92d3f930f57b931e1e92a41f6e615c83783531097b4280d385543a86",
+      "source_body_sha256": "30f3f0a949586770588be9b9608c0f0012c939823a75599e3cb4f95b2a146a4c",
+      "created_at": "2026-11-11T06:48:13Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P0.2",
+      "number": 5,
+      "url": "https://github.com/grejojoby/mindmax/issues/5",
+      "title": "[P0.2] Assemble the meeting evaluation manifest",
+      "body_sha256": "4488ce1335be6eec8f7afc4257d6ffa888e2d1cdf736a266fe79be17f97a2092",
+      "source_body_sha256": "b401f5036df27e3c82584dd2200faec894d2c783b745875669695f307135ae50",
+      "created_at": "2026-11-11T06:48:15Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P0.3",
+      "number": 6,
+      "url": "https://github.com/grejojoby/mindmax/issues/6",
+      "title": "[P0.3] Compare speech pipelines",
+      "body_sha256": "0ebda43de806f50f3a3d24f1b13c2c853f3a03be4320f4f3993f758cbe3fb3f4",
+      "source_body_sha256": "57cac903e4506661a0ef5eccd7fd0e8fd4676cb1bf1dbb61d1b8776b3f8f5eec",
+      "created_at": "2026-11-11T06:48:18Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P0.4",
+      "number": 7,
+      "url": "https://github.com/grejojoby/mindmax/issues/7",
+      "title": "[P0.4] Benchmark retrieval representations",
+      "body_sha256": "d49def1ce39520e704c6317db615786be01a9a97bd866a585e239c5a7f2a1229",
+      "source_body_sha256": "5898b46549965bce8ac3a5dd58e5ed1bf120dae68661675669c51f41049b684f",
+      "created_at": "2026-11-11T06:48:20Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P0.5",
+      "number": 8,
+      "url": "https://github.com/grejojoby/mindmax/issues/8",
+      "title": "[P0.5] Validate provider connections",
+      "body_sha256": "f43d149a5bd079ea3d9b9ad4d2954e10c09af3802731568e6f8b5f6c95179402",
+      "source_body_sha256": "1d545294d546b777e678b81aae881e1dd8d3df3b8e9b27b0f8b5700d6f3f3050",
+      "created_at": "2026-11-11T06:48:22Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "CP0",
+      "number": 9,
+      "url": "https://github.com/grejojoby/mindmax/issues/9",
+      "title": "[CP0] Accept phase 0 release evidence",
+      "body_sha256": "6faa21ab80943170ae029b56978fe289e09bcc81a84a1a34dabbea6c34ce014a",
+      "source_body_sha256": "cc9d5273da96476529b2894294810396cde871fe936b2e3f38ceb4d6d5f2df2c",
+      "created_at": "2026-11-11T06:48:24Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P1.1",
+      "number": 10,
+      "url": "https://github.com/grejojoby/mindmax/issues/10",
+      "title": "[P1.1] Establish the runnable application skeleton and contract checks",
+      "body_sha256": "ab6eb37b6a049794756ab976ddb1ed9383d72afa416ae8f83118750d4c263ac8",
+      "source_body_sha256": "345673c9123b43153d2543da218f20a0617d12067dc937df18112088351f8dd9",
+      "created_at": "2026-11-11T06:48:26Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P1.2",
+      "number": 11,
+      "url": "https://github.com/grejojoby/mindmax/issues/11",
+      "title": "[P1.2] Create and authenticate a local account",
+      "body_sha256": "11063469c47fbe231a3f4b81eed5c81247b237fede00945789300ad7e9d25ef5",
+      "source_body_sha256": "262daf5d4a8f9dde62db264f1a2116eeaa368951f2e6604deed90919ccf1a0ce",
+      "created_at": "2026-11-11T06:48:29Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P1.3",
+      "number": 12,
+      "url": "https://github.com/grejojoby/mindmax/issues/12",
+      "title": "[P1.3] Create and save one rich note end to end",
+      "body_sha256": "2d729780986edeb2f3a952274b0d486b840584883595e5ea1443e7a0e959c012",
+      "source_body_sha256": "84fbae627cf816129695a0b1f1dc3baab054f5e655abea4277ce19ca846ddec4",
+      "created_at": "2026-11-11T06:48:31Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P1.4",
+      "number": 13,
+      "url": "https://github.com/grejojoby/mindmax/issues/13",
+      "title": "[P1.4] Navigate and organize notes",
+      "body_sha256": "aba7c12d17033378b4bd10324a1adcdc926c89a7b30615199ce82dab0d032b39",
+      "source_body_sha256": "5704b0a5098ab0c3f20e87503bdbc4e9e9da5c784a9fcbbfcdc70ff21653ae0e",
+      "created_at": "2026-11-11T06:48:33Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P1.5",
+      "number": 14,
+      "url": "https://github.com/grejojoby/mindmax/issues/14",
+      "title": "[P1.5] Attach and retrieve a private file",
+      "body_sha256": "b0e9c831d96fbfa56dd59bdd0fa99b92e87cdc44c550a24b260d02eb20809ab9",
+      "source_body_sha256": "ffc818ecfb948a98701b2b87a953de722b0cdb103427dffd0c0c5dd12327ad04",
+      "created_at": "2026-11-11T06:48:35Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P1.6",
+      "number": 15,
+      "url": "https://github.com/grejojoby/mindmax/issues/15",
+      "title": "[P1.6] Restore a note revision and recover deleted notes",
+      "body_sha256": "a1f5277ae4050c7133cd05e2c13d9dcec4e95e30465359b2293d1c18198fef42",
+      "source_body_sha256": "cb115fd76423f77b6e8ccf7cae57e64be21add3b5b27fea3f2032350770f3474",
+      "created_at": "2026-11-11T06:48:38Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "CP1",
+      "number": 16,
+      "url": "https://github.com/grejojoby/mindmax/issues/16",
+      "title": "[CP1] Accept phase 1 release evidence",
+      "body_sha256": "a5f84714491be768681e2960aec82131b72fe4fbe71dcc0c9817dffc7c6c8eb2",
+      "source_body_sha256": "7b162afc91060d36d2d86f60a57fed0e12d6373f6521b9237e5ff3e66f2da62e",
+      "created_at": "2026-11-11T06:48:40Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P2.1",
+      "number": 17,
+      "url": "https://github.com/grejojoby/mindmax/issues/17",
+      "title": "[P2.1] Persist notes and pending changes on device",
+      "body_sha256": "fb0ffd9b11677512b6ba7b6eb63b290c67030069a442a93157eda38c2ffcf89d",
+      "source_body_sha256": "f23339dec97cc60b49b53fc76d41ba4b5b29d630384686a803ebe2ab78aafdec",
+      "created_at": "2026-11-11T06:48:43Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P2.2",
+      "number": 18,
+      "url": "https://github.com/grejojoby/mindmax/issues/18",
+      "title": "[P2.2] Synchronize pending changes safely",
+      "body_sha256": "a622d459608365cb10f85ff57a508beefb069bddc5df8c6d3108f71b528d6ce6",
+      "source_body_sha256": "4e57b5c49d2655ea7d6007fa5a8658f1f17038dd818144f8679615a0600fd8ea",
+      "created_at": "2026-11-11T06:48:45Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P2.3",
+      "number": 19,
+      "url": "https://github.com/grejojoby/mindmax/issues/19",
+      "title": "[P2.3] Resolve stale and deleted-device state",
+      "body_sha256": "e54861acb9b5f7164a563b46af8b30dfab0716f70d37aaed6fbfb3a55525ec92",
+      "source_body_sha256": "739f8714c15af0630cffb0ab8573a9f21073aa5d1b5509ed77858ea8b2fc6a0d",
+      "created_at": "2026-11-11T06:48:47Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P2.4",
+      "number": 20,
+      "url": "https://github.com/grejojoby/mindmax/issues/20",
+      "title": "[P2.4] Share a note read-only",
+      "body_sha256": "681efb1f8d7bf29c3f3bc9b0baf956d3b05b0d7a0c6d136b0d0261a378b91b8d",
+      "source_body_sha256": "e8718daeac9bca93273c118c4bac34954def90851c100ca0aa34d3bab1f25e6d",
+      "created_at": "2026-11-11T06:48:51Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P2.5",
+      "number": 21,
+      "url": "https://github.com/grejojoby/mindmax/issues/21",
+      "title": "[P2.5] Import Markdown folders",
+      "body_sha256": "a93fb7279cbbff694866ab7d77215a8c66f033fb42166d597de510dbfab6bf28",
+      "source_body_sha256": "39695a7d10f98b274fb924557713260649934d12c3e67a149ca707536138feb8",
+      "created_at": "2026-11-11T06:49:08Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P2.6",
+      "number": 22,
+      "url": "https://github.com/grejojoby/mindmax/issues/22",
+      "title": "[P2.6] Import a Notion export",
+      "body_sha256": "a335e125a36e10acf1b80b23901750ab87c613a7024720d5b71cce4a0f2435bd",
+      "source_body_sha256": "08038be285f1905829ea24920405b95a888f3366c411c6cfa719b02fb7c8ff56",
+      "created_at": "2026-11-11T06:49:10Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P2.7",
+      "number": 23,
+      "url": "https://github.com/grejojoby/mindmax/issues/23",
+      "title": "[P2.7] Export portable and native archives",
+      "body_sha256": "2319023bcf35e525872a560462d4f217eb09e4db4523387ce8572946ec94205c",
+      "source_body_sha256": "f875b3a5ae945f080c36db7ea4f80e0ac22787126faae209ac349c9369a62d77",
+      "created_at": "2026-11-11T06:49:12Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "CP2",
+      "number": 24,
+      "url": "https://github.com/grejojoby/mindmax/issues/24",
+      "title": "[CP2] Accept phase 2 release evidence",
+      "body_sha256": "e7737b8c72245bb24b2de5da37b1f42daa091cbb547b1f02bb28793caaf2fa6f",
+      "source_body_sha256": "f4401721397011d9e757784888fac0a415fe568d978d3c9c9141f14443f5541f",
+      "created_at": "2026-11-11T06:49:14Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P3.1",
+      "number": 25,
+      "url": "https://github.com/grejojoby/mindmax/issues/25",
+      "title": "[P3.1] Implement provider capability and privacy settings",
+      "body_sha256": "ba804bf2e7821940d31524b0986ccdd2a8d20d2966d62856071bbb360e012aa5",
+      "source_body_sha256": "4e55b492ecc7771797a589cabf3e5fc1d0e47b82aa074fcef2bf4f4c5cdc63f6",
+      "created_at": "2026-11-11T06:49:17Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P3.2",
+      "number": 26,
+      "url": "https://github.com/grejojoby/mindmax/issues/26",
+      "title": "[P3.2] Search current authorized text",
+      "body_sha256": "a558d66f18acf481418c0023b4864cb56a7126694e4a156ad7eb4e47f1a9e45e",
+      "source_body_sha256": "cfc5f501970890e9bd5e078857d577ab73a892f384d5e0f151ce16ba5dd615be",
+      "created_at": "2026-11-11T06:49:19Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P3.3",
+      "number": 27,
+      "url": "https://github.com/grejojoby/mindmax/issues/27",
+      "title": "[P3.3] Index changed semantic chunks",
+      "body_sha256": "c72f8e57c8a3034df8d54398656087c91d66709651f1b2d22519bc15e12f108c",
+      "source_body_sha256": "1fbab9a2b668ba531ac1f17e7857b9f903d8bc74b6caab3925c0bccd8599cfcd",
+      "created_at": "2026-11-11T06:49:21Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P3.4",
+      "number": 28,
+      "url": "https://github.com/grejojoby/mindmax/issues/28",
+      "title": "[P3.4] Return hybrid results and source citations",
+      "body_sha256": "0dab66698ae71020274ca3463f199a678fc804f96250d816dc07758a61e64143",
+      "source_body_sha256": "0eecc73d7b734996421dfa0d022fe4d1a10a3be6622df6add937ccaa1eed437a",
+      "created_at": "2026-11-11T06:49:24Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P3.5",
+      "number": 29,
+      "url": "https://github.com/grejojoby/mindmax/issues/29",
+      "title": "[P3.5] Answer a question from selected sources",
+      "body_sha256": "8fe544f1ac2a7321a3d1d51f6776337a8a523cec753825ff92a22671d4a0ffe4",
+      "source_body_sha256": "b91b898824b04cfeb54e80e11c68b01c2b73300320bc86be4a67fe06ec4c27f3",
+      "created_at": "2026-11-11T06:49:26Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "CP3",
+      "number": 30,
+      "url": "https://github.com/grejojoby/mindmax/issues/30",
+      "title": "[CP3] Accept phase 3 release evidence",
+      "body_sha256": "4771b765bef5812521fa278cd7fcc701f81f9b3b2c4cdeee25b861cf27554bd6",
+      "source_body_sha256": "8cb62933915cebc960d7e2fa356fe779958ecc4283a975d9f272c61083f3f47a",
+      "created_at": "2026-11-11T06:49:28Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P4.1",
+      "number": 31,
+      "url": "https://github.com/grejojoby/mindmax/issues/31",
+      "title": "[P4.1] Record microphone audio recoverably",
+      "body_sha256": "fe821466428a1e2d0dbcfbab2aed32b85e58395eedf3fa0dca54b935c2dbe3b5",
+      "source_body_sha256": "6886edb3c527e169eb91d21332059c928e82d49909ce796eadba5fac067b9e20",
+      "created_at": "2026-11-11T06:49:30Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P4.2",
+      "number": 32,
+      "url": "https://github.com/grejojoby/mindmax/issues/32",
+      "title": "[P4.2] Upload existing recordings and create durable jobs",
+      "body_sha256": "d14fa6c31bf2e03e47dd811406de3518c87a1d98e8ff443859486327546c1b45",
+      "source_body_sha256": "9f0bb2f6c7dd126dd423ba140f10953c14d73548145c1bdd527eea9097080367",
+      "created_at": "2026-11-11T06:49:32Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P4.3",
+      "number": 33,
+      "url": "https://github.com/grejojoby/mindmax/issues/33",
+      "title": "[P4.3] Produce a timestamped multi-speaker transcript",
+      "body_sha256": "880a41760fe7d9d67043913f93bad26d16e6f519a9263f6a3a944f50f2601a6f",
+      "source_body_sha256": "35a7f742fae710fa9500a5e0e3a7b5922e330792c782f79a553db33fb4253a86",
+      "created_at": "2026-11-11T06:49:35Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P4.4",
+      "number": 34,
+      "url": "https://github.com/grejojoby/mindmax/issues/34",
+      "title": "[P4.4] Correct transcript text and speaker labels",
+      "body_sha256": "4328ef3c9428d4916129cc5fe9084c232a5cbe71ce2fdd3f2c5cfa64fddf8de1",
+      "source_body_sha256": "1669f9d50dcca0def9f3b66060499b665d882e3813c694e7f880f8fc520e1f0c",
+      "created_at": "2026-11-11T06:49:37Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P4.5",
+      "number": 35,
+      "url": "https://github.com/grejojoby/mindmax/issues/35",
+      "title": "[P4.5] Generate evidence-backed summaries",
+      "body_sha256": "36b503522ef5d8d2a1cfbb381c5743050ca97f23ba458addcbef3e3a0202a1e6",
+      "source_body_sha256": "62fd306ca0eacf93dbfe8ffc452f885b11971330dd776c1e7721897156219ca7",
+      "created_at": "2026-11-11T06:49:39Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P4.6",
+      "number": 36,
+      "url": "https://github.com/grejojoby/mindmax/issues/36",
+      "title": "[P4.6] Extract action items",
+      "body_sha256": "7722b521a0b54928e6bd66b8f1c8d5bd99e9417acae9f6433311933627b4c10a",
+      "source_body_sha256": "20252f6db0f2827516aca35e431953c4a7a23b23075ad14f48f5be2b54ae3c2f",
+      "created_at": "2026-11-11T06:49:41Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P4.7",
+      "number": 37,
+      "url": "https://github.com/grejojoby/mindmax/issues/37",
+      "title": "[P4.7] Extract conclusions and unresolved points",
+      "body_sha256": "e69399cab2b19a42a5c48ac421e7af66c1330660caeecac4d2a322e1a7c75584",
+      "source_body_sha256": "a7b13075de289d64c996871686c070d756a24e6c614640fc8221ecfc8b4a8a7d",
+      "created_at": "2026-11-11T06:49:44Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P4.8",
+      "number": 38,
+      "url": "https://github.com/grejojoby/mindmax/issues/38",
+      "title": "[P4.8] Apply meeting retention and regeneration",
+      "body_sha256": "7deaf7c622f5a6ff8911a8cf2b945d85e6a7c64394367a7eff5aadf4bfa821aa",
+      "source_body_sha256": "2e56791620d7d0eee3c53517db917b5294415e63c0c6ff8a1d7d7db207fc108f",
+      "created_at": "2026-11-11T06:49:46Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "CP4",
+      "number": 39,
+      "url": "https://github.com/grejojoby/mindmax/issues/39",
+      "title": "[CP4] Accept phase 4 release evidence",
+      "body_sha256": "7ff222883555f7f0374d08810276b8b346733b2c56d07442880888a17958f7d3",
+      "source_body_sha256": "911645e41720342c362435e30575dcc1b2fe4bb7165c9d23a3e7de880e9bd226",
+      "created_at": "2026-11-11T06:49:48Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P5.1",
+      "number": 41,
+      "url": "https://github.com/grejojoby/mindmax/issues/41",
+      "title": "[P5.1] Expose scoped read and proposal tools",
+      "body_sha256": "21201120d790de084d34031c31f8d2012aaedca0f7ee6c3cb3ed2a9a7f05652b",
+      "source_body_sha256": "d6e2517065f7db2430876857bbbe6d239af095ac318a921c14132f24e3462fa4",
+      "created_at": "2026-11-11T06:50:04Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P5.2",
+      "number": 42,
+      "url": "https://github.com/grejojoby/mindmax/issues/42",
+      "title": "[P5.2] Review and apply a proposal",
+      "body_sha256": "84c907c99e7f5cdd3fabf43bbda251cef5c8c5e39545242a17b5472d318200d1",
+      "source_body_sha256": "f29f901ce26ea62ce417dc0a111d6fe70c04e04dbc078e8458004b030818f75a",
+      "created_at": "2026-11-11T06:50:07Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P5.3",
+      "number": 43,
+      "url": "https://github.com/grejojoby/mindmax/issues/43",
+      "title": "[P5.3] Connect supported API routers",
+      "body_sha256": "669528366ff2495f4fef65f86def5218491dcd654f6534d3e1e4f122a6e73308",
+      "source_body_sha256": "d32362ce1a6e22289a8b21e17d1eaaade7f1baf703b72926955366ce8a0d6029",
+      "created_at": "2026-11-11T06:50:09Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P5.4",
+      "number": 44,
+      "url": "https://github.com/grejojoby/mindmax/issues/44",
+      "title": "[P5.4] Add eligible Codex/ChatGPT access",
+      "body_sha256": "250d2178164f11733ae169cc9bdec4388f1959cac1481228c1295d1af25b4c25",
+      "source_body_sha256": "dc2118c5a4387b7be05bf2e5671f445a9bda95991f1c05369ce9339a3fa06c85",
+      "created_at": "2026-11-11T06:50:11Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P5.5",
+      "number": 45,
+      "url": "https://github.com/grejojoby/mindmax/issues/45",
+      "title": "[P5.5] Add eligible Claude subscription access",
+      "body_sha256": "4d5c79c26b68441192d60372ee05bce9b29af920f004e62dc149f6404e1cda92",
+      "source_body_sha256": "37cbf8ca3a5187817b86d3c7b3544507538424033f8f156a3b8b2bebc4d39542",
+      "created_at": "2026-11-11T06:50:13Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P5.6",
+      "number": 46,
+      "url": "https://github.com/grejojoby/mindmax/issues/46",
+      "title": "[P5.6] Add Cursor SDK access",
+      "body_sha256": "d00eb586916eae182c84bc9039480f8e10f434a751b47329e7cedaaa7a52ab8b",
+      "source_body_sha256": "6c1f863722e22dfa8bd337bd7a42af82b013642869d66d92fbc393890a8cf7a3",
+      "created_at": "2026-11-11T06:50:16Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P5.7",
+      "number": 47,
+      "url": "https://github.com/grejojoby/mindmax/issues/47",
+      "title": "[P5.7] Bound and observe agent runs",
+      "body_sha256": "ae6eb1f205885fa898f9426485165a5a5e295e7cab8cf90c98cee7a2a56776aa",
+      "source_body_sha256": "a9434c2cad89aa7e1169a3f7c29abddc8df9525b199fdc92a3d43e058230bf4e",
+      "created_at": "2026-11-11T06:50:18Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "CP5",
+      "number": 48,
+      "url": "https://github.com/grejojoby/mindmax/issues/48",
+      "title": "[CP5] Accept phase 5 release evidence",
+      "body_sha256": "0f62a2885909efecc2d8f4a08310839df51e0ca3c5ab63d29f0fce2746d0e2a6",
+      "source_body_sha256": "3e4a624ee9c2d8007905ab3c8e025f9074918ee6822deaba0d9ee342cb897605",
+      "created_at": "2026-11-11T06:50:21Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P6.1",
+      "number": 49,
+      "url": "https://github.com/grejojoby/mindmax/issues/49",
+      "title": "[P6.1] Package the baseline Docker deployment",
+      "body_sha256": "15b3f204a9dc5d34e1ef7b331e7e4628d92ba1262faad3ad54254d817788217c",
+      "source_body_sha256": "5d5867d465b629fef045fd7401c850caf18c2c88c7ed07c6575986524a891708",
+      "created_at": "2026-11-11T06:50:23Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P6.2",
+      "number": 50,
+      "url": "https://github.com/grejojoby/mindmax/issues/50",
+      "title": "[P6.2] Package the native Linux service",
+      "body_sha256": "a98387807e8e2536705089fe4105640b75c0842a3effdf4202c872b0341f5a7f",
+      "source_body_sha256": "079e6efaab6728a56e45314fb44283026114877966c5705841354adee5b1f5f3",
+      "created_at": "2026-11-11T06:50:26Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P6.3",
+      "number": 51,
+      "url": "https://github.com/grejojoby/mindmax/issues/51",
+      "title": "[P6.3] Implement and test backup/restore and upgrades",
+      "body_sha256": "9bb2d98ae3534bcfd01ef7b1dcfc31aecfc86e4e456ee95041e958db7096cd09",
+      "source_body_sha256": "d3ec7ff84732ebf5d8f7a2a3cc48932559dff17326252d868d5a0875d417b597",
+      "created_at": "2026-11-11T06:50:28Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P6.4",
+      "number": 52,
+      "url": "https://github.com/grejojoby/mindmax/issues/52",
+      "title": "[P6.4] Meet resource and accessibility gates",
+      "body_sha256": "8c0dbf850e41d0f7d019ba78be7feb8ebd3a81dc678001b6dbc829410de56705",
+      "source_body_sha256": "22fd28ff8687b03bd8991bd80ae6a2713694bf90ab1420a71ac89b641dc12c87",
+      "created_at": "2026-11-11T06:50:30Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P6.5",
+      "number": 53,
+      "url": "https://github.com/grejojoby/mindmax/issues/53",
+      "title": "[P6.5] Prepare open-source publication",
+      "body_sha256": "0a46d092bad0b66566ccd5ef83dbcc5119717c6e59e6a581e016d1488b81ed85",
+      "source_body_sha256": "43c9fc5c7c10b3c2c0253aa8b024db4edb2f55871704bfceb33bf2611c1a3e18",
+      "created_at": "2026-11-11T06:50:33Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "CP6",
+      "number": 54,
+      "url": "https://github.com/grejojoby/mindmax/issues/54",
+      "title": "[CP6] Accept phase 6 release evidence",
+      "body_sha256": "30b16f6eac39c28d9705db850dded4631788685511ac6118c20342ce8b58cedc",
+      "source_body_sha256": "013b62b117fd7221f907385889a5549447945923c220fb3157cf1af166f129c1",
+      "created_at": "2026-11-11T06:50:35Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P7.1",
+      "number": 55,
+      "url": "https://github.com/grejojoby/mindmax/issues/55",
+      "title": "[P7.1] Create and navigate personal projects",
+      "body_sha256": "cf827728444db7202065c817e6d526d31a4410783ccf0be9c56bc58db51b4c24",
+      "source_body_sha256": "00234ace3b0c907e1a62bd48e468bed7aa52bbb9ac975ed0aa6c2b3b9970adb8",
+      "created_at": "2026-11-11T06:50:37Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P7.2",
+      "number": 56,
+      "url": "https://github.com/grejojoby/mindmax/issues/56",
+      "title": "[P7.2] Nest and move notes within project boundaries",
+      "body_sha256": "79b9198c06c6495f9631624c2fc0dcb88bcf4db7338cf6a3d191b0cab2f88de9",
+      "source_body_sha256": "8595f47d0965e0574596af969954148a69ee7cf061e51391b71d00a4904cdc7a",
+      "created_at": "2026-11-11T06:50:40Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P7.3",
+      "number": 57,
+      "url": "https://github.com/grejojoby/mindmax/issues/57",
+      "title": "[P7.3] Capture and review meetings inside projects",
+      "body_sha256": "b7108e6cdad504407523639677cd404fd65feb4d199c27d6682bfa52090b45f0",
+      "source_body_sha256": "dc6d41477a84411cdeabba45956122a24348b30590f99b18c549ebba8524356f",
+      "created_at": "2026-11-11T06:50:42Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P7.4",
+      "number": 58,
+      "url": "https://github.com/grejojoby/mindmax/issues/58",
+      "title": "[P7.4] Scope project sharing search and AI context",
+      "body_sha256": "aaf2fbdce91a96a17646f80a9864bd16c1e21422449dae61813b817cd9580436",
+      "source_body_sha256": "fe66f456547d334e2412a9bd5fbb48f6084fded9f97f1db0717e7d3be2492043",
+      "created_at": "2026-11-11T06:52:03Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P7.5",
+      "number": 59,
+      "url": "https://github.com/grejojoby/mindmax/issues/59",
+      "title": "[P7.5] Synchronize project structure and membership offline",
+      "body_sha256": "42abbb0a434aece83cdb52d71014d95902c60d7e90e10c7f2d6680295ccda1e7",
+      "source_body_sha256": "b3e3a77918a5c97e961f608b7d68103f929ff1eda55a541dc7e2f4d6408068a5",
+      "created_at": "2026-11-11T06:52:05Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P7.6",
+      "number": 60,
+      "url": "https://github.com/grejojoby/mindmax/issues/60",
+      "title": "[P7.6] Import and export complete project archives",
+      "body_sha256": "6d20d17b18b798c87f8a66ae1bc9105c79f9c131b29fda43e84960e9a8b00e22",
+      "source_body_sha256": "2ec653bf4276b737bb37d49b32f169aa5dc7d7ae4021d840048fdc939a4b8db6",
+      "created_at": "2026-11-11T06:52:07Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "P7.7",
+      "number": 61,
+      "url": "https://github.com/grejojoby/mindmax/issues/61",
+      "title": "[P7.7] Refine responsive project journeys",
+      "body_sha256": "fec88eb919853387c6d5e8c36db0276532b343756f191fbcefa54cfd044470c4",
+      "source_body_sha256": "90f636b3a3d0de3473e086b98cbc85b4afd832286dbdea98f61e49e03cadee84",
+      "created_at": "2026-11-11T06:52:09Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "CP7",
+      "number": 62,
+      "url": "https://github.com/grejojoby/mindmax/issues/62",
+      "title": "[CP7] Accept the first post-release Projects milestone",
+      "body_sha256": "d0b51a64a6d7d5e320fe867bda034d91002d9a16387f3ebb2b53e918170a8d4c",
+      "source_body_sha256": "32a4be3ec77136f3904e8ba2bb9edd1d5da1f60efd5575c0e7aa1ca976413bd3",
+      "created_at": "2026-11-11T06:52:11Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L1.1",
+      "number": 63,
+      "url": "https://github.com/grejojoby/mindmax/issues/63",
+      "title": "[L1.1] Choose macOS editor architecture with fidelity evidence",
+      "body_sha256": "9e23334670b62741003e8cce3a78e6766e90204ae93a98e21826e3b1331ba4f9",
+      "source_body_sha256": "cca7afa9edc89f643959d93a405cb63dd8d4d729347420ab229562ab1f378c60",
+      "created_at": "2026-11-11T06:52:14Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L1.2",
+      "number": 64,
+      "url": "https://github.com/grejojoby/mindmax/issues/64",
+      "title": "[L1.2] Ship macOS shell and secure server connection",
+      "body_sha256": "b812ee08777c61309f80634ca31f5eeeacc7bbae7cd9a9d5a0d76bd14c6fa4bb",
+      "source_body_sha256": "f31304c2732eca8ca564832526a317d510e041f78f009b99aa63c072badf9140",
+      "created_at": "2026-11-11T06:52:16Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L1.3",
+      "number": 65,
+      "url": "https://github.com/grejojoby/mindmax/issues/65",
+      "title": "[L1.3] Persist and synchronize macOS notes offline",
+      "body_sha256": "e6b71c2d4e178271d05a0109d9226eaebcbb98f95d3b1deff630e98649b64dea",
+      "source_body_sha256": "666e3d110aac37bd31a0d1c3bf06648bb570141340736ac0c38cb609667b99c0",
+      "created_at": "2026-11-11T06:52:18Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L1.4",
+      "number": 66,
+      "url": "https://github.com/grejojoby/mindmax/issues/66",
+      "title": "[L1.4] Capture microphone meetings on macOS",
+      "body_sha256": "a74629c68ce1734fa0b5dbc233fb765627cf1cefe7833ec19120dcc06b1278ea",
+      "source_body_sha256": "5e71243962ee25efd2b4a8ebc586cb16a49259bf8ce3ca61ea4177e54082033e",
+      "created_at": "2026-11-11T06:52:20Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L1.5",
+      "number": 67,
+      "url": "https://github.com/grejojoby/mindmax/issues/67",
+      "title": "[L1.5] Add explicit macOS system-audio capture",
+      "body_sha256": "be320145eb794482351f4c1004a45265d742f7b4c425e057dd46fbe0ffe25fda",
+      "source_body_sha256": "cf65a7e0e1ac85fba0280faacd74e1295069523d3cba4f12ebe2bd1735aea0af",
+      "created_at": "2026-11-11T06:52:23Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L1.6",
+      "number": 68,
+      "url": "https://github.com/grejojoby/mindmax/issues/68",
+      "title": "[L1.6] Search downloaded notes locally on macOS",
+      "body_sha256": "d0d7195eebfa5a55e40a278e01f0697305a05d1c228c3d67abe3b0d62e25120f",
+      "source_body_sha256": "6180d5f83d95a10e9c68d9fc1abcb10bb5ec8ca9707c92b2b6696ae2d8c63309",
+      "created_at": "2026-11-11T06:52:25Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L1.7",
+      "number": 69,
+      "url": "https://github.com/grejojoby/mindmax/issues/69",
+      "title": "[L1.7] Evaluate optional on-device macOS speech",
+      "body_sha256": "f23a47b0023a493c2e5467d519f9505ec7e69e7045198f709bb41868edf08f23",
+      "source_body_sha256": "19a35827e96440cba9cbcb94c52222598c9d01a4d79d068f8faf59142cb9a1d7",
+      "created_at": "2026-11-11T06:52:27Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L1.8",
+      "number": 70,
+      "url": "https://github.com/grejojoby/mindmax/issues/70",
+      "title": "[L1.8] Package and update the macOS client",
+      "body_sha256": "aa35b5308e1bc8bae4320611fd289e88bd7d1e60d42c984bb2e2b1bbf0d34ed1",
+      "source_body_sha256": "61c1d7752ad95c44edb8a560d7f9e4cf47661cdea6ff7c39f1d948e80e4196d9",
+      "created_at": "2026-11-11T06:52:29Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L2.1",
+      "number": 71,
+      "url": "https://github.com/grejojoby/mindmax/issues/71",
+      "title": "[L2.1] Prove iPhone and iPad editor fidelity",
+      "body_sha256": "f340ceb85818f189965422434f5411fe64abefb8eb2c177a76550ac5a78fa466",
+      "source_body_sha256": "128b267cd059fbaadb087feb8eb080ebdad3315b680b5d08d5b911a0eff19b24",
+      "created_at": "2026-11-11T06:52:32Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L2.2",
+      "number": 72,
+      "url": "https://github.com/grejojoby/mindmax/issues/72",
+      "title": "[L2.2] Build secure native iPhone and iPad navigation",
+      "body_sha256": "cd6093b4735f1080a5d922ccf12fe64d15cd268380be32b5362778ff8a4693d1",
+      "source_body_sha256": "5c313575426e72106cb6c95bffca908b407564c3358a71859ae97d83d2f147f9",
+      "created_at": "2026-11-11T06:52:34Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L2.3",
+      "number": 73,
+      "url": "https://github.com/grejojoby/mindmax/issues/73",
+      "title": "[L2.3] Make iOS and iPadOS offline changes durable",
+      "body_sha256": "3642fe55cd18554901d94f3474dfc9a8af0e2057f5d752a8d8209067f7271c14",
+      "source_body_sha256": "c563c9c2f5b2af2f5421bd2447bdf92741b307bd3d3b444fff458214f505303d",
+      "created_at": "2026-11-11T06:52:36Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L2.4",
+      "number": 74,
+      "url": "https://github.com/grejojoby/mindmax/issues/74",
+      "title": "[L2.4] Import content through iOS and iPadOS share extensions",
+      "body_sha256": "957ea618115c0e9707f4b0dcb7e1b03e12014fe6627a3aae6fccc225fba6a702",
+      "source_body_sha256": "5d1a87244974960140eb7911576ef01a21828e47da4e2c05264e18839eda4278",
+      "created_at": "2026-11-11T06:52:39Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L2.5",
+      "number": 75,
+      "url": "https://github.com/grejojoby/mindmax/issues/75",
+      "title": "[L2.5] Record meetings with iOS and iPadOS platform APIs",
+      "body_sha256": "0408b1be2b42ad654ce7af61737ce95fc8e56198cf41f09a9811b7ad5e59e7b0",
+      "source_body_sha256": "d93d26ac8da5ed4d331657e554b0e660387b0486da0f5ab92c78a5989513a07c",
+      "created_at": "2026-11-11T06:52:41Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L2.6",
+      "number": 76,
+      "url": "https://github.com/grejojoby/mindmax/issues/76",
+      "title": "[L2.6] Search downloaded notes on iPhone and iPad",
+      "body_sha256": "0238848a619974cce84ac045e046f3884762c307169d8bc18380ba9ee1c5ef9e",
+      "source_body_sha256": "c0e65f7ec284b5519913f2bca837c0c5a350105e7cecdd6b12dfbcd47b059b49",
+      "created_at": "2026-11-11T06:52:43Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L2.7",
+      "number": 77,
+      "url": "https://github.com/grejojoby/mindmax/issues/77",
+      "title": "[L2.7] Evaluate optional on-device mobile speech",
+      "body_sha256": "e79efd22f1d91ca4ba466d02e4871461b8ec47823c2c581a6f0355ab087fa495",
+      "source_body_sha256": "1a3f818140c85ad61b5dfb1eb7fc572d5bc09738cb2bcf5dd52bdfd3ff3fd605",
+      "created_at": "2026-11-11T06:52:45Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L2.8",
+      "number": 78,
+      "url": "https://github.com/grejojoby/mindmax/issues/78",
+      "title": "[L2.8] Localize shared interface copy for Hindi",
+      "body_sha256": "f8daeda9fa304b2879bdfed36fe2bd1fddc35514ebbf96380ee10b67a13b53bc",
+      "source_body_sha256": "9d12a9b4b103d13ac31734ee14ccc41d638d0f4e40aa764f9425c764f6a9c4cc",
+      "created_at": "2026-11-11T06:52:57Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L2.9",
+      "number": 79,
+      "url": "https://github.com/grejojoby/mindmax/issues/79",
+      "title": "[L2.9] Release and update iPhone and iPad clients",
+      "body_sha256": "df801dcdd93f41f5aeb4d134636664b1a269af7110bc684d57f088ed281f4a98",
+      "source_body_sha256": "834aecc76364bcf1b0a374ccf0d708ce0bdf05f5c03442e19425ca1f96bb877d",
+      "created_at": "2026-11-11T06:52:59Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L3.1",
+      "number": 80,
+      "url": "https://github.com/grejojoby/mindmax/issues/80",
+      "title": "[L3.1] Choose team collaboration protocol and migration",
+      "body_sha256": "67e9dc07fc5b898131951e327572a981525f5071bcf0cab44ae24338249a29ed",
+      "source_body_sha256": "75ee098ed60877cf5e1343f954be9e816d6da1e9348a11db39d7491827453477",
+      "created_at": "2026-11-11T06:53:01Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L3.2",
+      "number": 81,
+      "url": "https://github.com/grejojoby/mindmax/issues/81",
+      "title": "[L3.2] Introduce teams and explicit membership lifecycle",
+      "body_sha256": "8c4ea18e04dc7194eacd61beece16175b39bf86df5ba050a4a258e2d910c9a95",
+      "source_body_sha256": "888dd76a9e45099f30b0029e5823aa243c921866a474a6c4935fc51cf6d34b20",
+      "created_at": "2026-11-11T06:53:04Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L3.3",
+      "number": 82,
+      "url": "https://github.com/grejojoby/mindmax/issues/82",
+      "title": "[L3.3] Enforce richer team note permissions",
+      "body_sha256": "cb3c5f4cd0518de72407f3da0eb3fb0d2f5c823e1b524d95697b31e46f24c377",
+      "source_body_sha256": "62a486c78339887f2448435912787ff0460234bdc0d74f636cbcceef96866b22",
+      "created_at": "2026-11-11T06:53:06Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L3.4",
+      "number": 83,
+      "url": "https://github.com/grejojoby/mindmax/issues/83",
+      "title": "[L3.4] Synchronize simultaneous team edits",
+      "body_sha256": "3829c90af21efb671d0e317e9091f736990802ff42cc09fabf222e83f83d1891",
+      "source_body_sha256": "67dbd0328726597a885382e8c925b24df310738412df4ccffacf25b55b7a9bca",
+      "created_at": "2026-11-11T06:53:08Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L3.5",
+      "number": 84,
+      "url": "https://github.com/grejojoby/mindmax/issues/84",
+      "title": "[L3.5] Add permission-aware note comments",
+      "body_sha256": "92e1808f9e80e1280247b5ccfa42c13551d113abc641f50866569756e04db54b",
+      "source_body_sha256": "f4004cf699325c8d0a666c90c8402ba0fab45c4cdaf995ac9fb05dd298d2badb",
+      "created_at": "2026-11-11T06:53:11Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L3.6",
+      "number": 85,
+      "url": "https://github.com/grejojoby/mindmax/issues/85",
+      "title": "[L3.6] Organize teamspaces without implicit exposure",
+      "body_sha256": "d745d8a9f02978367d88a4ae745d27bdf511d81d1ebc498bd5be55f4b0072916",
+      "source_body_sha256": "437c93aed205be76696c4c2f3b6f36f773bb390d7716716355358c7ad06510da",
+      "created_at": "2026-11-11T06:53:13Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L3.7",
+      "number": 86,
+      "url": "https://github.com/grejojoby/mindmax/issues/86",
+      "title": "[L3.7] Audit team changes and verify collaborative recovery",
+      "body_sha256": "ec37bd9441537fab8ed0198ca2343e1a937353096d5be379fb9afa0dfe042a69",
+      "source_body_sha256": "f52ed938561711bcbcbf5f2e8e9c67490e0d7e4a795c03b211b7d4b9f3a9f353",
+      "created_at": "2026-11-11T06:53:15Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L4.1",
+      "number": 87,
+      "url": "https://github.com/grejojoby/mindmax/issues/87",
+      "title": "[L4.1] Add typed lightweight database collections",
+      "body_sha256": "79f6f5d902aff3d9da10b42e21659076b544ddc3403a0ec59dd794452c02dbf0",
+      "source_body_sha256": "b45c7527657b195d0098a0ea8478cb191cd09f8cf060bd059e73df9409149755",
+      "created_at": "2026-11-11T06:53:18Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L4.2",
+      "number": 88,
+      "url": "https://github.com/grejojoby/mindmax/issues/88",
+      "title": "[L4.2] Edit and import collection rows safely",
+      "body_sha256": "7997a60328895220caf656351359bdf4076e50ba029c5d511a4214ce580c815e",
+      "source_body_sha256": "39f977758d25f58dbca565d2e7dcf4a3bfa888fb3dd85d67a7b1de0c014b4847",
+      "created_at": "2026-11-11T06:53:20Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L4.3",
+      "number": 89,
+      "url": "https://github.com/grejojoby/mindmax/issues/89",
+      "title": "[L4.3] Add saved table and board views",
+      "body_sha256": "8e984d1de64ce63ddc4fc9201cfec56ea9a17cadeea4fb445165887204d5a655",
+      "source_body_sha256": "2d60ddebd39168c7c10040e3c2cc7b61bacd035f779aee1c85990c14211865cd",
+      "created_at": "2026-11-11T06:53:22Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L4.4",
+      "number": 90,
+      "url": "https://github.com/grejojoby/mindmax/issues/90",
+      "title": "[L4.4] Add permission-aware relations between collections",
+      "body_sha256": "7394e4acc0326488f0b811bce076465161883722ab178ff142d326366e5a818b",
+      "source_body_sha256": "5ef38197012d42f5ab212cc4b75dbb908a5bd379f5cf6667a3b82be36345f62e",
+      "created_at": "2026-11-11T06:53:25Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L4.5",
+      "number": 91,
+      "url": "https://github.com/grejojoby/mindmax/issues/91",
+      "title": "[L4.5] Evaluate formulas in a bounded typed runtime",
+      "body_sha256": "1deaadc62a33762b9576c1e6aacdc382accc8b58040187a3d64fce774f5ef515",
+      "source_body_sha256": "ede2a5cf190010c0ed38a1923319f122935f855da50e9c3662eaa592b466bde4",
+      "created_at": "2026-11-11T06:53:27Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L4.6",
+      "number": 92,
+      "url": "https://github.com/grejojoby/mindmax/issues/92",
+      "title": "[L4.6] Compute relation rollups incrementally",
+      "body_sha256": "26e8ebdb409be019f1def8f3fe1b7a95aa280f1f53e64ca5fb3ba413e800fd50",
+      "source_body_sha256": "07974603123c933db884d35136100df67699b525fd97e0df106d2b6ec8010662",
+      "created_at": "2026-11-11T06:53:29Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L4.7",
+      "number": 93,
+      "url": "https://github.com/grejojoby/mindmax/issues/93",
+      "title": "[L4.7] Add calendar and chart collection views",
+      "body_sha256": "84b4939e2709400bd8f38181fa1c616a11da274913d8149290787a95baac5723",
+      "source_body_sha256": "5ec1e01441ee25cac10c7ccc2c3daaa0e35dbb91171612c7821b9528b309f49c",
+      "created_at": "2026-11-11T06:53:31Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L5.1",
+      "number": 94,
+      "url": "https://github.com/grejojoby/mindmax/issues/94",
+      "title": "[L5.1] Extract document text through sandboxed jobs",
+      "body_sha256": "018b174e47db412f50ab98567507438ad1f1ff9fc8f1e004f684cb7ce58a05e9",
+      "source_body_sha256": "be1dc71535b4a4a6428b9300d39fc41edf06c63f074c3b3910b5ae5a4c6f3e47",
+      "created_at": "2026-11-11T06:53:34Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L5.2",
+      "number": 95,
+      "url": "https://github.com/grejojoby/mindmax/issues/95",
+      "title": "[L5.2] Run OCR for scanned pages and images",
+      "body_sha256": "2650e84453542493a70a0d68c5d744b774194c954e39a24b712b91293ec0f3ef",
+      "source_body_sha256": "343040fa46b6ae23c5315d7118e65d905ee9527c86d12ce349a420f740490d9e",
+      "created_at": "2026-11-11T06:53:36Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L5.3",
+      "number": 96,
+      "url": "https://github.com/grejojoby/mindmax/issues/96",
+      "title": "[L5.3] Cite document pages in retrieval and answers",
+      "body_sha256": "9ac41c1a63b27cd35c55042944ed4162f87ffb1c2e041db602c532eded8c4abd",
+      "source_body_sha256": "dfe02fb8bd189767b5e4bebe437197d22c72e5c75a5ea67579e9af327e6328bc",
+      "created_at": "2026-11-11T06:53:38Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L5.4",
+      "number": 97,
+      "url": "https://github.com/grejojoby/mindmax/issues/97",
+      "title": "[L5.4] Establish external connector permission contract",
+      "body_sha256": "4e447626d3dc145c468012454154d40e0e5064ebc404c5d43a5dd640e6ae56ce",
+      "source_body_sha256": "bb250c73c7c63b92b9ddc576daac3b90a7595a4a5e1304cff62f83de9ad47a6d",
+      "created_at": "2026-11-11T06:53:40Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L5.5",
+      "number": 98,
+      "url": "https://github.com/grejojoby/mindmax/issues/98",
+      "title": "[L5.5] Connect Google Drive documents with source ACLs",
+      "body_sha256": "4480f8d6369a4b0790aa6a0028908a25ec90765038cc6251ac7b55adb8177176",
+      "source_body_sha256": "d194c2124d9d61dfdd5b218ae8653b6617f66dbdae86de0cc907f0e7b2f388ee",
+      "created_at": "2026-11-11T06:53:57Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L5.6",
+      "number": 99,
+      "url": "https://github.com/grejojoby/mindmax/issues/99",
+      "title": "[L5.6] Connect Notion pages incrementally",
+      "body_sha256": "773b9f58e47c82a95b7f6929529f8c7528344e4f71f37515cd001174975c498d",
+      "source_body_sha256": "3a741879b376f4cbf4f6c4ad3e9a45cea763273de152fa5d002bea79abc629d7",
+      "created_at": "2026-11-11T06:54:00Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L5.7",
+      "number": 100,
+      "url": "https://github.com/grejojoby/mindmax/issues/100",
+      "title": "[L5.7] Operate connector sync budgets and revocation",
+      "body_sha256": "cca11641a924b83ede255a6c503705d4e32ac4ab31a4ef298ff63b3a1d7817b9",
+      "source_body_sha256": "3c85c2066c815c1e62563eea4d04c5e5149dcfd05c1ac0b73458f0732c46ba64",
+      "created_at": "2026-11-11T06:54:02Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L5.8",
+      "number": 101,
+      "url": "https://github.com/grejojoby/mindmax/issues/101",
+      "title": "[L5.8] Evaluate browser-assisted call audio capture",
+      "body_sha256": "87dd430d6fff9dde071796fc845205a6d70a6fd25b9e0eba078c934bb1c20f07",
+      "source_body_sha256": "9c05342dd2d7dc0ac4c405791b5d104cbdbffb9dab863fadc8792eb033fb4e99",
+      "created_at": "2026-11-11T06:54:05Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L5.9",
+      "number": 102,
+      "url": "https://github.com/grejojoby/mindmax/issues/102",
+      "title": "[L5.9] Evaluate live multilingual meeting captions",
+      "body_sha256": "2ac3bbcf4c2b46e95b12c6a998eda8a10cde515ef144d910faa133c790eec2b5",
+      "source_body_sha256": "2d9f94a5a8e407f5219fe5494264a946b9951b50f1d89162cb55aee766861c84",
+      "created_at": "2026-11-11T06:54:08Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L5.10",
+      "number": 103,
+      "url": "https://github.com/grejojoby/mindmax/issues/103",
+      "title": "[L5.10] Define optional mail and calendar product boundaries",
+      "body_sha256": "be1076718718a5b1916b68b40132a0192ad48bc175a28996718a02de3a674bff",
+      "source_body_sha256": "e43f7b79157be2ff9ed5fc1242ce5001f4d6162690c817d23e0c289e3f90daba",
+      "created_at": "2026-11-11T06:54:10Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.1",
+      "number": 104,
+      "url": "https://github.com/grejojoby/mindmax/issues/104",
+      "title": "[L6.1] Validate commercial AI connection eligibility",
+      "body_sha256": "13306b60aa62004ea8d17f30a7a6179963c15d2094d3432d588adc1304effa09",
+      "source_body_sha256": "1d09e42fced2534a3bcaa4aedff66d7298d7fcf7b363f98c6830880fc0770f8f",
+      "created_at": "2026-11-11T06:54:13Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.2",
+      "number": 105,
+      "url": "https://github.com/grejojoby/mindmax/issues/105",
+      "title": "[L6.2] Provision and isolate hosted tenants",
+      "body_sha256": "9eecd6f11d73cfafe37a2fffda9df7ae726cb9848e05521294366711ee1255bb",
+      "source_body_sha256": "6ed6aa1aaf3b525fd12361c4df53cb92b9afb250733920a04238c34b29205611",
+      "created_at": "2026-11-11T06:54:16Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.3",
+      "number": 106,
+      "url": "https://github.com/grejojoby/mindmax/issues/106",
+      "title": "[L6.3] Add hosted storage and usage quotas",
+      "body_sha256": "ea3e01b4775efaced352eef308cdf3c712f9699accaa8fd3b6b6550d2af6d882",
+      "source_body_sha256": "2b8c68cf827986f3a5f284ae73fbc098e804b52d3712e2795ce6e37aa9e61e6a",
+      "created_at": "2026-11-11T06:54:18Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.4",
+      "number": 107,
+      "url": "https://github.com/grejojoby/mindmax/issues/107",
+      "title": "[L6.4] Introduce shared object storage for blobs",
+      "body_sha256": "91f79e9ac9f4bb971a8e43ba8eeb3f9ff1761a184ee3b5a90f30d1ebeae3c3a3",
+      "source_body_sha256": "b5f01ea615ec86cd14f26b4ccad433a6624651afbddd7769c9844a082b783aa0",
+      "created_at": "2026-11-11T06:54:20Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.5",
+      "number": 108,
+      "url": "https://github.com/grejojoby/mindmax/issues/108",
+      "title": "[L6.5] Run background workers independently",
+      "body_sha256": "93bb44082f5f6515ffff0378c16774a6061fc31fe9e6ead06045567e5527811b",
+      "source_body_sha256": "d48ed52ad9cb220df87a57af7ed504680683198e34b40b0bf515d41007a0eb8c",
+      "created_at": "2026-11-11T06:54:23Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.6",
+      "number": 109,
+      "url": "https://github.com/grejojoby/mindmax/issues/109",
+      "title": "[L6.6] Scale application replicas and database connections",
+      "body_sha256": "770a30ec151e83a4dbf0b46535c6329d072e3baaceb0027ab56ba73e66f7e9eb",
+      "source_body_sha256": "716586809c4c97d09052683cb15e35f611f1bd1a1e65d7019d1b90b801c5bba7",
+      "created_at": "2026-11-11T06:54:25Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.7",
+      "number": 110,
+      "url": "https://github.com/grejojoby/mindmax/issues/110",
+      "title": "[L6.7] Implement hosted billing and entitlements",
+      "body_sha256": "4fe8a8838e8f368bbc60e6a3fe797af1cc533705fb62db4de2dec461d8d2a53b",
+      "source_body_sha256": "67333fc061abe07a9ddfe7ff9d204c67a6e70dec7723a0afd7f127ef52bfcc69",
+      "created_at": "2026-11-11T06:54:28Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.8",
+      "number": 111,
+      "url": "https://github.com/grejojoby/mindmax/issues/111",
+      "title": "[L6.8] Operate managed backups and disaster recovery",
+      "body_sha256": "173ed6130d4c90768f7a740abf32c235fe90e9e7da873e3f862be08ea1111401",
+      "source_body_sha256": "cf6289c587607b76693705ad5076a6f2e0623e8cc80b2b38c367c9785917298a",
+      "created_at": "2026-11-11T06:54:31Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.9",
+      "number": 112,
+      "url": "https://github.com/grejojoby/mindmax/issues/112",
+      "title": "[L6.9] Add abuse controls and safe service limits",
+      "body_sha256": "d513e862bbc49340a8583723bb57a308c93bedadc7637ef5b4720b1ec7141002",
+      "source_body_sha256": "1074bc4e376ec08c31b91ca8e67759bb926d231e0d63a655fb2b8da5426162ed",
+      "created_at": "2026-11-11T06:54:33Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.10",
+      "number": 113,
+      "url": "https://github.com/grejojoby/mindmax/issues/113",
+      "title": "[L6.10] Prepare hosted support and incident operations",
+      "body_sha256": "ffb34ca706b05801b8637ba7c43c4ebaa315f5ff9c78fc3c4b55bcdb8f7640b5",
+      "source_body_sha256": "a694e22f94c5c02d25ec189e34eb1dac062d61d7b5b62cc0f1d07262d8063da6",
+      "created_at": "2026-11-11T06:54:36Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.11",
+      "number": 114,
+      "url": "https://github.com/grejojoby/mindmax/issues/114",
+      "title": "[L6.11] Support enterprise single sign-on",
+      "body_sha256": "ebc0322f7aed30e8a55512e99eda0fb405755be23bd4dae2a20df4c1647ed32b",
+      "source_body_sha256": "1cf8ba731b8650293efda495084a971eafb8efd96d90d98624aed4b6eeeb71b7",
+      "created_at": "2026-11-11T06:54:38Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.12",
+      "number": 115,
+      "url": "https://github.com/grejojoby/mindmax/issues/115",
+      "title": "[L6.12] Provision enterprise accounts with SCIM",
+      "body_sha256": "e442f288267687d95d05a6d15febec70f1e8b63cb811dacd6f4a6342a6eadf52",
+      "source_body_sha256": "03b830a9c0b9196c538ad931b389606b0ca15a31e8ed9b059594c075ab90f736",
+      "created_at": "2026-11-11T06:54:41Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.13",
+      "number": 116,
+      "url": "https://github.com/grejojoby/mindmax/issues/116",
+      "title": "[L6.13] Schedule bounded reviewable agent workflows",
+      "body_sha256": "19e0700cd342f0013f2da656f5e43c38599134b121760d17bf6c7d6f66b0bcab",
+      "source_body_sha256": "c609bd29f0ce1063da584c7b16177fb8ec0ff3432f40875dba6ff920b29ab4c3",
+      "created_at": "2026-11-11T06:54:43Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.14",
+      "number": 117,
+      "url": "https://github.com/grejojoby/mindmax/issues/117",
+      "title": "[L6.14] Evaluate specialized vector infrastructure only at measured limits",
+      "body_sha256": "090404b2b15637a3d28f6253a2b10282b5fd268a216a44430296d76d14ede770",
+      "source_body_sha256": "d42d5815d8a2ad4dd841de36059d8edc042b46dd1dc2c46f2ae62de1de33bb57",
+      "created_at": "2026-11-11T06:54:46Z",
+      "publication_status": "created"
+    },
+    {
+      "id": "L6.15",
+      "number": 118,
+      "url": "https://github.com/grejojoby/mindmax/issues/118",
+      "title": "[L6.15] Accept hosted release readiness evidence",
+      "body_sha256": "26245d8f126ab2ec1065a5b704a28b5c7eda6aab7eeee9872cb0dad6366640f6",
+      "source_body_sha256": "b4c395ef8253260c8838a2a5334bec440d7c5eecaa742492e4df1e78d72c81c3",
+      "created_at": "2026-11-11T06:54:48Z",
+      "publication_status": "created"
+    }
+  ],
+  "published_count": 117,
+  "duplicate_corrections": [
+    {
+      "task_id": "P5.1",
+      "duplicate_number": 40,
+      "duplicate_url": "https://github.com/grejojoby/mindmax/issues/40",
+      "canonical_number": 41,
+      "canonical_url": "https://github.com/grejojoby/mindmax/issues/41",
+      "state": "closed",
+      "state_reason": "not_planned",
+      "marker_removed": true,
+      "original_task_body_preserved": true,
+      "corrected_at": "2026-11-11T06:52:00Z",
+      "reason": "A recently created issue was absent from the next list response; resumed publishing now reconciles durable receipts by direct issue reads."
+    }
+  ],
+  "verified_at": "2026-11-11T06:55:23Z",
+  "verification": {
+    "expected_issues": 117,
+    "actual_unique_markers": 117,
+    "exact_titles": true,
+    "exact_bodies": true,
+    "dependency_links": true,
+    "all_open": true,
+    "source_links": true,
+    "read_strategy": "paginated marker inventory plus direct reads of every canonical issue",
+    "closed_duplicate_count": 1
+  }
+}
