@@ -1,0 +1,1331 @@
+{
+  "version": 1,
+  "product": "Mindmax",
+  "generated_at": "2026-11-11",
+  "state": "prepared-not-published",
+  "source_files": [
+    "tasks/plan.md",
+    "tasks/todo.md",
+    "docs/meeting-quality.md"
+  ],
+  "publication_policy": "Publish all design, v1, release-checkpoint, and future issues to the connected grejojoby/mindmax repository. Projects (P7) are the first post-release phase, before native clients. Future scope stays outside v1. Deduplicate by stable HTML marker. Do not close implementation tasks without evidence.",
+  "issues": [
+    {
+      "id": "D0.1",
+      "title": "[D0.1] Produce section-specific interface mockups",
+      "body": "<!-- mindmax-task:D0.1 -->\n\n## Goal\n\nCreate visual mockups before application implementation, using the confirmed notes-first experience and the current design direction.\n\n## Acceptance criteria\n\n- [ ] Show a generous note editor with navigation, note hierarchy, attachments, search, and clear local/server save states.\n- [ ] Show meeting recording and the separate Transcript, Summary, Actions, and Conclusions views with evidence navigation.\n- [ ] Show provider/privacy settings and agent before/after review with selective accept/reject.\n\n## Verification\n\n- [ ] Inspect readable full-size mockups against tasks/plan.md product experience.\n- [ ] Check that UI concepts show English, Hindi, and Hinglish content and avoid implying unimplemented provider eligibility.\n\n## Dependencies\n\nNone\n\n## Likely areas\n\nDesign mockups and review notes; no app implementation\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "Design",
+      "scope": "design",
+      "dependencies": []
+    },
+    {
+      "id": "D0.2",
+      "title": "[D0.2] Storyboard the main knowledge and meeting journeys",
+      "body": "<!-- mindmax-task:D0.2 -->\n\n## Goal\n\nExplain how the interface behaves across complete user journeys before application coding starts.\n\n## Acceptance criteria\n\n- [ ] Storyboard import → note editing → offline save → reconnect → conflict recovery with both versions retained.\n- [ ] Storyboard microphone recording/upload → durable processing → transcript correction → language-selected outputs → evidence playback.\n- [ ] Storyboard source search → explicit Ask AI → proposed note changes → before/after review → apply/undo, including privacy disclosure.\n\n## Verification\n\n- [ ] Walk through each transition and identify the information or action available at every step.\n- [ ] Cross-check journey states with offline, meeting, permission, and agent contracts.\n\n## Dependencies\n\nD0.1\n\n## Likely areas\n\nStoryboard artifacts and interaction annotations\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "Design",
+      "scope": "design",
+      "dependencies": [
+        "D0.1"
+      ]
+    },
+    {
+      "id": "D0.3",
+      "title": "[D0.3] Review responsive layouts and failure states",
+      "body": "<!-- mindmax-task:D0.3 -->\n\n## Goal\n\nReview the mockups and storyboard before app coding. Record findings and resolve design gaps; this is sequencing of the requested design work, not an added approval workflow.\n\n## Acceptance criteria\n\n- [ ] Review laptop and 320 px mobile layouts, keyboard focus, zoom, Devanagari wrapping, mixed-script content, and persistent recording controls.\n- [ ] Cover empty/loading/error states, storage quota failure, expired session, lost connectivity, revoked sharing, canceled meeting jobs, unavailable providers, and stale proposals.\n- [ ] Record the selected visual direction, interaction decisions, unresolved questions, and any follow-up fixes in the design artifacts.\n\n## Verification\n\n- [ ] Perform a frame-by-frame walkthrough of mockups and storyboards against core journeys.\n- [ ] Resolve or explicitly track material usability/accessibility gaps before app implementation.\n\n## Dependencies\n\nD0.2\n\n## Likely areas\n\nDesign artifacts and review notes\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "Design",
+      "scope": "design",
+      "dependencies": [
+        "D0.2"
+      ]
+    },
+    {
+      "id": "P0.1",
+      "title": "[P0.1] Evaluate the editor and offline recovery model",
+      "body": "<!-- mindmax-task:P0.1 -->\n\n## Goal\n\nEvaluate the editor and offline recovery model. Build a disposable note editor that persists changes, disconnects, and reconnects across two browser profiles. Compare explicit revision conflicts with an early Yjs option.\n\n## Acceptance criteria\n\n- [ ] neither side's edits disappear.\n- [ ] conflict recovery is understandable.\n- [ ] Hindi composition input works.\n\n## Verification\n\n- [ ] browser fault/reconnect tests and a recorded usability walkthrough.\n\n## Dependencies\n\nD0.3\n\n## Likely areas\n\nprototypes/editor, prototypes/sync, docs/decisions\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P0",
+      "scope": "v1",
+      "dependencies": [
+        "D0.3"
+      ]
+    },
+    {
+      "id": "P0.2",
+      "title": "[P0.2] Assemble the meeting evaluation manifest",
+      "body": "<!-- mindmax-task:P0.2 -->\n\n## Goal\n\nAssemble the meeting evaluation manifest.\n\n## Acceptance criteria\n\n- [ ] consented samples cover English, Hindi, Hinglish, speaker counts, overlap, and long meetings.\n- [ ] held-out speakers are separate.\n\n## Verification\n\n- [ ] bilingual annotation review and manifest validation.\n\n## Multilingual meeting contract\n\nCover English, Hindi, and Hinglish, including language switches within a sentence, 2–8 speakers, and the proposed up-to-two-hour envelope. A speaker changing language keeps the same meeting-local identity. Preserve the original transcript; summaries, actions, and conclusions default to English with Hindi/Hinglish output selection. Report quality by language/condition rather than hiding failed slices in an overall average. Apply the critical entity, unsupported owner/deadline, conditional/reversed decision, evidence, and negation gates in `docs/meeting-quality.md`.\n\n## Dependencies\n\nNone\n\n## Likely areas\n\nevals/meetings, docs/meeting-quality.md; audio stays outside Git\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Also `docs/meeting-quality.md`; keep evaluation recordings outside Git.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P0",
+      "scope": "v1",
+      "dependencies": []
+    },
+    {
+      "id": "P0.3",
+      "title": "[P0.3] Compare speech pipelines",
+      "body": "<!-- mindmax-task:P0.3 -->\n\n## Goal\n\nCompare speech pipelines.\n\n## Acceptance criteria\n\n- [ ] external and local candidates produce original-language segments and stable speaker labels.\n- [ ] measured quality, cost, time, RAM, and disk are reported per slice.\n\n## Verification\n\n- [ ] run P0.2 cases with pinned models and inspect critical entity/decision errors.\n\n## Multilingual meeting contract\n\nCover English, Hindi, and Hinglish, including language switches within a sentence, 2–8 speakers, and the proposed up-to-two-hour envelope. A speaker changing language keeps the same meeting-local identity. Preserve the original transcript; summaries, actions, and conclusions default to English with Hindi/Hinglish output selection. Report quality by language/condition rather than hiding failed slices in an overall average. Apply the critical entity, unsupported owner/deadline, conditional/reversed decision, evidence, and negation gates in `docs/meeting-quality.md`.\n\n## Dependencies\n\nP0.2\n\n## Likely areas\n\nprototypes/speech, evals/meetings, docs/decisions\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Also `docs/meeting-quality.md`; keep evaluation recordings outside Git.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P0",
+      "scope": "v1",
+      "dependencies": [
+        "P0.2"
+      ]
+    },
+    {
+      "id": "P0.4",
+      "title": "[P0.4] Benchmark retrieval representations",
+      "body": "<!-- mindmax-task:P0.4 -->\n\n## Goal\n\nBenchmark retrieval representations.\n\n## Acceptance criteria\n\n- [ ] 100k-document/500k-chunk corpus supports permission-scoped keyword and semantic retrieval.\n- [ ] compare exact/HNSW and float32/half precision.\n- [ ] include Hindi and Hinglish queries.\n\n## Verification\n\n- [ ] repeatable load run and labelled-query score report on the 2-core/4 GB limit.\n\n## Dependencies\n\nNone\n\n## Likely areas\n\nprototypes/search, evals/search, docs/decisions\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P0",
+      "scope": "v1",
+      "dependencies": []
+    },
+    {
+      "id": "P0.5",
+      "title": "[P0.5] Validate provider connections",
+      "body": "<!-- mindmax-task:P0.5 -->\n\n## Goal\n\nValidate provider connections.\n\n## Acceptance criteria\n\n- [ ] capability/eligibility matrix covers FastRouter, OpenRouter, Claude, Codex/ChatGPT, Cursor, and the speech candidate.\n- [ ] registration/approval gaps are explicit.\n\n## Verification\n\n- [ ] official documentation and opt-in authenticated smoke tests for supported routes; no invented credentials or token scraping.\n\n## Dependencies\n\nNone\n\n## Likely areas\n\nprototypes/providers, docs/decisions\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Recheck official provider documentation for each deployment before implementation; working credentials alone do not establish eligibility.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P0",
+      "scope": "v1",
+      "dependencies": []
+    },
+    {
+      "id": "CP0",
+      "title": "[CP0] Accept phase 0 release evidence",
+      "body": "<!-- mindmax-task:CP0 -->\n\n## Goal\n\nReview the phase outcome using evidence from its implementation tasks. This is an acceptance checkpoint, not a second implementation of those tasks.\n\n## Acceptance criteria\n\n- [ ] Record the sync choice, speech candidate, search configuration, realistic resource profile, and subscription blockers. Reconcile any target that failed before downstream implementation.\n\n## Verification\n\n- [ ] Collect linked test, walkthrough, evaluation, or installation reports from each dependency.\n- [ ] Record remaining blockers and reconcile any failed target before making the corresponding release claim.\n\n## Dependencies\n\nP0.1, P0.2, P0.3, P0.4, P0.5\n\n## Sources\n\nRepository sources: `tasks/todo.md`, `tasks/plan.md` sections 11–12; `docs/meeting-quality.md` for meeting-related claims.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P0",
+      "scope": "checkpoint",
+      "dependencies": [
+        "P0.1",
+        "P0.2",
+        "P0.3",
+        "P0.4",
+        "P0.5"
+      ]
+    },
+    {
+      "id": "P1.1",
+      "title": "[P1.1] Establish the runnable application skeleton and contract checks",
+      "body": "<!-- mindmax-task:P1.1 -->\n\n## Goal\n\nEstablish the runnable application skeleton and contract checks.\n\n## Acceptance criteria\n\n- [ ] Go serves built web assets.\n- [ ] health/readiness differ.\n- [ ] migration and build scripts work on a clean checkout.\n\n## Verification\n\n- [ ] documented build commands and a real PostgreSQL smoke test.\n\n## Dependencies\n\nCP0, D0.3\n\n## Likely areas\n\ncmd/mindmax, web, db/migrations, CI configuration; split scaffolding into small changes\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P1",
+      "scope": "v1",
+      "dependencies": [
+        "CP0",
+        "D0.3"
+      ]
+    },
+    {
+      "id": "P1.2",
+      "title": "[P1.2] Create and authenticate a local account",
+      "body": "<!-- mindmax-task:P1.2 -->\n\n## Goal\n\nCreate and authenticate a local account.\n\n## Acceptance criteria\n\n- [ ] one-time installation bootstrap, hashed passwords, secure sessions, logout/revocation, and explicit tenant/account scope.\n\n## Verification\n\n- [ ] auth integration tests, cookie/CSRF checks, repeated-bootstrap rejection.\n\n## Dependencies\n\nP1.1\n\n## Likely areas\n\ninternal/identity, web/auth, identity migration/tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P1",
+      "scope": "v1",
+      "dependencies": [
+        "P1.1"
+      ]
+    },
+    {
+      "id": "P1.3",
+      "title": "[P1.3] Create and save one rich note end to end",
+      "body": "<!-- mindmax-task:P1.3 -->\n\n## Goal\n\nCreate and save one rich note end to end.\n\n## Acceptance criteria\n\n- [ ] stable note/block IDs, validated document schema, expected revision, and idempotent save.\n\n## Verification\n\n- [ ] API/editor flow and duplicate/stale-save tests.\n\n## Dependencies\n\nP1.2\n\n## Likely areas\n\ninternal/notes, web/editor, note migration/tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P1",
+      "scope": "v1",
+      "dependencies": [
+        "P1.2"
+      ]
+    },
+    {
+      "id": "P1.4",
+      "title": "[P1.4] Navigate and organize notes",
+      "body": "<!-- mindmax-task:P1.4 -->\n\n## Goal\n\nNavigate and organize notes.\n\n## Acceptance criteria\n\n- [ ] nested pages, favorites, recent notes, keyboard navigation, moves that reject cycles.\n\n## Verification\n\n- [ ] hierarchy integration tests and narrow-screen/keyboard walkthrough.\n\n## Dependencies\n\nP1.3\n\n## Likely areas\n\ninternal/notes/tree, web/navigation, tree tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P1",
+      "scope": "v1",
+      "dependencies": [
+        "P1.3"
+      ]
+    },
+    {
+      "id": "P1.5",
+      "title": "[P1.5] Attach and retrieve a private file",
+      "body": "<!-- mindmax-task:P1.5 -->\n\n## Goal\n\nAttach and retrieve a private file.\n\n## Acceptance criteria\n\n- [ ] authenticated upload/download, quotas, MIME validation, no executable inline content, and no cross-account blob access.\n\n## Verification\n\n- [ ] upload size/type failures and forged attachment-ID tests.\n\n## Dependencies\n\nP1.3\n\n## Likely areas\n\ninternal/files, web/attachments, file tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P1",
+      "scope": "v1",
+      "dependencies": [
+        "P1.3"
+      ]
+    },
+    {
+      "id": "P1.6",
+      "title": "[P1.6] Restore a note revision and recover deleted notes",
+      "body": "<!-- mindmax-task:P1.6 -->\n\n## Goal\n\nRestore a note revision and recover deleted notes.\n\n## Acceptance criteria\n\n- [ ] bounded revision history, trash, restore, and predictable hierarchy behavior.\n\n## Verification\n\n- [ ] restoration tests across attachment references and permissions.\n\n## Dependencies\n\nP1.3, P1.5\n\n## Likely areas\n\ninternal/notes/revisions, web/history, revision tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P1",
+      "scope": "v1",
+      "dependencies": [
+        "P1.3",
+        "P1.5"
+      ]
+    },
+    {
+      "id": "CP1",
+      "title": "[CP1] Accept phase 1 release evidence",
+      "body": "<!-- mindmax-task:CP1 -->\n\n## Goal\n\nReview the phase outcome using evidence from its implementation tasks. This is an acceptance checkpoint, not a second implementation of those tasks.\n\n## Acceptance criteria\n\n- [ ] Core editor works without AI. Ownership, persistence, responsive layout, keyboard access, and Hindi input are verified.\n\n## Verification\n\n- [ ] Collect linked test, walkthrough, evaluation, or installation reports from each dependency.\n- [ ] Record remaining blockers and reconcile any failed target before making the corresponding release claim.\n\n## Dependencies\n\nP1.1, P1.2, P1.3, P1.4, P1.5, P1.6\n\n## Sources\n\nRepository sources: `tasks/todo.md`, `tasks/plan.md` sections 11–12; `docs/meeting-quality.md` for meeting-related claims.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P1",
+      "scope": "checkpoint",
+      "dependencies": [
+        "P1.1",
+        "P1.2",
+        "P1.3",
+        "P1.4",
+        "P1.5",
+        "P1.6"
+      ]
+    },
+    {
+      "id": "P2.1",
+      "title": "[P2.1] Persist notes and pending changes on device",
+      "body": "<!-- mindmax-task:P2.1 -->\n\n## Goal\n\nPersist notes and pending changes on device.\n\n## Acceptance criteria\n\n- [ ] cached app shell opens offline.\n- [ ] downloaded notes and new notes survive reload.\n- [ ] quota failures are visible.\n\n## Verification\n\n- [ ] browser offline/restart tests and storage-failure injection.\n\n## Dependencies\n\nP1.3, P0.1\n\n## Likely areas\n\nweb/offline, web/service-worker, browser tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P2",
+      "scope": "v1",
+      "dependencies": [
+        "P1.3",
+        "P0.1"
+      ]
+    },
+    {
+      "id": "P2.2",
+      "title": "[P2.2] Synchronize pending changes safely",
+      "body": "<!-- mindmax-task:P2.2 -->\n\n## Goal\n\nSynchronize pending changes safely.\n\n## Acceptance criteria\n\n- [ ] idempotent outbox, durable acknowledgements, server change cursors, and revision conflicts preserve both versions.\n\n## Verification\n\n- [ ] reordered retries, two-device edits, network drops, and server restart.\n\n## Dependencies\n\nP2.1\n\n## Likely areas\n\ninternal/sync, web/sync, sync tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P2",
+      "scope": "v1",
+      "dependencies": [
+        "P2.1"
+      ]
+    },
+    {
+      "id": "P2.3",
+      "title": "[P2.3] Resolve stale and deleted-device state",
+      "body": "<!-- mindmax-task:P2.3 -->\n\n## Goal\n\nResolve stale and deleted-device state.\n\n## Acceptance criteria\n\n- [ ] recover unsent changes after session expiry, account switch, old tombstones, and app/schema upgrade.\n\n## Verification\n\n- [ ] multi-profile browser tests and an old-client compatibility fixture.\n\n## Dependencies\n\nP2.2, P1.6\n\n## Likely areas\n\nweb/sync/recovery, internal/sync, recovery tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P2",
+      "scope": "v1",
+      "dependencies": [
+        "P2.2",
+        "P1.6"
+      ]
+    },
+    {
+      "id": "P2.4",
+      "title": "[P2.4] Share a note read-only",
+      "body": "<!-- mindmax-task:P2.4 -->\n\n## Goal\n\nShare a note read-only.\n\n## Acceptance criteria\n\n- [ ] explicit recipient grants, clear child/file scope, revocation, read-only API enforcement.\n\n## Verification\n\n- [ ] access tests for notes, attachments, revisions, and exports before/after revocation.\n\n## Dependencies\n\nP1.5, P1.6\n\n## Likely areas\n\ninternal/sharing, web/sharing, grant migration/tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P2",
+      "scope": "v1",
+      "dependencies": [
+        "P1.5",
+        "P1.6"
+      ]
+    },
+    {
+      "id": "P2.5",
+      "title": "[P2.5] Import Markdown folders",
+      "body": "<!-- mindmax-task:P2.5 -->\n\n## Goal\n\nImport Markdown folders.\n\n## Acceptance criteria\n\n- [ ] resumable import preserves hierarchy, documented link forms, attachments, and unsupported metadata.\n\n## Verification\n\n- [ ] representative vault fixtures plus archive/path/size-limit tests.\n\n## Dependencies\n\nP1.4, P1.5\n\n## Likely areas\n\ninternal/portability/markdown, web/import, import fixtures/tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P2",
+      "scope": "v1",
+      "dependencies": [
+        "P1.4",
+        "P1.5"
+      ]
+    },
+    {
+      "id": "P2.6",
+      "title": "[P2.6] Import a Notion export",
+      "body": "<!-- mindmax-task:P2.6 -->\n\n## Goal\n\nImport a Notion export.\n\n## Acceptance criteria\n\n- [ ] source-ID map, internal-link repair, attachments, and a visible conversion report.\n- [ ] unsupported database behavior is preserved without false parity claims.\n\n## Verification\n\n- [ ] fixture imports, interruption/retry, duplicate import, and rollback scope.\n\n## Dependencies\n\nP2.5\n\n## Likely areas\n\ninternal/portability/notion, web/import/report, fixtures/tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P2",
+      "scope": "v1",
+      "dependencies": [
+        "P2.5"
+      ]
+    },
+    {
+      "id": "P2.7",
+      "title": "[P2.7] Export portable and native archives",
+      "body": "<!-- mindmax-task:P2.7 -->\n\n## Goal\n\nExport portable and native archives.\n\n## Acceptance criteria\n\n- [ ] Markdown/files export and complete native format with revisions/meeting metadata capability.\n- [ ] no cross-owner data.\n\n## Verification\n\n- [ ] round trips, link resolution, and attachment checksums.\n\n## Dependencies\n\nP2.5, P2.6\n\n## Likely areas\n\ninternal/portability/export, web/export, round-trip tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P2",
+      "scope": "v1",
+      "dependencies": [
+        "P2.5",
+        "P2.6"
+      ]
+    },
+    {
+      "id": "CP2",
+      "title": "[CP2] Accept phase 2 release evidence",
+      "body": "<!-- mindmax-task:CP2 -->\n\n## Goal\n\nReview the phase outcome using evidence from its implementation tasks. This is an acceptance checkpoint, not a second implementation of those tasks.\n\n## Acceptance criteria\n\n- [ ] Use the app offline for a full session, then reconcile two devices and import/export real representative data without loss.\n\n## Verification\n\n- [ ] Collect linked test, walkthrough, evaluation, or installation reports from each dependency.\n- [ ] Record remaining blockers and reconcile any failed target before making the corresponding release claim.\n\n## Dependencies\n\nP2.1, P2.2, P2.3, P2.4, P2.5, P2.6, P2.7\n\n## Sources\n\nRepository sources: `tasks/todo.md`, `tasks/plan.md` sections 11–12; `docs/meeting-quality.md` for meeting-related claims.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P2",
+      "scope": "checkpoint",
+      "dependencies": [
+        "P2.1",
+        "P2.2",
+        "P2.3",
+        "P2.4",
+        "P2.5",
+        "P2.6",
+        "P2.7"
+      ]
+    },
+    {
+      "id": "P3.1",
+      "title": "[P3.1] Implement provider capability and privacy settings",
+      "body": "<!-- mindmax-task:P3.1 -->\n\n## Goal\n\nImplement provider capability and privacy settings.\n\n## Acceptance criteria\n\n- [ ] separate text/audio/embedding permissions, encrypted credentials, budgets, and no broader automatic fallback.\n\n## Verification\n\n- [ ] fake-provider egress tests and credential redaction.\n\n## Dependencies\n\nP1.2, P0.5\n\n## Likely areas\n\ninternal/providers, web/settings/ai, provider tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P3",
+      "scope": "v1",
+      "dependencies": [
+        "P1.2",
+        "P0.5"
+      ]
+    },
+    {
+      "id": "P3.2",
+      "title": "[P3.2] Search current authorized text",
+      "body": "<!-- mindmax-task:P3.2 -->\n\n## Goal\n\nSearch current authorized text.\n\n## Acceptance criteria\n\n- [ ] immediate keyword/title results, correct language configuration, snippets, and exclusion of trash/outdated data.\n\n## Verification\n\n- [ ] language fixtures and ownership/revocation tests.\n\n## Dependencies\n\nP2.4\n\n## Likely areas\n\ninternal/search/lexical, web/search, search migration/tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P3",
+      "scope": "v1",
+      "dependencies": [
+        "P2.4"
+      ]
+    },
+    {
+      "id": "P3.3",
+      "title": "[P3.3] Index changed semantic chunks",
+      "body": "<!-- mindmax-task:P3.3 -->\n\n## Goal\n\nIndex changed semantic chunks.\n\n## Acceptance criteria\n\n- [ ] transactional outbox, deterministic chunks, versioned embeddings, idempotent jobs, stale-result rejection.\n\n## Verification\n\n- [ ] modify/retry/delete races and checks that unchanged chunks are not re-embedded.\n\n## Dependencies\n\nP3.1, P3.2, P0.4\n\n## Likely areas\n\ninternal/search/indexing, internal/jobs, indexing tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P3",
+      "scope": "v1",
+      "dependencies": [
+        "P3.1",
+        "P3.2",
+        "P0.4"
+      ]
+    },
+    {
+      "id": "P3.4",
+      "title": "[P3.4] Return hybrid results and source citations",
+      "body": "<!-- mindmax-task:P3.4 -->\n\n## Goal\n\nReturn hybrid results and source citations.\n\n## Acceptance criteria\n\n- [ ] measured merge/ranking configuration, bounded retrieval, exact source mapping, graceful fallback when embeddings are unavailable.\n\n## Verification\n\n- [ ] labelled multilingual queries and 4 GB benchmark.\n\n## Dependencies\n\nP3.3\n\n## Likely areas\n\ninternal/search/retrieval, web/search/results, retrieval tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P3",
+      "scope": "v1",
+      "dependencies": [
+        "P3.3"
+      ]
+    },
+    {
+      "id": "P3.5",
+      "title": "[P3.5] Answer a question from selected sources",
+      "body": "<!-- mindmax-task:P3.5 -->\n\n## Goal\n\nAnswer a question from selected sources.\n\n## Acceptance criteria\n\n- [ ] explicit Ask AI, bounded context, evidence links, honest insufficient-evidence response, and per-user usage tracking.\n\n## Verification\n\n- [ ] evidence/permission regression cases and cancellation/timeout tests.\n\n## Dependencies\n\nP3.1, P3.4\n\n## Likely areas\n\ninternal/search/answers, web/search/answer, answer tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P3",
+      "scope": "v1",
+      "dependencies": [
+        "P3.1",
+        "P3.4"
+      ]
+    },
+    {
+      "id": "CP3",
+      "title": "[CP3] Accept phase 3 release evidence",
+      "body": "<!-- mindmax-task:CP3 -->\n\n## Goal\n\nReview the phase outcome using evidence from its implementation tasks. This is an acceptance checkpoint, not a second implementation of those tasks.\n\n## Acceptance criteria\n\n- [ ] Search works without generation, cross-language quality is reported, and storage/RAM/latency targets are measured on the agreed corpus.\n\n## Verification\n\n- [ ] Collect linked test, walkthrough, evaluation, or installation reports from each dependency.\n- [ ] Record remaining blockers and reconcile any failed target before making the corresponding release claim.\n\n## Dependencies\n\nP3.1, P3.2, P3.3, P3.4, P3.5\n\n## Sources\n\nRepository sources: `tasks/todo.md`, `tasks/plan.md` sections 11–12; `docs/meeting-quality.md` for meeting-related claims.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P3",
+      "scope": "checkpoint",
+      "dependencies": [
+        "P3.1",
+        "P3.2",
+        "P3.3",
+        "P3.4",
+        "P3.5"
+      ]
+    },
+    {
+      "id": "P4.1",
+      "title": "[P4.1] Record microphone audio recoverably",
+      "body": "<!-- mindmax-task:P4.1 -->\n\n## Goal\n\nRecord microphone audio recoverably.\n\n## Acceptance criteria\n\n- [ ] permissions, level feedback, start/pause/stop, codec negotiation, chunk persistence, and clear interruptions.\n\n## Verification\n\n- [ ] real-browser recording plus disconnect/reload/background interruption cases.\n\n## Dependencies\n\nP2.1, P1.5\n\n## Likely areas\n\nweb/meetings/recorder, internal/meetings/uploads, recorder tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Also `docs/meeting-quality.md`; keep evaluation recordings outside Git.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P4",
+      "scope": "v1",
+      "dependencies": [
+        "P2.1",
+        "P1.5"
+      ]
+    },
+    {
+      "id": "P4.2",
+      "title": "[P4.2] Upload existing recordings and create durable jobs",
+      "body": "<!-- mindmax-task:P4.2 -->\n\n## Goal\n\nUpload existing recordings and create durable jobs.\n\n## Acceptance criteria\n\n- [ ] format/duration limits, resumable upload, checksums, progress, cancellation, and temporary-disk quotas.\n\n## Verification\n\n- [ ] malformed/large uploads and worker-crash retries.\n\n## Dependencies\n\nP4.1, P3.1\n\n## Likely areas\n\ninternal/meetings/ingest, web/meetings/jobs, job tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Also `docs/meeting-quality.md`; keep evaluation recordings outside Git.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P4",
+      "scope": "v1",
+      "dependencies": [
+        "P4.1",
+        "P3.1"
+      ]
+    },
+    {
+      "id": "P4.3",
+      "title": "[P4.3] Produce a timestamped multi-speaker transcript",
+      "body": "<!-- mindmax-task:P4.3 -->\n\n## Goal\n\nProduce a timestamped multi-speaker transcript.\n\n## Acceptance criteria\n\n- [ ] original mixed-language text, stable speaker IDs across windows, uncertainty/overlap markers, pinned provider config.\n\n## Verification\n\n- [ ] bilingual evaluation and source-timestamp alignment.\n\n## Multilingual meeting contract\n\nCover English, Hindi, and Hinglish, including language switches within a sentence, 2–8 speakers, and the proposed up-to-two-hour envelope. A speaker changing language keeps the same meeting-local identity. Preserve the original transcript; summaries, actions, and conclusions default to English with Hindi/Hinglish output selection. Report quality by language/condition rather than hiding failed slices in an overall average. Apply the critical entity, unsupported owner/deadline, conditional/reversed decision, evidence, and negation gates in `docs/meeting-quality.md`.\n\n## Dependencies\n\nP4.2, P0.3\n\n## Likely areas\n\ninternal/meetings/transcription, optional speech worker adapter, transcript tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Also `docs/meeting-quality.md`; keep evaluation recordings outside Git.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P4",
+      "scope": "v1",
+      "dependencies": [
+        "P4.2",
+        "P0.3"
+      ]
+    },
+    {
+      "id": "P4.4",
+      "title": "[P4.4] Correct transcript text and speaker labels",
+      "body": "<!-- mindmax-task:P4.4 -->\n\n## Goal\n\nCorrect transcript text and speaker labels.\n\n## Acceptance criteria\n\n- [ ] rename/merge/split speakers, segment attribution changes, revisioned edits, and stale-output indicators.\n\n## Verification\n\n- [ ] correction persistence, audio-seek alignment, and reindex invalidation.\n\n## Multilingual meeting contract\n\nCover English, Hindi, and Hinglish, including language switches within a sentence, 2–8 speakers, and the proposed up-to-two-hour envelope. A speaker changing language keeps the same meeting-local identity. Preserve the original transcript; summaries, actions, and conclusions default to English with Hindi/Hinglish output selection. Report quality by language/condition rather than hiding failed slices in an overall average. Apply the critical entity, unsupported owner/deadline, conditional/reversed decision, evidence, and negation gates in `docs/meeting-quality.md`.\n\n## Dependencies\n\nP4.3, P3.3\n\n## Likely areas\n\ninternal/meetings/transcripts, web/meetings/transcript, correction tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Also `docs/meeting-quality.md`; keep evaluation recordings outside Git.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P4",
+      "scope": "v1",
+      "dependencies": [
+        "P4.3",
+        "P3.3"
+      ]
+    },
+    {
+      "id": "P4.5",
+      "title": "[P4.5] Generate evidence-backed summaries",
+      "body": "<!-- mindmax-task:P4.5 -->\n\n## Goal\n\nGenerate evidence-backed summaries.\n\n## Acceptance criteria\n\n- [ ] English default, output language selector, topic coverage, uncertainty, and segment references.\n\n## Verification\n\n- [ ] held-out language and long-meeting cases; schema/evidence failures are surfaced.\n\n## Multilingual meeting contract\n\nCover English, Hindi, and Hinglish, including language switches within a sentence, 2–8 speakers, and the proposed up-to-two-hour envelope. A speaker changing language keeps the same meeting-local identity. Preserve the original transcript; summaries, actions, and conclusions default to English with Hindi/Hinglish output selection. Report quality by language/condition rather than hiding failed slices in an overall average. Apply the critical entity, unsupported owner/deadline, conditional/reversed decision, evidence, and negation gates in `docs/meeting-quality.md`.\n\n## Dependencies\n\nP4.3, P3.1\n\n## Likely areas\n\ninternal/meetings/summary, web/meetings/summary, evaluation fixtures\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Also `docs/meeting-quality.md`; keep evaluation recordings outside Git.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P4",
+      "scope": "v1",
+      "dependencies": [
+        "P4.3",
+        "P3.1"
+      ]
+    },
+    {
+      "id": "P4.6",
+      "title": "[P4.6] Extract action items",
+      "body": "<!-- mindmax-task:P4.6 -->\n\n## Goal\n\nExtract action items.\n\n## Acceptance criteria\n\n- [ ] task/owner/deadline/evidence fields, explicit uncertainty, no unsupported assignments.\n\n## Verification\n\n- [ ] bilingual commitment/negation/date regression cases and human precision/recall review.\n\n## Multilingual meeting contract\n\nCover English, Hindi, and Hinglish, including language switches within a sentence, 2–8 speakers, and the proposed up-to-two-hour envelope. A speaker changing language keeps the same meeting-local identity. Preserve the original transcript; summaries, actions, and conclusions default to English with Hindi/Hinglish output selection. Report quality by language/condition rather than hiding failed slices in an overall average. Apply the critical entity, unsupported owner/deadline, conditional/reversed decision, evidence, and negation gates in `docs/meeting-quality.md`.\n\n## Dependencies\n\nP4.5\n\n## Likely areas\n\ninternal/meetings/actions, web/meetings/actions, action evaluation fixtures\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Also `docs/meeting-quality.md`; keep evaluation recordings outside Git.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P4",
+      "scope": "v1",
+      "dependencies": [
+        "P4.5"
+      ]
+    },
+    {
+      "id": "P4.7",
+      "title": "[P4.7] Extract conclusions and unresolved points",
+      "body": "<!-- mindmax-task:P4.7 -->\n\n## Goal\n\nExtract conclusions and unresolved points.\n\n## Acceptance criteria\n\n- [ ] distinguish proposals from decisions.\n- [ ] preserve conditions and later reversals.\n\n## Verification\n\n- [ ] synthetic regression conversation plus held-out group discussion review.\n\n## Multilingual meeting contract\n\nCover English, Hindi, and Hinglish, including language switches within a sentence, 2–8 speakers, and the proposed up-to-two-hour envelope. A speaker changing language keeps the same meeting-local identity. Preserve the original transcript; summaries, actions, and conclusions default to English with Hindi/Hinglish output selection. Report quality by language/condition rather than hiding failed slices in an overall average. Apply the critical entity, unsupported owner/deadline, conditional/reversed decision, evidence, and negation gates in `docs/meeting-quality.md`.\n\n## Dependencies\n\nP4.5\n\n## Likely areas\n\ninternal/meetings/conclusions, web/meetings/conclusions, conclusion fixtures\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Also `docs/meeting-quality.md`; keep evaluation recordings outside Git.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P4",
+      "scope": "v1",
+      "dependencies": [
+        "P4.5"
+      ]
+    },
+    {
+      "id": "P4.8",
+      "title": "[P4.8] Apply meeting retention and regeneration",
+      "body": "<!-- mindmax-task:P4.8 -->\n\n## Goal\n\nApply meeting retention and regeneration.\n\n## Acceptance criteria\n\n- [ ] successful-job audio expiry, failure protection, derived-output regeneration, full deletion/index cleanup, and portable export.\n\n## Verification\n\n- [ ] time-controlled lifecycle tests and complete meeting round trip.\n\n## Dependencies\n\nP4.4, P4.5, P4.6, P4.7, P2.7\n\n## Likely areas\n\ninternal/meetings/lifecycle, web/meetings/settings, lifecycle tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Also `docs/meeting-quality.md`; keep evaluation recordings outside Git.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P4",
+      "scope": "v1",
+      "dependencies": [
+        "P4.4",
+        "P4.5",
+        "P4.6",
+        "P4.7",
+        "P2.7"
+      ]
+    },
+    {
+      "id": "CP4",
+      "title": "[CP4] Accept phase 4 release evidence",
+      "body": "<!-- mindmax-task:CP4 -->\n\n## Goal\n\nReview the phase outcome using evidence from its implementation tasks. This is an acceptance checkpoint, not a second implementation of those tasks.\n\n## Acceptance criteria\n\n- [ ] Publish per-language ASR/speaker/output quality and resource results. Any failed critical owner, deadline, negation, or conclusion case blocks the corresponding capability's release claim.\n\n## Verification\n\n- [ ] Collect linked test, walkthrough, evaluation, or installation reports from each dependency.\n- [ ] Record remaining blockers and reconcile any failed target before making the corresponding release claim.\n\n## Multilingual meeting contract\n\nCover English, Hindi, and Hinglish, including language switches within a sentence, 2–8 speakers, and the proposed up-to-two-hour envelope. A speaker changing language keeps the same meeting-local identity. Preserve the original transcript; summaries, actions, and conclusions default to English with Hindi/Hinglish output selection. Report quality by language/condition rather than hiding failed slices in an overall average. Apply the critical entity, unsupported owner/deadline, conditional/reversed decision, evidence, and negation gates in `docs/meeting-quality.md`.\n\n## Dependencies\n\nP4.1, P4.2, P4.3, P4.4, P4.5, P4.6, P4.7, P4.8\n\n## Sources\n\nRepository sources: `tasks/todo.md`, `tasks/plan.md` sections 11–12; `docs/meeting-quality.md` for meeting-related claims.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P4",
+      "scope": "checkpoint",
+      "dependencies": [
+        "P4.1",
+        "P4.2",
+        "P4.3",
+        "P4.4",
+        "P4.5",
+        "P4.6",
+        "P4.7",
+        "P4.8"
+      ]
+    },
+    {
+      "id": "P5.1",
+      "title": "[P5.1] Expose scoped read and proposal tools",
+      "body": "<!-- mindmax-task:P5.1 -->\n\n## Goal\n\nExpose scoped read and proposal tools.\n\n## Acceptance criteria\n\n- [ ] only authorized notes are accessible.\n- [ ] creation/edit/move tools produce typed proposals without writing.\n\n## Verification\n\n- [ ] prompt-injection tests and unsupported-tool rejection.\n\n## Dependencies\n\nP3.5\n\n## Likely areas\n\ninternal/agents/tools, internal/agents/proposals, agent tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P5",
+      "scope": "v1",
+      "dependencies": [
+        "P3.5"
+      ]
+    },
+    {
+      "id": "P5.2",
+      "title": "[P5.2] Review and apply a proposal",
+      "body": "<!-- mindmax-task:P5.2 -->\n\n## Goal\n\nReview and apply a proposal.\n\n## Acceptance criteria\n\n- [ ] before/after preview, per-change decisions, expected revisions, permission recheck, atomic/idempotent application, and undo.\n\n## Verification\n\n- [ ] concurrent offline edit, revocation, double approval, and partial-failure tests.\n\n## Dependencies\n\nP5.1, P2.2\n\n## Likely areas\n\ninternal/agents/apply, web/agents/review, application tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P5",
+      "scope": "v1",
+      "dependencies": [
+        "P5.1",
+        "P2.2"
+      ]
+    },
+    {
+      "id": "P5.3",
+      "title": "[P5.3] Connect supported API routers",
+      "body": "<!-- mindmax-task:P5.3 -->\n\n## Goal\n\nConnect supported API routers.\n\n## Acceptance criteria\n\n- [ ] FastRouter/OpenRouter/direct adapters negotiate tools/streaming/capabilities and obey privacy/spend policy.\n\n## Verification\n\n- [ ] provider contract tests and opt-in live tests under explicit limits.\n\n## Dependencies\n\nP3.1, P5.1, P0.5\n\n## Likely areas\n\ninternal/providers/adapters, web/settings/providers, contract tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P5",
+      "scope": "v1",
+      "dependencies": [
+        "P3.1",
+        "P5.1",
+        "P0.5"
+      ]
+    },
+    {
+      "id": "P5.4",
+      "title": "[P5.4] Add eligible Codex/ChatGPT access",
+      "body": "<!-- mindmax-task:P5.4 -->\n\n## Goal\n\nAdd eligible Codex/ChatGPT access.\n\n## Acceptance criteria\n\n- [ ] supported registration/auth route, isolated per-user state, expiry/revocation, eligibility messaging.\n- [ ] no shared-account relay.\n\n## Verification\n\n- [ ] documented flow and approved deployment smoke test.\n\n## Dependencies\n\nP0.5, P5.2\n\n## External gate\n\nprovider eligibility.\n\n## Likely areas\n\noptional provider adapter, web/settings/connections, auth tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Recheck official provider documentation for each deployment before implementation; working credentials alone do not establish eligibility.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P5",
+      "scope": "v1",
+      "dependencies": [
+        "P0.5",
+        "P5.2"
+      ]
+    },
+    {
+      "id": "P5.5",
+      "title": "[P5.5] Add eligible Claude subscription access",
+      "body": "<!-- mindmax-task:P5.5 -->\n\n## Goal\n\nAdd eligible Claude subscription access.\n\n## Acceptance criteria\n\n- [ ] product integration has provider approval where required, per-user isolation, and separate API-key fallback clearly labelled.\n\n## Verification\n\n- [ ] approval record, supported login, revocation, and tool isolation.\n\n## Dependencies\n\nP0.5, P5.2\n\n## External gate\n\nprovider approval; do not mark done from an API-key implementation alone.\n\n## Likely areas\n\noptional provider adapter, web/settings/connections, auth tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Recheck official provider documentation for each deployment before implementation; working credentials alone do not establish eligibility.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P5",
+      "scope": "v1",
+      "dependencies": [
+        "P0.5",
+        "P5.2"
+      ]
+    },
+    {
+      "id": "P5.6",
+      "title": "[P5.6] Add Cursor SDK access",
+      "body": "<!-- mindmax-task:P5.6 -->\n\n## Goal\n\nAdd Cursor SDK access.\n\n## Acceptance criteria\n\n- [ ] per-user plan credentials, hosted-inference disclosure, tool restrictions, isolated runtime, and bounded usage.\n\n## Verification\n\n- [ ] supported deployment contract, cancellation, credentials isolation, and cost reporting.\n\n## Dependencies\n\nP0.5, P5.2\n\n## Likely areas\n\noptional SDK worker, web/settings/connections, runtime tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Recheck official provider documentation for each deployment before implementation; working credentials alone do not establish eligibility.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P5",
+      "scope": "v1",
+      "dependencies": [
+        "P0.5",
+        "P5.2"
+      ]
+    },
+    {
+      "id": "P5.7",
+      "title": "[P5.7] Bound and observe agent runs",
+      "body": "<!-- mindmax-task:P5.7 -->\n\n## Goal\n\nBound and observe agent runs.\n\n## Acceptance criteria\n\n- [ ] step/token/time/spend limits, cancellation, progress, audited approvals, and secret/content-redacted diagnostics.\n\n## Verification\n\n- [ ] runaway-tool, timeout, worker-crash, and delayed-write prevention tests.\n\n## Dependencies\n\nP5.2, P5.3\n\n## Likely areas\n\ninternal/agents/runs, web/agents/progress, lifecycle tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P5",
+      "scope": "v1",
+      "dependencies": [
+        "P5.2",
+        "P5.3"
+      ]
+    },
+    {
+      "id": "CP5",
+      "title": "[CP5] Accept phase 5 release evidence",
+      "body": "<!-- mindmax-task:CP5 -->\n\n## Goal\n\nReview the phase outcome using evidence from its implementation tasks. This is an acceptance checkpoint, not a second implementation of those tasks.\n\n## Acceptance criteria\n\n- [ ] Every advertised connection is tested or clearly listed as unavailable. No agent mutates notes before valid approval or escapes its permitted tools.\n\n## Verification\n\n- [ ] Collect linked test, walkthrough, evaluation, or installation reports from each dependency.\n- [ ] Record remaining blockers and reconcile any failed target before making the corresponding release claim.\n\n## Dependencies\n\nP5.1, P5.2, P5.3, P5.7\n\nConditional release requirements: P5.4, P5.5 and P5.6 are required only when the corresponding subscription connection is advertised as supported. Otherwise keep those implementation issues open and explicitly mark the connection unavailable, with its eligibility/approval blocker recorded. Their unavailability does not block the rest of the first release.\n\n## Sources\n\nRepository sources: `tasks/todo.md`, `tasks/plan.md` sections 11–12; `docs/meeting-quality.md` for meeting-related claims.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P5",
+      "scope": "checkpoint",
+      "dependencies": [
+        "P5.1",
+        "P5.2",
+        "P5.3",
+        "P5.7"
+      ],
+      "conditional_dependencies": [
+        "P5.4",
+        "P5.5",
+        "P5.6"
+      ]
+    },
+    {
+      "id": "P6.1",
+      "title": "[P6.1] Package the baseline Docker deployment",
+      "body": "<!-- mindmax-task:P6.1 -->\n\n## Goal\n\nPackage the baseline Docker deployment.\n\n## Acceptance criteria\n\n- [ ] versioned amd64/arm64 images, non-root app, persistent volumes, optional workers, health checks, TLS guidance.\n\n## Verification\n\n- [ ] fresh installs, restarts, and volume restoration on both architectures.\n\n## Dependencies\n\nCP1, CP2, CP3, CP4, CP5\n\n## Likely areas\n\npackaging/docker, deployment docs, smoke tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P6",
+      "scope": "v1",
+      "dependencies": [
+        "CP1",
+        "CP2",
+        "CP3",
+        "CP4",
+        "CP5"
+      ]
+    },
+    {
+      "id": "P6.2",
+      "title": "[P6.2] Package the native Linux service",
+      "body": "<!-- mindmax-task:P6.2 -->\n\n## Goal\n\nPackage the native Linux service.\n\n## Acceptance criteria\n\n- [ ] real binary/systemd installation, database preflight, dedicated account, secure paths, optional workers, data-preserving uninstall.\n\n## Verification\n\n- [ ] clean Debian/Ubuntu VMs and interrupted/repeated installation.\n\n## Dependencies\n\nP6.1\n\n## Likely areas\n\npackaging/linux, installation docs, VM tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P6",
+      "scope": "v1",
+      "dependencies": [
+        "P6.1"
+      ]
+    },
+    {
+      "id": "P6.3",
+      "title": "[P6.3] Implement and test backup/restore and upgrades",
+      "body": "<!-- mindmax-task:P6.3 -->\n\n## Goal\n\nImplement and test backup/restore and upgrades.\n\n## Acceptance criteria\n\n- [ ] consistent DB/files backup, encryption guidance, migration preflight, supported rollback/restore route.\n\n## Verification\n\n- [ ] restore to a fresh host and recover an interrupted upgrade with checksum validation.\n\n## Dependencies\n\nP6.1, P6.2, P2.7\n\n## Likely areas\n\ninternal/operations, packaging, restore tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P6",
+      "scope": "v1",
+      "dependencies": [
+        "P6.1",
+        "P6.2",
+        "P2.7"
+      ]
+    },
+    {
+      "id": "P6.4",
+      "title": "[P6.4] Meet resource and accessibility gates",
+      "body": "<!-- mindmax-task:P6.4 -->\n\n## Goal\n\nMeet resource and accessibility gates.\n\n## Acceptance criteria\n\n- [ ] the agreed corpus/load fits the published profile.\n- [ ] UI works at 320 px, keyboard/zoom/screen reader, and Hindi input.\n- [ ] limits remain visible.\n\n## Verification\n\n- [ ] eight-hour soak, load report, browser matrix, automated accessibility checks and manual review.\n\n## Dependencies\n\nCP2, CP3, CP4, CP5\n\n## Likely areas\n\nbenchmark harness, web refinements, release evidence; split fixes by cause\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P6",
+      "scope": "v1",
+      "dependencies": [
+        "CP2",
+        "CP3",
+        "CP4",
+        "CP5"
+      ]
+    },
+    {
+      "id": "P6.5",
+      "title": "[P6.5] Prepare open-source publication",
+      "body": "<!-- mindmax-task:P6.5 -->\n\n## Goal\n\nPrepare open-source publication.\n\n## Acceptance criteria\n\n- [ ] license decision recorded, dependency/model notices, supported-platform matrix, threat model, admin recovery, upgrade guide, security reporting path.\n\n## Verification\n\n- [ ] fresh-user setup walkthrough and dependency/license inventory.\n\n## Dependencies\n\nP6.2, P6.3, P6.4\n\n## Likely areas\n\ndocs, licensing, release scripts\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P6",
+      "scope": "v1",
+      "dependencies": [
+        "P6.2",
+        "P6.3",
+        "P6.4"
+      ]
+    },
+    {
+      "id": "CP6",
+      "title": "[CP6] Accept phase 6 release evidence",
+      "body": "<!-- mindmax-task:CP6 -->\n\n## Goal\n\nReview the phase outcome using evidence from its implementation tasks. This is an acceptance checkpoint, not a second implementation of those tasks.\n\n## Acceptance criteria\n\n- [ ] Release only with measured quality/capacity, tested recovery, and explicit remaining provider limitations. Do not publish private evaluation recordings or credentials.\n\n## Verification\n\n- [ ] Collect linked test, walkthrough, evaluation, or installation reports from each dependency.\n- [ ] Record remaining blockers and reconcile any failed target before making the corresponding release claim.\n\n## Dependencies\n\nP6.1, P6.2, P6.3, P6.4, P6.5\n\n## Sources\n\nRepository sources: `tasks/todo.md`, `tasks/plan.md` sections 11–12; `docs/meeting-quality.md` for meeting-related claims.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P6",
+      "scope": "checkpoint",
+      "dependencies": [
+        "P6.1",
+        "P6.2",
+        "P6.3",
+        "P6.4",
+        "P6.5"
+      ]
+    },
+    {
+      "id": "P7.1",
+      "title": "[P7.1] Create and navigate personal projects",
+      "body": "<!-- mindmax-task:P7.1 -->\n\n## Goal\n\nAdd owned project containers that group notes and meetings while preserving the existing no-project workflow.\n\nProjects are the first post-release product phase, before native Apple clients. This future scope does not expand v1 or introduce team membership/co-editing.\n\n## Acceptance criteria\n\n- [ ] Create, rename, archive, restore, and delete a project using stable IDs and expected revisions.\n- [ ] Show projects in navigation with nested note/meeting entry points, recent content, and an explicit no-project location.\n- [ ] Project deletion previews affected contents and offers a defined preserve/move-to-no-project or recoverable deletion choice; it never silently deletes nested content.\n\n## Verification\n\n- [ ] Exercise lifecycle transitions, duplicate requests, stale revisions, and owner isolation.\n- [ ] Walk through project creation/navigation and content-preserving deletion with existing notes/meetings.\n\n## Dependencies\n\nCP6\n\n## Likely areas\n\nproject schema/API; navigation and lifecycle UI\n\n## Sources\n\nUser follow-up requirement: Projects first after release, with nested notes and meetings. Existing contracts: `tasks/plan.md`, `tasks/todo.md`, and `docs/meeting-quality.md`. The connected repository is https://github.com/grejojoby/mindmax; resolve source links after verifying its default branch.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P7",
+      "scope": "future",
+      "dependencies": [
+        "CP6"
+      ]
+    },
+    {
+      "id": "P7.2",
+      "title": "[P7.2] Nest and move notes within project boundaries",
+      "body": "<!-- mindmax-task:P7.2 -->\n\n## Goal\n\nReuse the note hierarchy inside projects and define deliberate moves between project and no-project locations.\n\nProjects are the first post-release product phase, before native Apple clients. This future scope does not expand v1 or introduce team membership/co-editing.\n\n## Acceptance criteria\n\n- [ ] Create nested notes within a project; preserve note IDs, revisions, links, attachments, favorites, and history across moves.\n- [ ] Reject note cycles and invalid/cross-owner parent or project references; update descendant project membership consistently.\n- [ ] Preview inherited read-only access changes before moving notes into/out of projects; moves cannot silently expose children or attachments.\n\n## Verification\n\n- [ ] Test nested moves, descendant consistency, cycle attempts, stale parents, and interrupted/idempotent requests.\n- [ ] Verify links/history and read-only access before/after cross-project and no-project moves.\n\n## Dependencies\n\nP7.1, P1.4, P2.4\n\n## Likely areas\n\nnote tree/project membership; move/access-preview UI\n\n## Sources\n\nUser follow-up requirement: Projects first after release, with nested notes and meetings. Existing contracts: `tasks/plan.md`, `tasks/todo.md`, and `docs/meeting-quality.md`. The connected repository is https://github.com/grejojoby/mindmax; resolve source links after verifying its default branch.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P7",
+      "scope": "future",
+      "dependencies": [
+        "P7.1",
+        "P1.4",
+        "P2.4"
+      ]
+    },
+    {
+      "id": "P7.3",
+      "title": "[P7.3] Capture and review meetings inside projects",
+      "body": "<!-- mindmax-task:P7.3 -->\n\n## Goal\n\nCreate microphone recordings and audio uploads from a selected project and keep all meeting outputs within that context.\n\nProjects are the first post-release product phase, before native Apple clients. This future scope does not expand v1 or introduce team membership/co-editing.\n\n## Acceptance criteria\n\n- [ ] Choose/show the project before capture/upload and retain that membership across resumable jobs, retries, corrections, and regeneration.\n- [ ] Project meeting views expose original transcript plus separate Summary, Actions, and Conclusions with speaker/timestamp/evidence navigation.\n- [ ] Preserve English/Hindi/Hinglish code-switching, 2–8-speaker attribution, the defined duration envelope, English default outputs and language selector; moving/deleting a meeting follows an explicit project access/retention policy.\n\n## Verification\n\n- [ ] Interrupt/retry project recording and uploads and verify one durable meeting/job association.\n- [ ] Run multilingual meeting correction/regeneration/evidence fixtures and unauthorized project-meeting access tests.\n\n## Dependencies\n\nP7.1, P4.8\n\n## Likely areas\n\nproject meeting association; recorder/upload entry points and project meeting views\n\n## Sources\n\nUser follow-up requirement: Projects first after release, with nested notes and meetings. Existing contracts: `tasks/plan.md`, `tasks/todo.md`, and `docs/meeting-quality.md`. The connected repository is https://github.com/grejojoby/mindmax; resolve source links after verifying its default branch.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P7",
+      "scope": "future",
+      "dependencies": [
+        "P7.1",
+        "P4.8"
+      ]
+    },
+    {
+      "id": "P7.4",
+      "title": "[P7.4] Scope project sharing search and AI context",
+      "body": "<!-- mindmax-task:P7.4 -->\n\n## Goal\n\nMake project scope and inherited read-only permissions consistent across content access, retrieval, and approved AI actions.\n\nProjects are the first post-release product phase, before native Apple clients. This future scope does not expand v1 or introduce team membership/co-editing.\n\n## Acceptance criteria\n\n- [ ] Provide explicit named-recipient read-only project grants; preview that contained notes/meetings and their files/outputs inherit the grant, define child scope, and revoke server access immediately.\n- [ ] Project search and explicit Ask AI retrieve only current permitted project notes/transcripts and cite exact note blocks/meeting segments; users can visibly switch project/all-authorized scope.\n- [ ] Agent proposals retain project/base revision scope and recheck move/access changes on approval; read-only recipients cannot edit, record/upload, change permissions, or apply mutations.\n\n## Verification\n\n- [ ] Run cross-project/cross-owner leakage tests for results, snippets, citations, blobs, revisions, exports, job events, caches, and model requests.\n- [ ] Revoke a project grant or move a note while searching/generating/reviewing a proposal and verify current permission enforcement.\n\n## Dependencies\n\nP7.2, P7.3, P3.5, P5.2\n\n## Likely areas\n\nproject grants/authorization; scoped retrieval and AI controls\n\n## Sources\n\nUser follow-up requirement: Projects first after release, with nested notes and meetings. Existing contracts: `tasks/plan.md`, `tasks/todo.md`, and `docs/meeting-quality.md`. The connected repository is https://github.com/grejojoby/mindmax; resolve source links after verifying its default branch.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P7",
+      "scope": "future",
+      "dependencies": [
+        "P7.2",
+        "P7.3",
+        "P3.5",
+        "P5.2"
+      ]
+    },
+    {
+      "id": "P7.5",
+      "title": "[P7.5] Synchronize project structure and membership offline",
+      "body": "<!-- mindmax-task:P7.5 -->\n\n## Goal\n\nExtend the versioned offline/sync contract to project metadata, project membership, and nested content without losing existing work.\n\nProjects are the first post-release product phase, before native Apple clients. This future scope does not expand v1 or introduce team membership/co-editing.\n\n## Acceptance criteria\n\n- [ ] Migrate existing installations to a no-project state without rewriting note/meeting IDs or losing history/attachments.\n- [ ] Persist offline project creation, note nesting/moves, and project-associated meeting drafts with idempotent operations and durable acknowledgements.\n- [ ] Specify conflicts for deleted/archived/moved projects, expired shares, stale clients, and schema upgrades while preserving unsent work for recovery.\n\n## Verification\n\n- [ ] Run two-profile web offline edits/moves/capture drafts with reordered retries, disconnects, and server restart.\n- [ ] Upgrade an old-client fixture with unsent changes and test project deletion/revocation reconciliation.\n\n## Dependencies\n\nP7.2, P7.3, P2.3\n\n## Likely areas\n\nproject sync events/migrations; offline project state\n\n## Sources\n\nUser follow-up requirement: Projects first after release, with nested notes and meetings. Existing contracts: `tasks/plan.md`, `tasks/todo.md`, and `docs/meeting-quality.md`. The connected repository is https://github.com/grejojoby/mindmax; resolve source links after verifying its default branch.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P7",
+      "scope": "future",
+      "dependencies": [
+        "P7.2",
+        "P7.3",
+        "P2.3"
+      ]
+    },
+    {
+      "id": "P7.6",
+      "title": "[P7.6] Import and export complete project archives",
+      "body": "<!-- mindmax-task:P7.6 -->\n\n## Goal\n\nAdd project-aware portability and recovery while retaining the readable and native archive contracts.\n\nProjects are the first post-release product phase, before native Apple clients. This future scope does not expand v1 or introduce team membership/co-editing.\n\n## Acceptance criteria\n\n- [ ] Export selected authorized projects with nested notes, attachments, meeting transcript/timing/speakers/outputs, links, and project metadata.\n- [ ] Import into an explicitly chosen new/existing project with stable source maps, collision handling, conversion report, and resumable/idempotent behavior.\n- [ ] Document permissions mapping, no-project behavior, unsupported source metadata, and native-format upgrade compatibility; scoped rollback never deletes unrelated content.\n\n## Verification\n\n- [ ] Round-trip a multilingual project containing nested notes and meetings and compare IDs/maps, links, evidence, attachment checksums, and recoverable metadata.\n- [ ] Test partial/unauthorized exports, malicious archives, duplicate imports, interruption/retry, and restore into a fresh installation.\n\n## Dependencies\n\nP7.4, P7.5, P2.7\n\n## Likely areas\n\nproject archive format/import/export; conversion reports/fixtures\n\n## Sources\n\nUser follow-up requirement: Projects first after release, with nested notes and meetings. Existing contracts: `tasks/plan.md`, `tasks/todo.md`, and `docs/meeting-quality.md`. The connected repository is https://github.com/grejojoby/mindmax; resolve source links after verifying its default branch.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P7",
+      "scope": "future",
+      "dependencies": [
+        "P7.4",
+        "P7.5",
+        "P2.7"
+      ]
+    },
+    {
+      "id": "P7.7",
+      "title": "[P7.7] Refine responsive project journeys",
+      "body": "<!-- mindmax-task:P7.7 -->\n\n## Goal\n\nExtend the design language to project-centered journeys without turning the note editor into a dashboard.\n\nProjects are the first post-release product phase, before native Apple clients. This future scope does not expand v1 or introduce team membership/co-editing.\n\n## Acceptance criteria\n\n- [ ] Show project creation/switching, nested notes, meeting capture/results, scoped search, sharing, and no-project content on laptop and 320 px layouts.\n- [ ] Support keyboard navigation/reordering alternatives, screen readers, zoom, Hindi input, mixed-script wrapping, and persistent recording controls.\n- [ ] Cover empty/loading/offline/conflict/quota/denied-access/archive/delete/error states with clear project and save scope.\n\n## Verification\n\n- [ ] Review project mockups/storyboard additions and walk the implemented journeys on desktop/mobile browsers.\n- [ ] Run automated accessibility checks and manual keyboard/screen-reader/Hindi-input tests.\n\n## Dependencies\n\nP7.4, P7.5\n\n## Likely areas\n\nproject UX/mockup additions; responsive navigation and state refinements\n\n## Sources\n\nUser follow-up requirement: Projects first after release, with nested notes and meetings. Existing contracts: `tasks/plan.md`, `tasks/todo.md`, and `docs/meeting-quality.md`. The connected repository is https://github.com/grejojoby/mindmax; resolve source links after verifying its default branch.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P7",
+      "scope": "future",
+      "dependencies": [
+        "P7.4",
+        "P7.5"
+      ]
+    },
+    {
+      "id": "CP7",
+      "title": "[CP7] Accept the first post-release Projects milestone",
+      "body": "<!-- mindmax-task:CP7 -->\n\n## Goal\n\nCollect release evidence for Projects before beginning the native-client product phase; this issue verifies its dependencies rather than reimplementing them.\n\nProjects are the first post-release product phase, before native Apple clients. This future scope does not expand v1 or introduce team membership/co-editing.\n\n## Acceptance criteria\n\n- [ ] Complete create-project → nested note → project meeting → scoped search/Ask AI → read-only share/revoke → offline reconnect → portable/native export journey.\n- [ ] Demonstrate zero unauthorized project content in retrieval, files, outputs, events, exports, and model requests, with no acknowledged edit loss or silent hierarchy changes.\n- [ ] Publish migration/restore, responsiveness/accessibility, multilingual meeting, and resource evidence with explicit remaining limitations.\n\n## Verification\n\n- [ ] Run the project end-to-end, fault/reconnect, authorization, and archive round-trip suites against a migrated installation.\n- [ ] Review linked evidence for every P7 dependency and record blockers before claiming the milestone complete.\n\n## Dependencies\n\nP7.1, P7.2, P7.3, P7.4, P7.5, P7.6, P7.7\n\n## Likely areas\n\nProjects release evidence and regression fixtures\n\n## Sources\n\nUser follow-up requirement: Projects first after release, with nested notes and meetings. Existing contracts: `tasks/plan.md`, `tasks/todo.md`, and `docs/meeting-quality.md`. The connected repository is https://github.com/grejojoby/mindmax; resolve source links after verifying its default branch.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "P7",
+      "scope": "checkpoint",
+      "dependencies": [
+        "P7.1",
+        "P7.2",
+        "P7.3",
+        "P7.4",
+        "P7.5",
+        "P7.6",
+        "P7.7"
+      ]
+    },
+    {
+      "id": "L1.1",
+      "title": "[L1.1] Choose macOS editor architecture with fidelity evidence",
+      "body": "<!-- mindmax-task:L1.1 -->\n\n## Goal\n\nCompare a native editor with the existing rich editor embedded in a SwiftUI shell before choosing the macOS editing approach.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Round-trip all supported blocks, stable IDs, attachments, revisions, and mixed-script content without silent loss.\n- [ ] Measure editing fidelity, accessibility, memory, keyboard shortcuts, and Hindi composition on both candidates.\n- [ ] Record the selected architecture and document where the editor is native or web-backed.\n\n## Verification\n\n- [ ] Run identical editing fixtures through both prototypes.\n- [ ] Record VoiceOver, Hindi IME, and memory walkthroughs.\n\n## Dependencies\n\nCP2, D0.3, CP7\n\n## Likely areas\n\nmacOS editor prototype; docs/decisions\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L1",
+      "scope": "future",
+      "dependencies": [
+        "CP2",
+        "D0.3",
+        "CP7"
+      ]
+    },
+    {
+      "id": "L1.2",
+      "title": "[L1.2] Ship macOS shell and secure server connection",
+      "body": "<!-- mindmax-task:L1.2 -->\n\n## Goal\n\nCreate a SwiftUI macOS application with native navigation and a securely stored connection to a self-hosted Mindmax server.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Support server selection, login, logout, expiry, and explicit TLS/connection errors.\n- [ ] Store credentials using platform credential storage and isolate accounts/installations.\n- [ ] Provide native navigation and window/keyboard behavior without describing a web-backed editor as fully native.\n\n## Verification\n\n- [ ] Exercise two servers/accounts and ensure logout removes accessible local credentials.\n- [ ] Verify installation, relaunch, window navigation, and credential redaction on supported macOS versions.\n\n## Dependencies\n\nL1.1, P1.2\n\n## Likely areas\n\napps/macos shell; shared versioned API contract\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L1",
+      "scope": "future",
+      "dependencies": [
+        "L1.1",
+        "P1.2"
+      ]
+    },
+    {
+      "id": "L1.3",
+      "title": "[L1.3] Persist and synchronize macOS notes offline",
+      "body": "<!-- mindmax-task:L1.3 -->\n\n## Goal\n\nUse durable native storage and the versioned sync contract for downloaded notes and unsent changes.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Offline reads/edits survive app termination and device restart.\n- [ ] Retry, account switch, expired sessions, conflict recovery, tombstone expiry, and schema upgrades preserve unsent edits.\n- [ ] Only downloaded/pinned notes and requested attachments occupy local storage; usage and recovery export are visible.\n\n## Verification\n\n- [ ] Run two-client offline/reconnect fault cases with the web client.\n- [ ] Inject storage failure and terminate during local commit/acknowledgement.\n\n## Dependencies\n\nL1.2, P2.3\n\n## Likely areas\n\napps/macos storage and sync adapters\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L1",
+      "scope": "future",
+      "dependencies": [
+        "L1.2",
+        "P2.3"
+      ]
+    },
+    {
+      "id": "L1.4",
+      "title": "[L1.4] Capture microphone meetings on macOS",
+      "body": "<!-- mindmax-task:L1.4 -->\n\n## Goal\n\nAdd recoverable native microphone recording while reusing the multilingual meeting pipeline.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Native permission prompts, input selection, pause/resume/stop, level feedback, and durable chunk ordering work.\n- [ ] Interruptions, app termination, device changes, and denied permission retain recoverable audio.\n- [ ] Outputs preserve English/Hindi/Hinglish source transcript, 2–8-speaker attribution, and separate selected-language derived outputs.\n\n## Verification\n\n- [ ] Test real microphone/device interruption scenarios.\n- [ ] Run representative bilingual meeting and evidence-alignment fixtures.\n\n## Dependencies\n\nL1.3, P4.8\n\n## Likely areas\n\napps/macos recording and meeting UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L1",
+      "scope": "future",
+      "dependencies": [
+        "L1.3",
+        "P4.8"
+      ]
+    },
+    {
+      "id": "L1.5",
+      "title": "[L1.5] Add explicit macOS system-audio capture",
+      "body": "<!-- mindmax-task:L1.5 -->\n\n## Goal\n\nImplement system-audio capture as a distinct macOS capability with explicit consent and clear capture source state.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Document the supported macOS versions and capture API permissions.\n- [ ] Show microphone/system-audio selection and active capture state; avoid recording before user initiation.\n- [ ] Preserve source audio timing and recoverable chunks when permissions, devices, or target applications change.\n\n## Verification\n\n- [ ] Record controlled app audio with microphone enabled/disabled and inspect channel/timestamp alignment.\n- [ ] Test permission revocation, target closure, sleep/wake, and interruption recovery.\n\n## Dependencies\n\nL1.4\n\n## Likely areas\n\napps/macos system-audio capture; platform support docs\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L1",
+      "scope": "future",
+      "dependencies": [
+        "L1.4"
+      ]
+    },
+    {
+      "id": "L1.6",
+      "title": "[L1.6] Search downloaded notes locally on macOS",
+      "body": "<!-- mindmax-task:L1.6 -->\n\n## Goal\n\nProvide local keyword search for downloaded notes without implying offline semantic or server-wide coverage.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Results contain only current account downloaded content and respect known revocations/deletions.\n- [ ] English, Hindi, and Hinglish fixtures return useful titles/snippets while disconnected.\n- [ ] Display downloaded-only coverage and refresh results after sync/correction.\n\n## Verification\n\n- [ ] Compare local fixtures before/after edits, account changes, and revocation synchronization.\n- [ ] Measure local query latency and storage on a representative Mac.\n\n## Dependencies\n\nL1.3, P3.2\n\n## Likely areas\n\napps/macos local search\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L1",
+      "scope": "future",
+      "dependencies": [
+        "L1.3",
+        "P3.2"
+      ]
+    },
+    {
+      "id": "L1.7",
+      "title": "[L1.7] Evaluate optional on-device macOS speech",
+      "body": "<!-- mindmax-task:L1.7 -->\n\n## Goal\n\nBenchmark an optional on-device speech configuration separately from server and external-service promises.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Measure English/Hindi/Hinglish transcription, speaker attribution, critical entities, RAM, disk, energy, and time per audio hour.\n- [ ] Keep model download explicit with checksums, disk checks, cancellation, and removable assets.\n- [ ] Publish supported hardware and identify unmet meeting-quality slices instead of silently falling back externally.\n\n## Verification\n\n- [ ] Run the held-out meeting manifest with pinned configurations.\n- [ ] Exercise low-disk, interrupted download, offline processing, and cancellation.\n\n## Dependencies\n\nL1.4, P0.3\n\n## Likely areas\n\nmacOS optional speech worker; evals/meetings\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L1",
+      "scope": "future",
+      "dependencies": [
+        "L1.4",
+        "P0.3"
+      ]
+    },
+    {
+      "id": "L1.8",
+      "title": "[L1.8] Package and update the macOS client",
+      "body": "<!-- mindmax-task:L1.8 -->\n\n## Goal\n\nDeliver a documented macOS release with verified install, update, compatibility, and recovery behavior.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Define supported macOS/architecture matrix and sign/notarize distribution through the chosen supported route.\n- [ ] Updates preserve local pending changes and enforce API/document compatibility.\n- [ ] Publish installation, uninstall/data retention, accessibility, and recovery guidance.\n\n## Verification\n\n- [ ] Install/update on clean supported macOS profiles with offline unsent edits.\n- [ ] Run VoiceOver, keyboard, Hindi input, and client/server version compatibility checks.\n\n## Dependencies\n\nL1.3, L1.4, L1.6\n\n## Likely areas\n\nmacOS packaging; update/release docs\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L1",
+      "scope": "future",
+      "dependencies": [
+        "L1.3",
+        "L1.4",
+        "L1.6"
+      ]
+    },
+    {
+      "id": "L2.1",
+      "title": "[L2.1] Prove iPhone and iPad editor fidelity",
+      "body": "<!-- mindmax-task:L2.1 -->\n\n## Goal\n\nCompare native and embedded editor approaches on iOS/iPadOS using the shared document format.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Preserve supported block structure, links, attachments, and stable IDs across mobile edits.\n- [ ] Verify Hindi keyboards, composition, selection, mixed-script wrapping, clipboard, and hardware keyboards.\n- [ ] Measure memory, large-note behavior, VoiceOver, Dynamic Type, split view, and rotation before selecting the editor.\n\n## Verification\n\n- [ ] Round-trip editing fixtures between iPhone, iPad, macOS, and web.\n- [ ] Record device-based keyboard/accessibility/memory results.\n\n## Dependencies\n\nL1.1, CP2, L1.8\n\n## Likely areas\n\napps/ios editor prototype; docs/decisions\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L2",
+      "scope": "future",
+      "dependencies": [
+        "L1.1",
+        "CP2",
+        "L1.8"
+      ]
+    },
+    {
+      "id": "L2.2",
+      "title": "[L2.2] Build secure native iPhone and iPad navigation",
+      "body": "<!-- mindmax-task:L2.2 -->\n\n## Goal\n\nCreate native mobile shells using platform credentials and the versioned account/server contract.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Provide server/account connection, session expiry, logout, and platform credential storage.\n- [ ] Adapt navigation and contextual panels to phone, tablet, split view, and rotation.\n- [ ] Expose accessible note/meeting/search flows and honest connection/save states.\n\n## Verification\n\n- [ ] Test multiple accounts/servers and credential isolation on real devices.\n- [ ] Walk through phone/tablet navigation with VoiceOver and Dynamic Type.\n\n## Dependencies\n\nL2.1, L1.2\n\n## Likely areas\n\napps/ios shell and connection UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L2",
+      "scope": "future",
+      "dependencies": [
+        "L2.1",
+        "L1.2"
+      ]
+    },
+    {
+      "id": "L2.3",
+      "title": "[L2.3] Make iOS and iPadOS offline changes durable",
+      "body": "<!-- mindmax-task:L2.3 -->\n\n## Goal\n\nPersist downloaded notes and pending mutations across app suspension, termination, and server reconnection.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Offline create/edit/reload and attachments survive termination without losing acknowledged or unsent edits.\n- [ ] Account namespaces, quota failure, stale tombstones, expired sessions, and upgrades provide recovery.\n- [ ] Background sync uses platform-supported execution and remains resumable when the OS stops it.\n\n## Verification\n\n- [ ] Terminate/suspend between local writes, upload retries, and durable acknowledgements.\n- [ ] Run web/mobile concurrent-edit, revocation, and controlled-resync scenarios.\n\n## Dependencies\n\nL2.2, P2.3\n\n## Likely areas\n\napps/ios storage and sync\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L2",
+      "scope": "future",
+      "dependencies": [
+        "L2.2",
+        "P2.3"
+      ]
+    },
+    {
+      "id": "L2.4",
+      "title": "[L2.4] Import content through iOS and iPadOS share extensions",
+      "body": "<!-- mindmax-task:L2.4 -->\n\n## Goal\n\nAllow a user to save shared text, URLs, images, and files into a selected account/note.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Show target server/account/note and a preview before accepting content.\n- [ ] Validate types/size, preserve offline pending uploads, and report unsupported content.\n- [ ] Use an authenticated app-group handoff that isolates account data and handles expired sessions.\n\n## Verification\n\n- [ ] Share representative text, links, images, and files from system apps.\n- [ ] Kill extension/app during handoff and verify retry without duplicate attachments.\n\n## Dependencies\n\nL2.3, P1.5\n\n## Likely areas\n\napps/ios share extension and intake\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L2",
+      "scope": "future",
+      "dependencies": [
+        "L2.3",
+        "P1.5"
+      ]
+    },
+    {
+      "id": "L2.5",
+      "title": "[L2.5] Record meetings with iOS and iPadOS platform APIs",
+      "body": "<!-- mindmax-task:L2.5 -->\n\n## Goal\n\nAdd recoverable microphone recording with platform-specific interruption and background behavior.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Provide permission, persistent controls, level feedback, pause/stop, and durable chunks.\n- [ ] Handle calls, lock screen, audio-route changes, denied permissions, and OS suspension with visible state/recovery.\n- [ ] Document supported background behavior and avoid claiming arbitrary other-app call capture.\n\n## Verification\n\n- [ ] Run device interruption/lock/Bluetooth and storage-failure tests.\n- [ ] Process English/Hindi/Hinglish recordings and verify source timing and selected-language outputs.\n\n## Dependencies\n\nL2.3, P4.8\n\n## Likely areas\n\napps/ios audio session/recording and meeting UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L2",
+      "scope": "future",
+      "dependencies": [
+        "L2.3",
+        "P4.8"
+      ]
+    },
+    {
+      "id": "L2.6",
+      "title": "[L2.6] Search downloaded notes on iPhone and iPad",
+      "body": "<!-- mindmax-task:L2.6 -->\n\n## Goal\n\nOffer useful offline keyword retrieval within the downloaded mobile subset.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Results/snippets respect account isolation and locally known deletes/revocations.\n- [ ] Support English, Hindi, and Hinglish with clear downloaded-only coverage.\n- [ ] Rebuild local indexes after format upgrades and update them after note/transcript correction.\n\n## Verification\n\n- [ ] Run multilingual edit/delete/account-switch fixtures offline.\n- [ ] Measure query latency, index size, and rebuild behavior on supported low-memory devices.\n\n## Dependencies\n\nL2.3, L1.6\n\n## Likely areas\n\napps/ios local search\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L2",
+      "scope": "future",
+      "dependencies": [
+        "L2.3",
+        "L1.6"
+      ]
+    },
+    {
+      "id": "L2.7",
+      "title": "[L2.7] Evaluate optional on-device mobile speech",
+      "body": "<!-- mindmax-task:L2.7 -->\n\n## Goal\n\nDetermine whether supported Apple mobile hardware can provide useful optional local speech processing.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Measure language/speaker quality, energy, thermal behavior, model storage, and processing time separately by device.\n- [ ] Model downloads are explicit, cancelable, removable, and resumable under storage constraints.\n- [ ] Report unsupported quality/background-processing cases and require explicit consent before any external fallback.\n\n## Verification\n\n- [ ] Run held-out meeting slices on representative iPhone/iPad hardware.\n- [ ] Test thermal pressure, battery constraints, suspension, and low-disk recovery.\n\n## Dependencies\n\nL2.5, L1.7\n\n## Likely areas\n\niOS optional speech prototype; evals/meetings\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L2",
+      "scope": "future",
+      "dependencies": [
+        "L2.5",
+        "L1.7"
+      ]
+    },
+    {
+      "id": "L2.8",
+      "title": "[L2.8] Localize shared interface copy for Hindi",
+      "body": "<!-- mindmax-task:L2.8 -->\n\n## Goal\n\nAdd an explicit multilingual application UI release while preserving Unicode-safe content across all clients.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Extract visible interface strings, dates, plurals, errors, and accessibility labels into versioned locale resources.\n- [ ] Provide reviewed English/Hindi translations and user language preference with English fallback.\n- [ ] Verify layout expansion, mixed-script text, screen-reader pronunciation, and consistent meeting-output language controls.\n\n## Verification\n\n- [ ] Perform bilingual review of primary journeys and error states across web and Apple clients.\n- [ ] Run locale completeness and responsive/zoom/accessibility checks.\n\n## Dependencies\n\nD0.3, L2.2\n\n## Likely areas\n\nshared locale resources; web and Apple UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L2",
+      "scope": "future",
+      "dependencies": [
+        "D0.3",
+        "L2.2"
+      ]
+    },
+    {
+      "id": "L2.9",
+      "title": "[L2.9] Release and update iPhone and iPad clients",
+      "body": "<!-- mindmax-task:L2.9 -->\n\n## Goal\n\nPrepare a tested mobile distribution with a clear supported-device and server-compatibility contract.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Define supported OS/device matrix and chosen distribution route.\n- [ ] Updates preserve pending notes/recordings and manage API/document compatibility.\n- [ ] Publish privacy declarations, local data removal, troubleshooting, and capture limitations.\n\n## Verification\n\n- [ ] Install/update on representative devices with pending offline mutations/recordings.\n- [ ] Complete VoiceOver, Dynamic Type, Hindi input, and restore/reconnect walkthroughs.\n\n## Dependencies\n\nL2.3, L2.4, L2.5, L2.6\n\n## Likely areas\n\niOS packaging; release/compatibility docs\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L2",
+      "scope": "future",
+      "dependencies": [
+        "L2.3",
+        "L2.4",
+        "L2.5",
+        "L2.6"
+      ]
+    },
+    {
+      "id": "L3.1",
+      "title": "[L3.1] Choose team collaboration protocol and migration",
+      "body": "<!-- mindmax-task:L3.1 -->\n\n## Goal\n\nPrototype simultaneous editing and select the protocol based on convergence, permissions, and migration cost.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Compare the current revision-conflict model with the candidate collaborative protocol across offline multi-user editing.\n- [ ] Specify document-state validation, protocol/version compatibility, deletion/move rules, and authenticated update boundaries.\n- [ ] Record a reversible migration/backup plan that preserves IDs, revisions, imports, exports, and agent base revisions.\n\n## Verification\n\n- [ ] Run multi-user concurrent-edit and malformed-update experiments.\n- [ ] Demonstrate migration and rollback/restore with representative notes.\n\n## Dependencies\n\nCP2, P5.2\n\n## Likely areas\n\ncollaboration prototype; versioned document/sync contract; docs/decisions\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L3",
+      "scope": "future",
+      "dependencies": [
+        "CP2",
+        "P5.2"
+      ]
+    },
+    {
+      "id": "L3.2",
+      "title": "[L3.2] Introduce teams and explicit membership lifecycle",
+      "body": "<!-- mindmax-task:L3.2 -->\n\n## Goal\n\nAdd team membership without changing private-note ownership implicitly.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Support team creation, invite acceptance, role assignment, removal, and owner/admin transfer.\n- [ ] Make personal/team ownership and shared-note boundaries visible.\n- [ ] Revoke removed users across API sessions, downloads, search, job events, and AI context.\n\n## Verification\n\n- [ ] Test invitation expiry/replay and role transitions.\n- [ ] Run a permission matrix including removed members with cached sessions and active jobs.\n\n## Dependencies\n\nL3.1, P2.4\n\n## Likely areas\n\nidentity/team membership; team administration UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L3",
+      "scope": "future",
+      "dependencies": [
+        "L3.1",
+        "P2.4"
+      ]
+    },
+    {
+      "id": "L3.3",
+      "title": "[L3.3] Enforce richer team note permissions",
+      "body": "<!-- mindmax-task:L3.3 -->\n\n## Goal\n\nIntroduce viewer/editor/admin roles with explicit inheritance and boundary previews.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Document role capabilities for notes, children, files, revisions, exports, comments, and tools.\n- [ ] Preview the access change when moving/sharing notes across team boundaries.\n- [ ] Enforce server-side permission checks and invalidate authorization-dependent caches/jobs after changes.\n\n## Verification\n\n- [ ] Run role/inheritance adversarial integration tests.\n- [ ] Revoke or downgrade users during editing, export, search, and agent proposals.\n\n## Dependencies\n\nL3.2\n\n## Likely areas\n\nsharing/authorization policy; permission UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L3",
+      "scope": "future",
+      "dependencies": [
+        "L3.2"
+      ]
+    },
+    {
+      "id": "L3.4",
+      "title": "[L3.4] Synchronize simultaneous team edits",
+      "body": "<!-- mindmax-task:L3.4 -->\n\n## Goal\n\nImplement authenticated multi-user co-editing using the selected protocol.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Concurrent online/offline edits converge without losing acknowledged or recoverable unsent content.\n- [ ] Session presence is scoped to authorized participants and bounded by expiry.\n- [ ] Moves/deletes/revocations and version skew use defined recovery rules without stale access or note resurrection.\n\n## Verification\n\n- [ ] Run multi-profile concurrent block/text edits with reconnect, duplicate/reordered messages, and server restart.\n- [ ] Inject permission changes and old-client protocol messages during active sessions.\n\n## Dependencies\n\nL3.1, L3.3\n\n## Likely areas\n\ncollaboration service; web collaborative editor\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L3",
+      "scope": "future",
+      "dependencies": [
+        "L3.1",
+        "L3.3"
+      ]
+    },
+    {
+      "id": "L3.5",
+      "title": "[L3.5] Add permission-aware note comments",
+      "body": "<!-- mindmax-task:L3.5 -->\n\n## Goal\n\nProvide threaded discussion attached to stable note/block references.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Create/reply/resolve comments only with explicit comment permission.\n- [ ] Keep anchor behavior understandable after block edits, deletion, restoration, and import/export.\n- [ ] Notifications and mentions reveal content only to currently authorized recipients and respect mute preferences.\n\n## Verification\n\n- [ ] Test comment permissions and anchor changes across concurrent edits.\n- [ ] Verify notification/mention behavior after revocation without leaking private snippets.\n\n## Dependencies\n\nL3.3, L3.4\n\n## Likely areas\n\ncomments API/schema; comment UI and notifications\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L3",
+      "scope": "future",
+      "dependencies": [
+        "L3.3",
+        "L3.4"
+      ]
+    },
+    {
+      "id": "L3.6",
+      "title": "[L3.6] Organize teamspaces without implicit exposure",
+      "body": "<!-- mindmax-task:L3.6 -->\n\n## Goal\n\nAdd teamspace navigation and membership boundaries on top of explicit team permissions.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Create/manage teamspaces and assign team-owned pages deliberately.\n- [ ] Show membership and child inheritance before moving pages into a teamspace.\n- [ ] Search, favorites, recent pages, exports, and AI tools follow current teamspace permissions.\n\n## Verification\n\n- [ ] Exercise moves and access previews between personal/team/teamspace boundaries.\n- [ ] Run cross-space leakage tests and keyboard/mobile navigation walkthroughs.\n\n## Dependencies\n\nL3.3\n\n## Likely areas\n\nteamspace navigation; permission-aware queries\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L3",
+      "scope": "future",
+      "dependencies": [
+        "L3.3"
+      ]
+    },
+    {
+      "id": "L3.7",
+      "title": "[L3.7] Audit team changes and verify collaborative recovery",
+      "body": "<!-- mindmax-task:L3.7 -->\n\n## Goal\n\nProvide useful administrative evidence and restore verification for collaborative data.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Record membership/permission changes, approved agent writes, and destructive actions without content/secret logging.\n- [ ] Export and restore team documents, comments, collaboration state, and ownership references consistently.\n- [ ] Publish team workload/resource limits and test mixed-version clients before release.\n\n## Verification\n\n- [ ] Restore a team fixture to a fresh host and verify permissions and convergence.\n- [ ] Run concurrent editing soak, tenant leakage suite, and audit redaction checks.\n\n## Dependencies\n\nL3.4, L3.5, L3.6, P6.3\n\n## Likely areas\n\nteam audit/recovery; collaborative release evidence\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L3",
+      "scope": "future",
+      "dependencies": [
+        "L3.4",
+        "L3.5",
+        "L3.6",
+        "P6.3"
+      ]
+    },
+    {
+      "id": "L4.1",
+      "title": "[L4.1] Add typed lightweight database collections",
+      "body": "<!-- mindmax-task:L4.1 -->\n\n## Goal\n\nCreate a minimal collection of pages with typed properties, separate from simple formatting tables.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Support text, number, checkbox, date, select, and multi-select properties with schema validation.\n- [ ] Keep each row a stable page ID and make collection/property schema versioned.\n- [ ] Enforce ownership/sharing for rows, properties, import/export, search, and agent proposals.\n\n## Verification\n\n- [ ] Test property validation, schema evolution, and unauthorized row/property access.\n- [ ] Round-trip a collection archive without converting it to an opaque table.\n\n## Dependencies\n\nCP2, P2.4\n\n## Likely areas\n\ncollections schema/API; basic collection UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L4",
+      "scope": "future",
+      "dependencies": [
+        "CP2",
+        "P2.4"
+      ]
+    },
+    {
+      "id": "L4.2",
+      "title": "[L4.2] Edit and import collection rows safely",
+      "body": "<!-- mindmax-task:L4.2 -->\n\n## Goal\n\nProvide usable row editing and loss-aware Notion/CSV collection import.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Create/edit/delete rows with expected revisions and reversible property changes.\n- [ ] Map supported Notion/CSV properties with an explicit conversion report and stable source IDs.\n- [ ] Preserve unsupported source properties/semantics and handle resumable duplicate imports.\n\n## Verification\n\n- [ ] Run import fixtures with attachments, empty values, invalid types, and interrupted retries.\n- [ ] Verify stale row edits, rollback scope, and native archive round trips.\n\n## Dependencies\n\nL4.1, P2.6\n\n## Likely areas\n\ncollection row UI; collection import adapters\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L4",
+      "scope": "future",
+      "dependencies": [
+        "L4.1",
+        "P2.6"
+      ]
+    },
+    {
+      "id": "L4.3",
+      "title": "[L4.3] Add saved table and board views",
+      "body": "<!-- mindmax-task:L4.3 -->\n\n## Goal\n\nAdd saved projections without duplicating collection content or changing access scope.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Support typed filters, stable sorting, visible properties, and grouping in table/board views.\n- [ ] Persist view preferences with explicit personal/shared ownership.\n- [ ] Handle large collections using bounded pagination/virtualization and keyboard/mobile alternatives.\n\n## Verification\n\n- [ ] Compare view output with canonical row queries across nulls and permission changes.\n- [ ] Measure navigation/rendering on representative large collections and narrow screens.\n\n## Dependencies\n\nL4.2\n\n## Likely areas\n\ncollection queries; table/board view UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L4",
+      "scope": "future",
+      "dependencies": [
+        "L4.2"
+      ]
+    },
+    {
+      "id": "L4.4",
+      "title": "[L4.4] Add permission-aware relations between collections",
+      "body": "<!-- mindmax-task:L4.4 -->\n\n## Goal\n\nLink rows by stable references while preserving independent access control.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Support documented one/many relation semantics and deletion/restoration behavior.\n- [ ] Do not leak restricted related-row titles, counts, or properties through previews/search/export.\n- [ ] Preserve relations in native archives and report unresolved imports.\n\n## Verification\n\n- [ ] Test cross-permission relations, delete/restore, and export/import resolution.\n- [ ] Verify unauthorized counts/snippets remain unavailable.\n\n## Dependencies\n\nL4.2\n\n## Likely areas\n\ncollection relations schema/API/UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L4",
+      "scope": "future",
+      "dependencies": [
+        "L4.2"
+      ]
+    },
+    {
+      "id": "L4.5",
+      "title": "[L4.5] Evaluate formulas in a bounded typed runtime",
+      "body": "<!-- mindmax-task:L4.5 -->\n\n## Goal\n\nAdd deterministic formula properties with explicit types and resource limits.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Specify supported operators/functions, null/error behavior, timezone rules, and dependency references.\n- [ ] Detect cycles and cap evaluation work without shell/network/filesystem access.\n- [ ] Recompute affected values after edits and show user-readable formula errors.\n\n## Verification\n\n- [ ] Run deterministic type/date/Unicode/cycle fixtures.\n- [ ] Stress pathological expressions and validate bounded CPU/memory and permission-safe errors.\n\n## Dependencies\n\nL4.1\n\n## Likely areas\n\nformula parser/type checker/evaluator; formula editor\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L4",
+      "scope": "future",
+      "dependencies": [
+        "L4.1"
+      ]
+    },
+    {
+      "id": "L4.6",
+      "title": "[L4.6] Compute relation rollups incrementally",
+      "body": "<!-- mindmax-task:L4.6 -->\n\n## Goal\n\nAggregate permitted related values using explicit dependencies and invalidation.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Support a documented first set of aggregate operations and null semantics.\n- [ ] Recompute only affected rollups and reject cycles or unbounded dependency expansion.\n- [ ] Avoid leaking restricted related content through aggregates, cache keys, and exports.\n\n## Verification\n\n- [ ] Test edits/deletes/permission changes across relation chains.\n- [ ] Measure recomputation on large fixtures and verify archive rebuild parity.\n\n## Dependencies\n\nL4.4, L4.5\n\n## Likely areas\n\nrollup evaluation/invalidation; collection UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L4",
+      "scope": "future",
+      "dependencies": [
+        "L4.4",
+        "L4.5"
+      ]
+    },
+    {
+      "id": "L4.7",
+      "title": "[L4.7] Add calendar and chart collection views",
+      "body": "<!-- mindmax-task:L4.7 -->\n\n## Goal\n\nAdd date and aggregate views after the underlying property/query contracts stabilize.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Provide calendar date placement and an explicitly bounded first chart set.\n- [ ] Use timezone-aware dates and accessible text/table alternatives.\n- [ ] Persist view configuration and enforce the same permission/filter scope as source rows.\n\n## Verification\n\n- [ ] Compare view counts/dates with source queries across timezone/null/filter fixtures.\n- [ ] Check keyboard, screen reader, mobile layout, and large-query resource limits.\n\n## Dependencies\n\nL4.3, L4.6\n\n## Likely areas\n\ncalendar/chart views; accessibility and query fixtures\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L4",
+      "scope": "future",
+      "dependencies": [
+        "L4.3",
+        "L4.6"
+      ]
+    },
+    {
+      "id": "L5.1",
+      "title": "[L5.1] Extract document text through sandboxed jobs",
+      "body": "<!-- mindmax-task:L5.1 -->\n\n## Goal\n\nAdd explicit opt-in indexing of supported PDF and Word attachment text.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Pin supported parsers/formats and run extraction with CPU/memory/time/decompressed-size limits.\n- [ ] Version derived text with source attachment hash and note/account permissions.\n- [ ] Report password-protected, malformed, unsupported, or partially extracted documents without changing originals.\n\n## Verification\n\n- [ ] Run safe synthetic PDF/DOCX fixtures and parser failure/resource-limit cases.\n- [ ] Verify cross-account attachment forgery, deletion, and retry do not expose text.\n\n## Dependencies\n\nCP3, P1.5, P4.2\n\n## Likely areas\n\ndocument extraction jobs; parser adapters; attachment indexing UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L5",
+      "scope": "future",
+      "dependencies": [
+        "CP3",
+        "P1.5",
+        "P4.2"
+      ]
+    },
+    {
+      "id": "L5.2",
+      "title": "[L5.2] Run OCR for scanned pages and images",
+      "body": "<!-- mindmax-task:L5.2 -->\n\n## Goal\n\nAdd permission-aware optional OCR with language and resource transparency.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Support a documented image/scanned-PDF envelope including English and Devanagari Hindi.\n- [ ] Preserve page/region references, source originals, OCR/model version, and uncertainty.\n- [ ] Require explicit external-image transmission consent and bound page counts, model storage, and job resources.\n\n## Verification\n\n- [ ] Score bilingual and mixed-script scans including low-quality/rotated pages.\n- [ ] Test oversized images, decompression limits, cancellation, and no-egress local mode.\n\n## Dependencies\n\nL5.1\n\n## Likely areas\n\nOCR adapter/jobs; evals/documents; OCR controls\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L5",
+      "scope": "future",
+      "dependencies": [
+        "L5.1"
+      ]
+    },
+    {
+      "id": "L5.3",
+      "title": "[L5.3] Cite document pages in retrieval and answers",
+      "body": "<!-- mindmax-task:L5.3 -->\n\n## Goal\n\nIntegrate current authorized extraction/OCR results into search with exact evidence mapping.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Return source filename, page/section/region, extraction revision, and readable snippets.\n- [ ] Apply current file/note permissions inside retrieval and before model context assembly.\n- [ ] Invalidate derived chunks/caches on replacement, corrected extraction, deletion, and revocation.\n\n## Verification\n\n- [ ] Run labelled English/Hindi/Hinglish document queries and citation alignment checks.\n- [ ] Race permission/replacement changes against indexing and answer generation.\n\n## Dependencies\n\nL5.1, L5.2, P3.5\n\n## Likely areas\n\nsearch document chunks/citations; document evidence viewer\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L5",
+      "scope": "future",
+      "dependencies": [
+        "L5.1",
+        "L5.2",
+        "P3.5"
+      ]
+    },
+    {
+      "id": "L5.4",
+      "title": "[L5.4] Establish external connector permission contract",
+      "body": "<!-- mindmax-task:L5.4 -->\n\n## Goal\n\nDefine the first-party connector lifecycle and select initial source integrations before ingestion.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Specify per-user OAuth/token storage, minimal scopes, source ACL mapping, provenance, revocation, and deletion.\n- [ ] Define incremental cursors, retries, idempotency, rate limits, storage quotas, and source permission freshness.\n- [ ] Record selected first connectors and official API/approval eligibility for self-hosted and hosted deployment.\n\n## Verification\n\n- [ ] Use a fake source to test cursor reset, permission downgrade, token expiry, and retries.\n- [ ] Review scope/retention disclosures and verify no automatic broader fallback.\n\n## Dependencies\n\nCP3, P3.1\n\n## Likely areas\n\nconnector contract; provider eligibility decisions\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L5",
+      "scope": "future",
+      "dependencies": [
+        "CP3",
+        "P3.1"
+      ]
+    },
+    {
+      "id": "L5.5",
+      "title": "[L5.5] Connect Google Drive documents with source ACLs",
+      "body": "<!-- mindmax-task:L5.5 -->\n\n## Goal\n\nImplement a Google Drive connector as a separately enabled integration, subject to confirming it as an initial source.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Use approved minimal OAuth scopes and user-selected folders/documents with a visible initial-ingest preview.\n- [ ] Normalize supported document text with stable source IDs and source links; report unsupported formats.\n- [ ] Reflect permission/removal/token changes within a documented freshness bound and expose sync/storage usage.\n\n## Verification\n\n- [ ] Run API contract fixtures for pagination, shared drives, moved/deleted files, rate limits, and revoked access.\n- [ ] Perform opt-in approved-account smoke tests and verify search/model-context ACL enforcement.\n\n## Dependencies\n\nL5.4, L5.3\n\n## Likely areas\n\nGoogle Drive connector adapter; connector settings/sync UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L5",
+      "scope": "future",
+      "dependencies": [
+        "L5.4",
+        "L5.3"
+      ]
+    },
+    {
+      "id": "L5.6",
+      "title": "[L5.6] Connect Notion pages incrementally",
+      "body": "<!-- mindmax-task:L5.6 -->\n\n## Goal\n\nAdd an optional live Notion connector distinct from archive import, subject to confirming it as an initial source.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Use supported integration authorization and explicitly selected/authorized pages.\n- [ ] Map stable source pages/blocks and incremental updates with clear unsupported database conversion.\n- [ ] Remove inaccessible/stale source content according to documented permission freshness and retention policy.\n\n## Verification\n\n- [ ] Test source hierarchy, partial access, blocks/files, deletion, retries, and API version changes.\n- [ ] Run opt-in supported-account smoke test without claiming Notion feature parity.\n\n## Dependencies\n\nL5.4, P2.6\n\n## Likely areas\n\nNotion connector adapter; sync/conversion status\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L5",
+      "scope": "future",
+      "dependencies": [
+        "L5.4",
+        "P2.6"
+      ]
+    },
+    {
+      "id": "L5.7",
+      "title": "[L5.7] Operate connector sync budgets and revocation",
+      "body": "<!-- mindmax-task:L5.7 -->\n\n## Goal\n\nProvide controls and lifecycle guarantees for ongoing external ingestion.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Show last successful sync, pending/error counts, usage, scope, and source permission freshness.\n- [ ] Allow pause, disconnect, credential revocation, and scoped deletion of imported derived content.\n- [ ] Cap per-user/source storage and work; preserve a source manifest for diagnosis and safe rollback.\n\n## Verification\n\n- [ ] Inject downtime, repeated retries, quota exhaustion, ACL revocation, and source cursor loss.\n- [ ] Verify disconnect removes future egress and deletion excludes unrelated notes.\n\n## Dependencies\n\nL5.5, L5.6\n\n## Likely areas\n\nconnector orchestration/quotas; operations UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L5",
+      "scope": "future",
+      "dependencies": [
+        "L5.5",
+        "L5.6"
+      ]
+    },
+    {
+      "id": "L5.8",
+      "title": "[L5.8] Evaluate browser-assisted call audio capture",
+      "body": "<!-- mindmax-task:L5.8 -->\n\n## Goal\n\nInvestigate a separately consented browser/desktop capture path without promising unrestricted other-app recording.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Document supported browser/OS capture surfaces and platform permission limits.\n- [ ] Prototype explicit source selection, active recording indicator, recoverable chunks, and common-clock microphone alignment.\n- [ ] Publish tested capabilities and unsupported cases, with microphone/upload still available.\n\n## Verification\n\n- [ ] Test controlled tab/window/system audio on supported platform combinations.\n- [ ] Exercise permission revocation, capture source closing, navigation, device change, and lost connectivity.\n\n## Dependencies\n\nL1.5, P4.8\n\n## Likely areas\n\ncapture prototype; browser/platform matrix\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L5",
+      "scope": "future",
+      "dependencies": [
+        "L1.5",
+        "P4.8"
+      ]
+    },
+    {
+      "id": "L5.9",
+      "title": "[L5.9] Evaluate live multilingual meeting captions",
+      "body": "<!-- mindmax-task:L5.9 -->\n\n## Goal\n\nPrototype live captions as an optional extension to final post-meeting processing.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Measure English/Hindi/Hinglish partial latency, revision stability, speaker drift, and critical-entity errors.\n- [ ] Distinguish provisional captions from finalized original-language transcript and preserve correction provenance.\n- [ ] Bound streaming cost/resources and recover final processing after disconnect or provider failure.\n\n## Verification\n\n- [ ] Replay held-out group recordings through timed streaming evaluation.\n- [ ] Test language switching, overlap, reconnect, cancellation, and duplicate billing/status handling.\n\n## Dependencies\n\nP4.8, CP4\n\n## Likely areas\n\nstreaming speech prototype; live caption UI/evaluation\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L5",
+      "scope": "future",
+      "dependencies": [
+        "P4.8",
+        "CP4"
+      ]
+    },
+    {
+      "id": "L5.10",
+      "title": "[L5.10] Define optional mail and calendar product boundaries",
+      "body": "<!-- mindmax-task:L5.10 -->\n\n## Goal\n\nConvert the deferred mail/calendar replacement idea into an evidence-based product decision before broad implementation.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Identify specific user jobs, source providers, read/write operations, offline expectations, and migration/export needs.\n- [ ] Separate read-only knowledge ingestion from sending mail, modifying events, or replacing full clients.\n- [ ] Record provider authorization, commercial eligibility, privacy, permission, and approval requirements with a capability-sized follow-up backlog or explicit deferral.\n\n## Verification\n\n- [ ] Walk through representative mail/calendar workflows with users.\n- [ ] Review official source API constraints and verify follow-up tasks contain acceptance and permission rules.\n\n## Dependencies\n\nL5.4, L3.3\n\n## Likely areas\n\nmail/calendar discovery; product decision and follow-up backlog\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L5",
+      "scope": "future",
+      "dependencies": [
+        "L5.4",
+        "L3.3"
+      ]
+    },
+    {
+      "id": "L6.1",
+      "title": "[L6.1] Validate commercial AI connection eligibility",
+      "body": "<!-- mindmax-task:L6.1 -->\n\n## Goal\n\nRevalidate each advertised AI route for a paid multi-tenant hosted deployment before offering it commercially.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Record separate self-hosted/local/hosted eligibility for FastRouter, OpenRouter, direct APIs, Codex/ChatGPT, Claude subscriptions, and Cursor SDK.\n- [ ] Obtain required registrations/approvals and use per-user isolated credentials; no pooled subscription relay.\n- [ ] Expose unavailable/awaiting-approval routes honestly and label API-key access separately from subscription access.\n\n## Verification\n\n- [ ] Check current official documentation and preserve approval evidence.\n- [ ] Run approved-deployment opt-in authentication/revocation/tool-isolation smoke tests per advertised route.\n\n## Dependencies\n\nCP5, P0.5\n\n## Likely areas\n\nhosted provider eligibility matrix; connection UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "CP5",
+        "P0.5"
+      ]
+    },
+    {
+      "id": "L6.2",
+      "title": "[L6.2] Provision and isolate hosted tenants",
+      "body": "<!-- mindmax-task:L6.2 -->\n\n## Goal\n\nCreate hosted tenant lifecycle operations while retaining the open-source core.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Provision, suspend, export, and delete tenants with explicit ownership and lifecycle state.\n- [ ] Isolate DB queries, blobs, caches, search, queues/events, rate limits, and AI context by tenant.\n- [ ] Keep self-hosted updates/backups/provider configuration independent of the hosted control plane.\n\n## Verification\n\n- [ ] Run adversarial cross-tenant leakage tests across every read/write surface.\n- [ ] Exercise concurrent provisioning, suspension, export, deletion, and partial failure.\n\n## Dependencies\n\nCP6, L3.3\n\n## Likely areas\n\nhosted tenant operations; isolation test suite\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "CP6",
+        "L3.3"
+      ]
+    },
+    {
+      "id": "L6.3",
+      "title": "[L6.3] Add hosted storage and usage quotas",
+      "body": "<!-- mindmax-task:L6.3 -->\n\n## Goal\n\nEnforce measurable tenant/account limits without losing recoverable user work.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Meter notes, blobs, indexed chunks, recording duration, temporary disk, jobs, and provider usage consistently.\n- [ ] Enforce plan budgets before expensive work and show usage/remaining limits.\n- [ ] Handle quota exhaustion with resumable recovery, cancellation, and user-visible errors.\n\n## Verification\n\n- [ ] Reconcile usage against durable records after retry/delete/restore.\n- [ ] Stress concurrent quota checks, oversize imports, meeting uploads, and exhausted AI budgets.\n\n## Dependencies\n\nL6.2\n\n## Likely areas\n\nquota/metering service; hosted usage UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.2"
+      ]
+    },
+    {
+      "id": "L6.4",
+      "title": "[L6.4] Introduce shared object storage for blobs",
+      "body": "<!-- mindmax-task:L6.4 -->\n\n## Goal\n\nAdd a replaceable object-storage backend before multiple application hosts share attachments/audio.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Preserve authenticated access, MIME/download policy, checksums, retention, and tenant namespace isolation.\n- [ ] Migrate local blobs with resumable verified copies and a documented rollback route.\n- [ ] Support consistent DB/blob backup/export and storage lifecycle rules without deleting recoverable failed-job audio.\n\n## Verification\n\n- [ ] Migrate a mixed note/meeting fixture and compare checksums/references.\n- [ ] Test signed-download expiry, cross-tenant IDs, temporary failures, and restore to a fresh environment.\n\n## Dependencies\n\nL6.2, P6.3\n\n## Likely areas\n\nblob storage adapter; migration and restore tooling\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.2",
+        "P6.3"
+      ]
+    },
+    {
+      "id": "L6.5",
+      "title": "[L6.5] Run background workers independently",
+      "body": "<!-- mindmax-task:L6.5 -->\n\n## Goal\n\nIsolate durable background work into separately scalable processes when measurements justify it.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Use the same job contracts with bounded concurrency, per-tenant fairness, leases, heartbeat, and idempotent retries.\n- [ ] Keep provider secrets and user permission context scoped to each job.\n- [ ] Graceful shutdown, cancellation, crash recovery, and low-disk handling prevent delayed writes or duplicate outputs.\n\n## Verification\n\n- [ ] Kill workers during imports/indexing/meeting/agent jobs and verify resumability.\n- [ ] Measure queue latency, resource isolation, and fairness under noisy-tenant load.\n\n## Dependencies\n\nL6.2, P5.7\n\n## Likely areas\n\nworker process mode; queue operations/metrics\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.2",
+        "P5.7"
+      ]
+    },
+    {
+      "id": "L6.6",
+      "title": "[L6.6] Scale application replicas and database connections",
+      "body": "<!-- mindmax-task:L6.6 -->\n\n## Goal\n\nAdd multiple app replicas only after shared state and measured capacity limits are explicit.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Share session/rate-limit/idempotency behavior and route job events safely across replicas.\n- [ ] Use bounded database connection pooling and a documented managed-database option.\n- [ ] Publish capacity results and retain a single-host self-hosted profile.\n\n## Verification\n\n- [ ] Run load/failover tests with replica termination and rolling deployment.\n- [ ] Verify no duplicate saves, lost acknowledgements, permission-cache leaks, or connection exhaustion.\n\n## Dependencies\n\nL6.4, L6.5\n\n## Likely areas\n\nreplica configuration; shared session/rate limits; DB pooling\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.4",
+        "L6.5"
+      ]
+    },
+    {
+      "id": "L6.7",
+      "title": "[L6.7] Implement hosted billing and entitlements",
+      "body": "<!-- mindmax-task:L6.7 -->\n\n## Goal\n\nAdd subscription lifecycle and entitlement enforcement using a selected payment provider.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Define plans, trial/cancellation/grace behavior, taxes/invoices responsibility, and user-visible pricing.\n- [ ] Authenticate/idempotently process billing events and reconcile subscription state.\n- [ ] Enforce entitlements without deleting data on payment failure and provide clear export/cancellation paths.\n\n## Verification\n\n- [ ] Exercise sandbox purchase, renewal, cancellation, duplicate/out-of-order events, and failed payments.\n- [ ] Reconcile provider invoices/events with internal entitlements and quota state.\n\n## Dependencies\n\nL6.3\n\n## Likely areas\n\nbilling adapter/webhooks; hosted billing UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.3"
+      ]
+    },
+    {
+      "id": "L6.8",
+      "title": "[L6.8] Operate managed backups and disaster recovery",
+      "body": "<!-- mindmax-task:L6.8 -->\n\n## Goal\n\nProvide automated encrypted backups and tested hosted recovery with explicit objectives.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Define and measure backup frequency, retention, recovery point/time objectives, and per-tenant export/deletion interaction.\n- [ ] Protect encryption keys separately and monitor backup completeness without content logging.\n- [ ] Document regional/full-system and scoped tenant restore procedures with checksum verification.\n\n## Verification\n\n- [ ] Restore representative encrypted backups into an isolated fresh environment.\n- [ ] Run disaster-recovery rehearsal and record measured objectives plus gaps.\n\n## Dependencies\n\nL6.4, L6.6, P6.3\n\n## Likely areas\n\nmanaged backup/restore operations; recovery runbooks\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.4",
+        "L6.6",
+        "P6.3"
+      ]
+    },
+    {
+      "id": "L6.9",
+      "title": "[L6.9] Add abuse controls and safe service limits",
+      "body": "<!-- mindmax-task:L6.9 -->\n\n## Goal\n\nProtect the hosted service from abusive authentication, uploads, extraction, and costly job workloads.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Rate-limit sensitive endpoints and bound decompression, parser work, account creation, storage, and AI concurrency.\n- [ ] Provide abuse reporting/response controls with auditable tenant suspension and minimal content exposure.\n- [ ] Keep user-facing usage/errors clear and expose aggregate operational signals without note/audio telemetry.\n\n## Verification\n\n- [ ] Run adversarial rate-limit/upload/job-flood cases across tenants.\n- [ ] Exercise false-positive recovery and verify suspension does not leak or destroy unrelated tenant data.\n\n## Dependencies\n\nL6.2, L6.3, L6.7\n\n## Likely areas\n\nhosted abuse controls; operational audit/runbooks\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.2",
+        "L6.3",
+        "L6.7"
+      ]
+    },
+    {
+      "id": "L6.10",
+      "title": "[L6.10] Prepare hosted support and incident operations",
+      "body": "<!-- mindmax-task:L6.10 -->\n\n## Goal\n\nPrepare human support, incident response, and service communication before paid launch.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Define support channels, service commitments, escalation, vulnerability reporting, and status communication.\n- [ ] Provide opt-in previewable redacted diagnostic exports and least-privilege audited support access.\n- [ ] Document incident response, credential rotation, deletion requests, data export, and outage recovery.\n\n## Verification\n\n- [ ] Run support/incident tabletop exercises with a restore or credential-compromise scenario.\n- [ ] Inspect diagnostic exports and support access logs for secret/content leakage.\n\n## Dependencies\n\nL6.8, L6.9\n\n## Likely areas\n\nsupport/incident runbooks; diagnostic export/support controls\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.8",
+        "L6.9"
+      ]
+    },
+    {
+      "id": "L6.11",
+      "title": "[L6.11] Support enterprise single sign-on",
+      "body": "<!-- mindmax-task:L6.11 -->\n\n## Goal\n\nAdd enterprise SSO as a separately configured hosted/self-hosted capability.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Select and document supported OIDC/SAML scope with tenant-bound issuer/audience validation.\n- [ ] Map login identities/membership explicitly and prevent email-only takeover or cross-tenant role escalation.\n- [ ] Provide safe local-admin recovery, session revocation, and migration from local accounts.\n\n## Verification\n\n- [ ] Test malicious issuer/audience/state/replay cases and identity-linking conflicts.\n- [ ] Exercise IdP outage, key rotation, removed users, and admin recovery.\n\n## Dependencies\n\nL6.2, L3.2\n\n## Likely areas\n\nenterprise identity adapter; SSO administration UI\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.2",
+        "L3.2"
+      ]
+    },
+    {
+      "id": "L6.12",
+      "title": "[L6.12] Provision enterprise accounts with SCIM",
+      "body": "<!-- mindmax-task:L6.12 -->\n\n## Goal\n\nAdd scoped directory provisioning with explicit deprovisioning semantics.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Support a documented SCIM resource/operation subset with scoped rotatable tokens.\n- [ ] Map groups/membership/roles without granting access implicitly.\n- [ ] Deactivate users and revoke sessions/jobs/permissions while preserving owned content under documented transfer rules.\n\n## Verification\n\n- [ ] Run schema, pagination/filtering, retry/idempotency, and malformed-request conformance fixtures.\n- [ ] Test group removal, reactivation, ownership transfer, token rotation, and cross-tenant IDs.\n\n## Dependencies\n\nL6.11, L3.3\n\n## Likely areas\n\nSCIM endpoints; directory provisioning administration\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.11",
+        "L3.3"
+      ]
+    },
+    {
+      "id": "L6.13",
+      "title": "[L6.13] Schedule bounded reviewable agent workflows",
+      "body": "<!-- mindmax-task:L6.13 -->\n\n## Goal\n\nAdd explicitly configured recurring agent runs while retaining human approval for note mutations.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Users choose trigger, scope, provider, permissions, budget, and expiry; schedules are disabled by default.\n- [ ] Runs produce reviewable proposals and never silently apply note edits or send external messages.\n- [ ] Missed/duplicate runs, permission changes, expiry, cancellation, and provider failure are visible and bounded.\n\n## Verification\n\n- [ ] Use time-controlled tests for duplicate/missed triggers and revoked access.\n- [ ] Verify no writes before valid approval and enforce step/time/token/spend limits after retries.\n\n## Dependencies\n\nCP5, L6.3\n\n## Likely areas\n\nagent schedule service; review queue/settings\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "CP5",
+        "L6.3"
+      ]
+    },
+    {
+      "id": "L6.14",
+      "title": "[L6.14] Evaluate specialized vector infrastructure only at measured limits",
+      "body": "<!-- mindmax-task:L6.14 -->\n\n## Goal\n\nBenchmark whether PostgreSQL retrieval limits justify a separate vector service before introducing one.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Reproduce the observed recall/latency/RAM bottleneck under permission-filtered multilingual workloads.\n- [ ] Compare tuned PostgreSQL with the candidate service including operations, ACLs, consistency, cost, and backups.\n- [ ] Record adopt/defer decision and, if adopted, a dual-index migration/rollback plan that preserves exact citations.\n\n## Verification\n\n- [ ] Run labelled English/Hindi/Hinglish retrieval and permission-leakage tests on both configurations.\n- [ ] Measure deletion/revocation freshness, failure recovery, and full operational cost.\n\n## Dependencies\n\nL6.6, CP3\n\n## Likely areas\n\nsearch scaling benchmark; infrastructure decision\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.6",
+        "CP3"
+      ]
+    },
+    {
+      "id": "L6.15",
+      "title": "[L6.15] Accept hosted release readiness evidence",
+      "body": "<!-- mindmax-task:L6.15 -->\n\n## Goal\n\nValidate a paid hosted release against published operational and provider promises.\n\nFuture release roadmap task. This issue does not expand the first-release implementation scope. Confirm current platform/provider contracts when work begins.\n\n## Acceptance criteria\n\n- [ ] Publish capacity, quotas, availability/support expectations, backup/recovery objectives, and provider limitations.\n- [ ] Verify tenant export/deletion, billing cancellation, rollback, and incident routes end to end.\n- [ ] Retain a usable independently deployable open-source core and avoid hosted-only dependencies for self-hosted maintenance.\n\n## Verification\n\n- [ ] Run a fresh-tenant purchase→use→export→cancel→delete walkthrough.\n- [ ] Complete isolation/security/load/restore evidence review and record unresolved blockers.\n\n## Dependencies\n\nL6.1, L6.7, L6.8, L6.9, L6.10\n\n## Likely areas\n\nhosted release evidence and launch documentation\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`. Paths are repository-relative until a remote and default branch are established.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "phase": "L6",
+      "scope": "future",
+      "dependencies": [
+        "L6.1",
+        "L6.7",
+        "L6.8",
+        "L6.9",
+        "L6.10"
+      ]
+    }
+  ],
+  "repository": "https://github.com/grejojoby/mindmax"
+}

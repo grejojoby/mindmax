@@ -1,0 +1,17 @@
+# Mindmax design review
+
+Start with [the visual gallery and storyboard](index.html). It is a local review artifact with fictional content, not the application. Open it in a browser; it has no network dependencies.
+
+- [Notes](mockups/01-notes.png)
+- [Meeting transcript and findings](mockups/02-meeting.png)
+- [Search with sources](mockups/03-search.png)
+- [Review an agent proposal](mockups/04-approval.png)
+- [Mobile recording](mockups/05-mobile-recording.png)
+- [Detailed storyboard](storyboard.md)
+- [Interaction specification](interaction-spec.md)
+- [Design tokens and image review](design-system.md)
+- [Image generation prompts](prompts.md)
+
+The five images are separate full-size references. Generated navigation/type variations are corrected in the design system. The storyboard covers first-release journeys and a separate future Projects flow: project → nested notes and meetings → scoped search.
+
+Application implementation follows this design work. Projects are Phase 7, the first phase after the initial release; they do not expand the first-release navigation.

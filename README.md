@@ -1,0 +1,14 @@
+# Mindmax
+
+Privacy-first, self-hosted notes and multilingual meetings. Working name: Mindmax. Product scope confirmed on 11 November 2026. Projects with nested notes and meetings are the first phase after the initial release.
+
+- [UI mockups and visual storyboard](docs/design/index.html): five screen concepts, the main journey, privacy/recovery states, and the future project flow. Open locally in a browser.
+- [Design documents](docs/design/README.md): detailed behavior, responsive/accessibility specifications, and design tokens.
+
+- [Implementation plan](tasks/plan.md): product scope, Notion research, architecture, privacy, search, meetings, provider integrations, deployment, and delivery phases.
+- [Implementation backlog](tasks/todo.md): ordered work with acceptance criteria and verification.
+- [Meeting quality specification](docs/meeting-quality.md): multilingual transcription, speaker attribution, summaries, actions, conclusions, and evaluation.
+- [Issue manifest](tasks/github-issues.json): 117 specific tasks spanning design, the first release, Projects, and later native/hosted work.
+- [GitHub repository](https://github.com/grejojoby/mindmax) and [issues](https://github.com/grejojoby/mindmax/issues).
+
+This workspace contains planning documents and a local design review gallery. The application has not been implemented or benchmarked. Technical choices and performance thresholds are proposed; confirmed requirements came from the interview. The repository is private while the open-source license and publication details are being settled.

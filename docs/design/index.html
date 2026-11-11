@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mindmax — design review</title>
+<meta name="description" content="UI mockups and storyboard for Mindmax, a private notes and meeting workspace.">
+<style>
+:root { color-scheme:light; --paper:#fcfbf8; --ink:#292c2d; --muted:#62666a; --line:#dddcd6; --accent:#41647b; --side:#f3f2ed; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+a { color:var(--accent); text-underline-offset:3px; }
+button { font:inherit; cursor:pointer; min-height:44px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.skip { position:absolute; left:16px; top:-80px; background:var(--paper); padding:8px; }
+.skip:focus { top:8px; }
+header, main, footer { width:min(1440px,100%); margin:auto; padding:32px 40px; }
+header { border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:24px; flex-wrap:wrap; }
+.brand { font-size:23px; font-weight:650; text-decoration:none; color:var(--ink); }
+.brand i { font:italic 32px Georgia,serif; margin-right:12px; }
+header nav { display:flex; flex-wrap:wrap; gap:20px; }
+h1,h2,h3,p { margin-top:0; }
+h1 { font:clamp(32px,4vw,52px)/1.15 Georgia,serif; margin-bottom:16px; }
+h2 { font-size:26px; line-height:1.3; }
+h3 { font-size:18px; line-height:1.4; margin-bottom:8px; }
+.intro { max-width:780px; padding:24px 0 16px; }
+.muted, .eyebrow { color:var(--muted); }
+.eyebrow { font-size:13px; letter-spacing:.07em; text-transform:uppercase; margin-bottom:12px; }
+.switcher { display:flex; gap:8px; flex-wrap:wrap; margin:16px 0; }
+.switcher button { padding:9px 16px; background:transparent; border:1px solid var(--line); color:var(--ink); border-radius:6px; }
+.switcher button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:white; }
+figure { margin:0; }
+.mockup { display:block; width:100%; height:auto; border:1px solid var(--line); }
+.portrait { max-width:430px; margin:auto; }
+figcaption { padding:16px 0 24px; max-width:900px; color:var(--muted); }
+section { scroll-margin-top:24px; }
+section + section { margin-top:56px; }
+.notice { border-left:3px solid var(--accent); padding:8px 0 8px 16px; margin:20px 0; max-width:900px; }
+.flow { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; list-style:none; padding:0; counter-reset:frame; border-top:1px solid var(--line); }
+.flow>li { counter-increment:frame; border-bottom:1px solid var(--line); padding:28px 24px 28px 0; min-width:0; }
+.flow>li::before { content:counter(frame,decimal-leading-zero); display:block; color:var(--accent); font:24px Georgia,serif; margin-bottom:12px; }
+.flow p { font-size:14px; margin-bottom:12px; }
+.mini { background:var(--side); padding:18px; min-height:150px; margin-bottom:18px; font-size:13px; }
+.mini .bar { border-bottom:1px solid var(--line); padding-bottom:8px; margin-bottom:10px; color:var(--muted); }
+.mini .title { font-weight:650; font-size:16px; margin-bottom:8px; }
+.mini .status { color:var(--accent); margin-top:10px; }
+.mini .line { height:4px; background:#d5d6d2; margin:10px 0; width:85%; }
+.mini .line.short { width:55%; }
+.mini .action { display:inline-block; border:1px solid var(--accent); padding:5px 9px; margin-top:10px; color:var(--accent); border-radius:4px; }
+.state-grid { display:grid; grid-template-columns:1fr 1fr; gap:32px; }
+.state { padding:24px; background:var(--side); }
+.state hr { border:0; border-top:1px solid var(--line); margin:20px 0; }
+.permission { display:flex; justify-content:space-between; gap:24px; padding:12px 0; border-bottom:1px solid var(--line); }
+.permission span:last-child { color:var(--muted); }
+.future { border-top:1px solid var(--line); padding-top:32px; display:grid; grid-template-columns:1fr 1fr; gap:40px; }
+.tree { margin:0; padding:24px; background:var(--side); white-space:pre-wrap; font:14px/1.9 ui-monospace,SFMono-Regular,monospace; }
+details { margin-top:20px; }
+summary { cursor:pointer; min-height:44px; display:list-item; }
+footer { border-top:1px solid var(--line); margin-top:48px; color:var(--muted); font-size:14px; }
+[hidden] { display:none !important; }
+@media(max-width:900px) { .flow { grid-template-columns:repeat(2,minmax(0,1fr)); } .state-grid,.future { grid-template-columns:1fr; } }
+@media(max-width:560px) { header,main,footer { padding:24px 18px; } header nav { gap:12px; font-size:14px; } .flow { grid-template-columns:1fr; } .flow>li { padding-right:0; } .switcher button { flex:1 1 auto; padding:8px 10px; } .state { padding:18px; } h2 { font-size:23px; } .tree { padding:16px; font-size:12px; } }
+@media(prefers-reduced-motion:no-preference) { html { scroll-behavior:smooth; } }
+@media print { .switcher { display:none; } [data-screen][hidden] { display:block !important; } .mockup { max-height:650px; object-fit:contain; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to design review</a>
+<header>
+<a class="brand" href="#main"><i aria-hidden="true">m</i>Mindmax</a>
+<nav aria-label="Design review"><a href="#screens">Mockups</a><a href="#storyboard">Storyboard</a><a href="#states">States</a><a href="#projects">Next: Projects</a></nav>
+</header>
+<main id="main">
+<div class="intro">
+<p class="eyebrow">Design study · 11 November 2026</p>
+<h1>A quieter place to think.</h1>
+<p>Private notes, useful conversations, and the evidence behind a decision. These five screen concepts and the storyboard come before application implementation.</p>
+<p class="muted">Fictional content. Screen images are static references; controls inside them do not perform actions. This review page sends no data.</p>
+</div>
+<section id="screens" aria-labelledby="screens-title">
+<h2 id="screens-title">Five moments in the workspace</h2>
+<div class="switcher" role="group" aria-label="Choose a mockup">
+<button type="button" aria-pressed="true" aria-controls="screen-notes" data-show="notes">01 · Notes</button>
+<button type="button" aria-pressed="false" aria-controls="screen-meeting" data-show="meeting">02 · Meeting</button>
+<button type="button" aria-pressed="false" aria-controls="screen-search" data-show="search">03 · Search</button>
+<button type="button" aria-pressed="false" aria-controls="screen-review" data-show="review">04 · Review</button>
+<button type="button" aria-pressed="false" aria-controls="screen-mobile" data-show="mobile">05 · Mobile</button>
+</div>
+<figure id="screen-notes" data-screen="notes">
+<a href="mockups/01-notes.png"><img class="mockup" src="mockups/01-notes.png" width="1568" height="1003" alt="A calm note editor with nested personal notes, a saved-to-server status, checklists and a linked meeting."></a>
+<figcaption><strong>Write without setup.</strong> A personal note hierarchy, generous writing column and visible save state. Select the image for full resolution.</figcaption>
+</figure>
+<figure id="screen-meeting" data-screen="meeting" hidden>
+<a href="mockups/02-meeting.png"><img class="mockup" src="mockups/02-meeting.png" width="1568" height="1003" alt="Original English, Hindi and Hinglish speaker turns beside a summary, Ravi's Monday action, a conditional launch decision and an unresolved budget."></a>
+<figcaption><strong>Keep the evidence beside the conclusion.</strong> Original speech stays intact; outputs default to English. The design system normalizes this generated image's logo and sidebar.</figcaption>
+</figure>
+<figure id="screen-search" data-screen="search" hidden>
+<a href="mockups/03-search.png"><img class="mockup" src="mockups/03-search.png" width="1568" height="1003" alt="A search for launch blockers with a cited answer, transcript passages and a note result."></a>
+<figcaption><strong>Find the source, then ask.</strong> Keyword search works on its own. This example shows an answer after an explicitly requested AI operation.</figcaption>
+</figure>
+<figure id="screen-review" data-screen="review" hidden>
+<a href="mockups/04-approval.png"><img class="mockup" src="mockups/04-approval.png" width="1568" height="1003" alt="Before and proposed content for a new follow-up note, with source timestamps, Reject and Apply one change."></a>
+<figcaption><strong>Changes stay proposals until approved.</strong> Inspect exactly what will change and retain evidence links. No message or calendar event is sent.</figcaption>
+</figure>
+<figure id="screen-mobile" data-screen="mobile" hidden>
+<a href="mockups/05-mobile-recording.png"><img class="mockup portrait" src="mockups/05-mobile-recording.png" width="852" height="1846" alt="Mobile microphone recording with a 12 minute 38 second timer, local-audio privacy explanation, Pause and Stop recording."></a>
+<figcaption><strong>One clear recording state.</strong> Audio capture comes first; transcript and findings follow after stopping. The eventual narrow layout must wrap long titles and keep Stop visible.</figcaption>
+</figure>
+<p class="notice">The <a href="design-system.md">design system and image review</a> resolve generated typography, navigation, citation and sizing differences. These images are visual direction, not evidence of working features.</p>
+<noscript><p>JavaScript is off. Open the <a href="mockups/02-meeting.png">meeting</a>, <a href="mockups/03-search.png">search</a>, <a href="mockups/04-approval.png">review</a> or <a href="mockups/05-mobile-recording.png">mobile</a> images directly.</p></noscript>
+</section>
+<section id="storyboard" aria-labelledby="story-title">
+<h2 id="story-title">From a thought to a useful follow-up</h2>
+<p class="muted">The main journey, with recovery paths designed alongside it.</p>
+<ol class="flow">
+<li><div class="mini"><div class="bar">Notes</div><div class="title">A place for your thinking.</div><span class="action">New note</span> <span class="action">Import notes</span></div><h3>Arrive or import</h3><p>Start an empty workspace or bring Notion and Markdown notes across with attachments and link repair.</p><a href="storyboard.md">Import report and retry states</a></li>
+<li><div class="mini"><div class="bar">Notes / Research</div><div class="title">Launch plan</div><div class="line"></div><div class="line short"></div><div class="status">Saved on device → Saved to server</div></div><h3>Write immediately</h3><p>Type into the note, use blocks when useful, and see where the latest changes are saved.</p><a href="#screens" data-select="notes">See notes mockup</a></li>
+<li><div class="mini"><div class="bar">Offline · Downloaded notes</div><div class="title">Both versions are safe.</div><div>This device / Server version</div><span class="action">Save as a copy</span></div><h3>Keep both versions</h3><p>Reconnect safely. Conflicting edits remain recoverable until the user chooses what to keep.</p><a href="#states">See failure states</a></li>
+<li><div class="mini"><div class="bar">Meetings / New meeting</div><div class="title">Recording · 12:38</div><div>English · Hindi · Hinglish</div><span class="action">Stop recording</span></div><h3>Capture the discussion</h3><p>Record the microphone or upload audio. Show the processing destination before submission.</p><a href="#screens" data-select="mobile">See mobile mockup</a></li>
+<li><div class="mini"><div class="bar">Transcript</div><div class="title">Ravi · 08:18</div><div>“Friday nahi, Monday tak bhej dunga.”</div><div class="status">Rename speaker · Edit transcript</div></div><h3>Check the conversation</h3><p>Review original-language turns, correct speaker labels, and play the retained audio at a timestamp.</p><a href="#screens" data-select="meeting">See transcript mockup</a></li>
+<li><div class="mini"><div class="bar">Meeting notes · English ▾</div><div>Summary · Action items · Conclusions</div><div class="status">Ravi · Monday, date to confirm</div><div>Still open: budget approval</div></div><h3>Separate facts from conditions</h3><p>Read four distinct outputs. Change the output language without rewriting the original transcript.</p><a href="interaction-spec.md">Read meeting behavior</a></li>
+<li><div class="mini"><div class="bar">Search notes and transcripts</div><div class="title">What is blocking the launch?</div><div>Security review [1] · Budget [2]</div><span class="action">Ask AI</span></div><h3>Find with evidence</h3><p>Search immediately. Ask AI explicitly and follow each answer's citations to authorized source passages.</p><a href="#screens" data-select="search">See search mockup</a></li>
+<li><div class="mini"><div class="bar">Review suggested changes</div><div>Before → Proposed note</div><div class="status">Nothing changes until you approve.</div><span class="action">Apply 1 change</span></div><h3>Approve a concrete change</h3><p>Choose a proposal, inspect the diff, and apply it against the version that was reviewed. Undo stays available.</p><a href="#screens" data-select="review">See review mockup</a></li>
+<li><div class="mini"><div class="bar">Share this note</div><div class="title">Can view</div><div>Only people you add can view this note.</div><div class="status">Nested notes are separate.</div></div><h3>Share deliberately</h3><p>Grant authenticated read-only access. Make the shared note, file and child-note scope explicit.</p><a href="storyboard.md">Read the complete storyboard</a></li>
+</ol>
+</section>
+<section id="states" aria-labelledby="states-title">
+<h2 id="states-title">Privacy and recovery are part of the interface</h2>
+<div class="state-grid">
+<div class="state"><p class="eyebrow">Settings wireframe · illustrative</p><h3>External AI is off</h3><p>Your notes and recordings stay on your server unless you enable a provider and choose to use it.</p><div class="permission"><span>Note excerpts</span><span>Off</span></div><div class="permission"><span>Meeting audio</span><span>Off</span></div><div class="permission"><span>Embeddings</span><span>Off</span></div><p class="muted">Provider connections and permissions are separate. Opening a note does not send it to AI.</p></div>
+<div class="state"><p class="eyebrow">Recovery wireframe · illustrative</p><h3>Changes could not be saved on this device.</h3><p>Keep this page open and export your work.</p><p><strong>Retry</strong> · <strong>Export text</strong></p><hr><h3>This note changed since the proposal was prepared.</h3><p>Review an updated proposal before applying changes.</p><p class="muted">No silent overwrite and no automatic provider fallback.</p></div>
+</div>
+</section>
+<section id="projects" class="future" aria-labelledby="project-title">
+<div><p class="eyebrow">Phase 7 · First after release</p><h2 id="project-title">A home for the whole project.</h2><p>A project brings its nested notes and meetings into one scope. Record a meeting from the project, search its notes and transcripts, and keep evidence links intact.</p><p>Moving content previews access changes. Existing personal notes and standalone meetings continue to work.</p><p><a href="../../tasks/plan.md">Read the implementation plan</a> · <a href="storyboard.md">Read the future project flow</a></p></div>
+<pre class="tree" aria-label="Future project hierarchy">Projects
+└─ Website refresh
+   ├─ Overview
+   ├─ Notes
+   │  └─ Research
+   │     ├─ Interviews
+   │     └─ Findings
+   └─ Meetings
+      ├─ Weekly product discussion
+      └─ Design review
+
+Search scope: Website refresh
+New note · Record meeting · Upload audio</pre>
+</section>
+<details><summary>What is ready, and what still needs implementation?</summary><p>The mockups, storyboard, design tokens and roadmap are ready for review. The notes app, speech pipelines, provider connections, offline sync and deployment packages still need implementation and verification. No performance or multilingual accuracy claim is established by these designs.</p></details>
+</main>
+<footer>Mindmax · Local design review · <a href="README.md">Design documents</a> · <a href="https://github.com/grejojoby/mindmax">Private repository</a></footer>
+<script>
+const buttons = [...document.querySelectorAll('[data-show]')];
+const screens = [...document.querySelectorAll('[data-screen]')];
+function showScreen(name) {
+  if (!screens.some(screen => screen.dataset.screen === name)) return;
+  for (const screen of screens) screen.hidden = screen.dataset.screen !== name;
+  for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.show === name));
+}
+for (const button of buttons) button.addEventListener('click', () => showScreen(button.dataset.show));
+for (const link of document.querySelectorAll('[data-select]')) link.addEventListener('click', () => {
+  showScreen(link.dataset.select);
+  buttons.find(button => button.dataset.show === link.dataset.select)?.focus({preventScroll:true});
+});
+</script>
+</body>
+</html>
