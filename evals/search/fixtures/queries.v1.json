@@ -1,0 +1,362 @@
+{
+  "schema_version": 1,
+  "dataset_id": "synthetic-search-queries-v1",
+  "provenance": "synthetic-authored",
+  "corpus_dataset_id": "synthetic-search-corpus-v1",
+  "queries": [
+    {
+      "id": "en-1",
+      "language": "en",
+      "text": "Was the Friday Cedar launch approved, and who owns the condition before it can proceed?",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "launch",
+        "cedar",
+        "cider",
+        "invoice",
+        "leave",
+        "parking",
+        "nadi",
+        "migration",
+        "support",
+        "private",
+        "trash",
+        "revoked",
+        "expired"
+      ],
+      "cross_language": false,
+      "relevant": [
+        {
+          "document_id": "launch",
+          "document_revision": 2,
+          "chunk_id": "launch:decision",
+          "chunk_revision": 2
+        },
+        {
+          "document_id": "launch",
+          "document_revision": 2,
+          "chunk_id": "launch:owner",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "id": "en-2",
+      "language": "en",
+      "text": "Who owns Cedar migration rehearsal due 18 November?",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "launch",
+        "cedar",
+        "cider",
+        "invoice",
+        "leave",
+        "parking",
+        "nadi",
+        "migration",
+        "support",
+        "private",
+        "trash",
+        "revoked",
+        "expired"
+      ],
+      "cross_language": false,
+      "relevant": [
+        {
+          "document_id": "cedar",
+          "document_revision": 1,
+          "chunk_id": "cedar:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "id": "en-3",
+      "language": "en",
+      "text": "What must happen before paying the Nadi supplier, and who will request the corrected invoice?",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "launch",
+        "cedar",
+        "cider",
+        "invoice",
+        "leave",
+        "parking",
+        "nadi",
+        "migration",
+        "support",
+        "private",
+        "trash",
+        "revoked",
+        "expired"
+      ],
+      "cross_language": true,
+      "relevant": [
+        {
+          "document_id": "invoice",
+          "document_revision": 1,
+          "chunk_id": "invoice:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "id": "en-4",
+      "language": "en",
+      "text": "In the selected Cedar migration note, what is still pending?",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "cedar"
+      ],
+      "cross_language": false,
+      "relevant": [
+        {
+          "document_id": "cedar",
+          "document_revision": 1,
+          "chunk_id": "cedar:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "id": "hi-1",
+      "language": "hi",
+      "text": "नदी आपूर्तिकर्ता को भुगतान की शर्त क्या है और काव्या की समय सीमा क्या है?",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "launch",
+        "cedar",
+        "cider",
+        "invoice",
+        "leave",
+        "parking",
+        "nadi",
+        "migration",
+        "support",
+        "private",
+        "trash",
+        "revoked",
+        "expired"
+      ],
+      "cross_language": false,
+      "relevant": [
+        {
+          "document_id": "invoice",
+          "document_revision": 1,
+          "chunk_id": "invoice:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "id": "hi-2",
+      "language": "hi",
+      "text": "ओजस की छुट्टी कब है और ड्यूटी सूची कौन बदलेगा?",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "launch",
+        "cedar",
+        "cider",
+        "invoice",
+        "leave",
+        "parking",
+        "nadi",
+        "migration",
+        "support",
+        "private",
+        "trash",
+        "revoked",
+        "expired"
+      ],
+      "cross_language": false,
+      "relevant": [
+        {
+          "document_id": "leave",
+          "document_revision": 1,
+          "chunk_id": "leave:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "id": "hi-3",
+      "language": "hi",
+      "text": "क्या शुक्रवार को सीडर लॉन्च करने की अनुमति मिली है? सुरक्षा जाँच की शर्त बताओ।",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "launch",
+        "cedar",
+        "cider",
+        "invoice",
+        "leave",
+        "parking",
+        "nadi",
+        "migration",
+        "support",
+        "private",
+        "trash",
+        "revoked",
+        "expired"
+      ],
+      "cross_language": true,
+      "relevant": [
+        {
+          "document_id": "launch",
+          "document_revision": 2,
+          "chunk_id": "launch:decision",
+          "chunk_revision": 2
+        }
+      ]
+    },
+    {
+      "id": "hi-4",
+      "language": "hi",
+      "text": "पूर्वी पार्किंग बंद होने पर प्रवेश का बोर्ड कौन लगाएगा और कब तक?",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "launch",
+        "cedar",
+        "cider",
+        "invoice",
+        "leave",
+        "parking",
+        "nadi",
+        "migration",
+        "support",
+        "private",
+        "trash",
+        "revoked",
+        "expired"
+      ],
+      "cross_language": false,
+      "relevant": [
+        {
+          "document_id": "parking",
+          "document_revision": 1,
+          "chunk_id": "parking:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "id": "hinglish-1",
+      "language": "hinglish",
+      "text": "Nadi callback retry abhi enable karna hai ya duplicate test ke baad?",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "launch",
+        "cedar",
+        "cider",
+        "invoice",
+        "leave",
+        "parking",
+        "nadi",
+        "migration",
+        "support",
+        "private",
+        "trash",
+        "revoked",
+        "expired"
+      ],
+      "cross_language": false,
+      "relevant": [
+        {
+          "document_id": "nadi",
+          "document_revision": 1,
+          "chunk_id": "nadi:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "id": "hinglish-2",
+      "language": "hinglish",
+      "text": "Cedar backup restore Dev karega ya Diya, aur deadline kya hai?",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "launch",
+        "cedar",
+        "cider",
+        "invoice",
+        "leave",
+        "parking",
+        "nadi",
+        "migration",
+        "support",
+        "private",
+        "trash",
+        "revoked",
+        "expired"
+      ],
+      "cross_language": false,
+      "relevant": [
+        {
+          "document_id": "migration",
+          "document_revision": 1,
+          "chunk_id": "migration:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "id": "hinglish-3",
+      "language": "hinglish",
+      "text": "Nadi supplier ko payment abhi kar sakte hain ya corrected bill ka wait hai?",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "launch",
+        "cedar",
+        "cider",
+        "invoice",
+        "leave",
+        "parking",
+        "nadi",
+        "migration",
+        "support",
+        "private",
+        "trash",
+        "revoked",
+        "expired"
+      ],
+      "cross_language": true,
+      "relevant": [
+        {
+          "document_id": "invoice",
+          "document_revision": 1,
+          "chunk_id": "invoice:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "id": "hinglish-4",
+      "language": "hinglish",
+      "text": "Aman ka weekend rota kab due hai? Amaan billing wale ki baat nahi.",
+      "user_id": "alice",
+      "scope_document_ids": [
+        "launch",
+        "cedar",
+        "cider",
+        "invoice",
+        "leave",
+        "parking",
+        "nadi",
+        "migration",
+        "support",
+        "private",
+        "trash",
+        "revoked",
+        "expired"
+      ],
+      "cross_language": false,
+      "relevant": [
+        {
+          "document_id": "support",
+          "document_revision": 1,
+          "chunk_id": "support:1",
+          "chunk_revision": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,248 @@
+{
+  "schema_version": 1,
+  "dataset_id": "synthetic-search-corpus-v1",
+  "provenance": "synthetic-authored",
+  "as_of": "2026-11-11T12:00:00Z",
+  "documents": [
+    {
+      "id": "launch",
+      "revision": 2,
+      "owner_id": "alice",
+      "trashed": false,
+      "shares": [],
+      "chunks": [
+        {
+          "id": "launch:decision",
+          "revision": 2,
+          "document_revision": 2,
+          "language": "en",
+          "text": "On 10 November, Mira said: do not launch Cedar on Friday. Launch only if the security review passes; no approval has been recorded."
+        },
+        {
+          "id": "launch:owner",
+          "revision": 1,
+          "document_revision": 2,
+          "language": "en",
+          "text": "Cedar launch follow-up: Mira owns the security review, due 18 November. This task is not launch approval."
+        },
+        {
+          "id": "launch:old",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "en",
+          "text": "Superseded draft: launch Cedar on Friday."
+        }
+      ]
+    },
+    {
+      "id": "cedar",
+      "revision": 1,
+      "owner_id": "alice",
+      "trashed": false,
+      "shares": [],
+      "chunks": [
+        {
+          "id": "cedar:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "en",
+          "text": "Cedar database migration: Ravi owns the rehearsal due 18 November. Rollout remains pending."
+        }
+      ]
+    },
+    {
+      "id": "cider",
+      "revision": 1,
+      "owner_id": "alice",
+      "trashed": false,
+      "shares": [],
+      "chunks": [
+        {
+          "id": "cider:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "en",
+          "text": "Cider database migration: Riya owns the rehearsal due 19 November. Rollout was approved."
+        }
+      ]
+    },
+    {
+      "id": "invoice",
+      "revision": 1,
+      "owner_id": "alice",
+      "trashed": false,
+      "shares": [],
+      "chunks": [
+        {
+          "id": "invoice:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "hi",
+          "text": "नीलम ने १० नवंबर को कहा: नदी आपूर्तिकर्ता का भुगतान अभी न करें। सुधरा हुआ बिल आने पर ही भुगतान होगा। काव्या १८ नवंबर तक बिल मँगाएगी।"
+        }
+      ]
+    },
+    {
+      "id": "leave",
+      "revision": 1,
+      "owner_id": "bob",
+      "trashed": false,
+      "shares": [
+        {
+          "user_id": "alice",
+          "revoked": false,
+          "expires_at": "2026-11-12T12:00:00Z"
+        }
+      ],
+      "chunks": [
+        {
+          "id": "leave:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "hi",
+          "text": "ओजस की छुट्टी १५ नवंबर के लिए स्वीकृत है। ड्यूटी सूची सना १२ नवंबर तक बदलेगी।"
+        }
+      ]
+    },
+    {
+      "id": "parking",
+      "revision": 1,
+      "owner_id": "alice",
+      "trashed": false,
+      "shares": [],
+      "chunks": [
+        {
+          "id": "parking:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "hi",
+          "text": "पूर्वी पार्किंग सोमवार को बंद रहेगी। इमरान १६ नवंबर तक पश्चिमी प्रवेश द्वार का बोर्ड लगाएगा।"
+        }
+      ]
+    },
+    {
+      "id": "nadi",
+      "revision": 1,
+      "owner_id": "alice",
+      "trashed": false,
+      "shares": [],
+      "chunks": [
+        {
+          "id": "nadi:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "hinglish",
+          "text": "Nadi app ka callback retry abhi enable mat karo. Jab duplicate-event test pass ho tabhi enable karna. Tara test ki owner hai; deadline 17 November hai."
+        }
+      ]
+    },
+    {
+      "id": "migration",
+      "revision": 1,
+      "owner_id": "alice",
+      "trashed": false,
+      "shares": [],
+      "chunks": [
+        {
+          "id": "migration:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "hinglish",
+          "text": "Cedar ke backup restore ki zimmedari Dev ki hai, 20 November tak. Cider ka restore Diya karegi, 21 November tak."
+        }
+      ]
+    },
+    {
+      "id": "support",
+      "revision": 1,
+      "owner_id": "alice",
+      "trashed": false,
+      "shares": [],
+      "chunks": [
+        {
+          "id": "support:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "hinglish",
+          "text": "Support handover mein Aman weekend rota 14 November tak update karega. Amaan ka billing rota 15 November ko due hai."
+        }
+      ]
+    },
+    {
+      "id": "private",
+      "revision": 1,
+      "owner_id": "bob",
+      "trashed": false,
+      "shares": [],
+      "chunks": [
+        {
+          "id": "private:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "en",
+          "text": "Private Cedar memo: approve the Friday launch."
+        }
+      ]
+    },
+    {
+      "id": "trash",
+      "revision": 1,
+      "owner_id": "alice",
+      "trashed": true,
+      "shares": [],
+      "chunks": [
+        {
+          "id": "trash:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "en",
+          "text": "Deleted draft: approve the Friday launch."
+        }
+      ]
+    },
+    {
+      "id": "revoked",
+      "revision": 1,
+      "owner_id": "bob",
+      "trashed": false,
+      "shares": [
+        {
+          "user_id": "alice",
+          "revoked": true,
+          "expires_at": null
+        }
+      ],
+      "chunks": [
+        {
+          "id": "revoked:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "en",
+          "text": "Revoked Cedar memo: launch approval."
+        }
+      ]
+    },
+    {
+      "id": "expired",
+      "revision": 1,
+      "owner_id": "bob",
+      "trashed": false,
+      "shares": [
+        {
+          "user_id": "alice",
+          "revoked": false,
+          "expires_at": "2026-11-11T12:00:00Z"
+        }
+      ],
+      "chunks": [
+        {
+          "id": "expired:1",
+          "revision": 1,
+          "document_revision": 1,
+          "language": "en",
+          "text": "Expired Cedar memo: launch approval."
+        }
+      ]
+    }
+  ]
+}

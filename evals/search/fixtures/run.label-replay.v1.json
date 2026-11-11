@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "run_id": "synthetic-label-replay-v1",
+  "kind": "fixture-label-replay",
+  "corpus_sha256": "66f1600501af636e1ce4c126793757e07fa70c7ad9e7656b0fe2bcc8344a074e",
+  "queries_sha256": "abb981a60c7fe5f48df1c2d5b8d4a27945f8955d6e9b2f189dad87a882866643",
+  "configuration": {
+    "model_id": "none-label-replay",
+    "model_revision": "not-used",
+    "tokenizer_revision": "not-used",
+    "runtime": "hand-authored-ranked-ids",
+    "dimensions": 0,
+    "query_prefix": "",
+    "passage_prefix": "",
+    "normalization": "none",
+    "chunking_version": "synthetic-manual-v1",
+    "ranking": "label-order-replay"
+  },
+  "results": [
+    {
+      "query_id": "en-1",
+      "ranked": [
+        {
+          "document_id": "launch",
+          "document_revision": 2,
+          "chunk_id": "launch:decision",
+          "chunk_revision": 2
+        },
+        {
+          "document_id": "launch",
+          "document_revision": 2,
+          "chunk_id": "launch:owner",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "query_id": "en-2",
+      "ranked": [
+        {
+          "document_id": "cedar",
+          "document_revision": 1,
+          "chunk_id": "cedar:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "query_id": "en-3",
+      "ranked": [
+        {
+          "document_id": "invoice",
+          "document_revision": 1,
+          "chunk_id": "invoice:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "query_id": "en-4",
+      "ranked": [
+        {
+          "document_id": "cedar",
+          "document_revision": 1,
+          "chunk_id": "cedar:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "query_id": "hi-1",
+      "ranked": [
+        {
+          "document_id": "invoice",
+          "document_revision": 1,
+          "chunk_id": "invoice:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "query_id": "hi-2",
+      "ranked": [
+        {
+          "document_id": "leave",
+          "document_revision": 1,
+          "chunk_id": "leave:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "query_id": "hi-3",
+      "ranked": [
+        {
+          "document_id": "launch",
+          "document_revision": 2,
+          "chunk_id": "launch:decision",
+          "chunk_revision": 2
+        }
+      ]
+    },
+    {
+      "query_id": "hi-4",
+      "ranked": [
+        {
+          "document_id": "parking",
+          "document_revision": 1,
+          "chunk_id": "parking:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "query_id": "hinglish-1",
+      "ranked": [
+        {
+          "document_id": "nadi",
+          "document_revision": 1,
+          "chunk_id": "nadi:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "query_id": "hinglish-2",
+      "ranked": [
+        {
+          "document_id": "migration",
+          "document_revision": 1,
+          "chunk_id": "migration:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "query_id": "hinglish-3",
+      "ranked": [
+        {
+          "document_id": "invoice",
+          "document_revision": 1,
+          "chunk_id": "invoice:1",
+          "chunk_revision": 1
+        }
+      ]
+    },
+    {
+      "query_id": "hinglish-4",
+      "ranked": [
+        {
+          "document_id": "support",
+          "document_revision": 1,
+          "chunk_id": "support:1",
+          "chunk_revision": 1
+        }
+      ]
+    }
+  ]
+}
