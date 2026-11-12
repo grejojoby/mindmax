@@ -1,0 +1,45 @@
+name: mindmax
+
+x-application: &application
+  image: ${MINDMAX_IMAGE:-mindmax:local}
+  environment:
+    MINDMAX_DATABASE_URL: ${MINDMAX_DATABASE_URL:-}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  migrate:
+    <<: *application
+    # up --build builds app before creating services; standalone use needs a build.
+    pull_policy: never
+    command: ["migrate"]
+    restart: "no"
+    healthcheck:
+      disable: true
+
+  app:
+    <<: *application
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NPM_REGISTRY: ${MINDMAX_NPM_REGISTRY:-https://registry.npmjs.org}
+    command: ["serve", "-listen", "0.0.0.0:8080"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "${MINDMAX_BIND_ADDRESS:-127.0.0.1}:${MINDMAX_HTTP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "/mindmax", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 6
+    stop_grace_period: 15s
