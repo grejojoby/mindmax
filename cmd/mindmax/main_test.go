@@ -44,3 +44,13 @@ func TestListenAddressRequiresExplicitIPAndPort(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupKeyValidationWritesNoPlaintextToKeyOutput(t *testing.T) {
+	for _, args := range [][]string{{"setup-key", "extra"}, {"setup-key", "--unknown"}, {"setup-key"}} {
+		var diagnostics, key bytes.Buffer
+		code := runWithKeyOutput(context.Background(), args, func(string) string { return "invalid-private-configuration" }, &diagnostics, &key)
+		if code == 0 || key.Len() != 0 || strings.Contains(diagnostics.String(), "invalid-private-configuration") {
+			t.Fatalf("code=%d keyBytes=%d diagnostics=%s", code, key.Len(), diagnostics.String())
+		}
+	}
+}

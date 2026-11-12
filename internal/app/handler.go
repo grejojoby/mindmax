@@ -17,7 +17,7 @@ const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 
 // NewHandler requires a built index.html at the root of assets. The readiness
 // callback must honor context cancellation; each check gets at most one second.
 // A nil callback leaves the application unavailable without affecting liveness.
-func NewHandler(assets fs.FS, ready func(context.Context) error) (http.Handler, error) {
+func NewHandler(assets fs.FS, ready func(context.Context) error, api ...http.Handler) (http.Handler, error) {
 	if assets == nil {
 		return nil, fmt.Errorf("application assets are required")
 	}
@@ -32,6 +32,11 @@ func NewHandler(assets fs.FS, ready func(context.Context) error) (http.Handler, 
 		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+
+		if len(api) > 0 && api[0] != nil && (r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/")) {
+			api[0].ServeHTTP(w, r)
+			return
+		}
 
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")

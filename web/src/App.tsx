@@ -1,100 +1,154 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { checkReadiness } from './readiness';
+import { logout, requestSession, SessionError, type Session } from './session';
 
-type Connection = 'checking' | 'ready' | 'unavailable';
-
-const connectionCopy: Record<Connection, { title: string; description: string }> = {
-  checking: {
-    title: 'Checking connection…',
-    description: 'Connecting to your Mindmax server.',
-  },
-  ready: {
-    title: 'Server connected',
-    description: 'This browser can reach your Mindmax server.',
-  },
-  unavailable: {
-    title: 'Could not connect',
-    description: 'Your server may be starting or temporarily unavailable. Try checking again.',
-  },
-};
+type Fields = { name: string; email: string; password: string; workspaceName: string; setupKey: string };
+const empty: Fields = { name: '', email: '', password: '', workspaceName: '', setupKey: '' };
 
 export function App() {
-  const [connection, setConnection] = useState<Connection>('checking');
-  const request = useRef<AbortController | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [setup, setSetup] = useState(false);
+  const [fields, setFields] = useState<Fields>(empty);
+  const [showPassword, setShowPassword] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [configuredElsewhere, setConfiguredElsewhere] = useState(false);
+  const [ready, setReady] = useState<boolean | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusAfterTransition = useRef(false);
+  const activeCheck = useRef<AbortController | null>(null);
 
-  const checkConnection = useCallback(async () => {
-    request.current?.abort();
+  const refresh = useCallback(async () => {
+    activeCheck.current?.abort();
     const controller = new AbortController();
-    request.current = controller;
-    setConnection('checking');
-    const ready = await checkReadiness(controller.signal);
-    if (!controller.signal.aborted) setConnection(ready ? 'ready' : 'unavailable');
+    activeCheck.current = controller;
+    setLoading(true);
+    setError('');
+    setReady(null);
+    void checkReadiness(controller.signal).then(value => {
+      if (!controller.signal.aborted) setReady(value);
+    });
+    try {
+      const state = await requestSession('/api/v1/session', undefined, fetch, controller.signal);
+      if (!controller.signal.aborted) {
+        setSession(state);
+        setSetup(false);
+        setConfiguredElsewhere(false);
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setSession(null);
+        setError('Could not check your account. Please check your connection and try again.');
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
   }, []);
-
   useEffect(() => {
-    void checkConnection();
-    return () => request.current?.abort();
-  }, [checkConnection]);
+    void refresh();
+    return () => activeCheck.current?.abort();
+  }, [refresh]);
+  useEffect(() => {
+    if (focusAfterTransition.current && !loading) {
+      heading.current?.focus();
+      focusAfterTransition.current = false;
+    }
+  }, [setup, session, loading]);
 
-  return (
-    <div className="app-shell">
-      <a className="skip-link" href="#workspace">Skip to workspace</a>
-      <aside className="sidebar" aria-label="Workspace sidebar">
-        <div className="brand"><span className="brand-mark" aria-hidden="true">m</span>Mindmax</div>
-        <nav aria-label="Main navigation">
-          <p className="current-location" aria-current="page">
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <rect x="3.5" y="3.5" width="13" height="13" rx="2" />
-              <path d="M7.5 3.5v13M7.5 8h9" />
-            </svg>
-            Workspace
-          </p>
-        </nav>
-        <div className="sidebar-note">
-          <p>Your space, taking shape.</p>
-          <p>Notes and meetings will follow account setup.</p>
-        </div>
-      </aside>
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    if (setup && (Array.from(fields.password).length < 15 || Array.from(fields.password).length > 128)) {
+      setError('Password must be between 15 and 128 characters.');
+      return;
+    }
+    setPending(true);
+    try {
+      const state = await requestSession(setup ? '/api/v1/setup' : '/api/v1/login', setup ? fields : { email: fields.email, password: fields.password });
+      focusAfterTransition.current = true;
+      setSession(state);
+      setFields(empty);
+      setSetup(false);
+      setShowPassword(false);
+    } catch (err) {
+      if (setup && err instanceof SessionError && err.status === 409) {
+        setConfiguredElsewhere(true);
+        setError('This server has already been set up. Check the account status to sign in.');
+      } else {
+        setError(err instanceof SessionError ? err.message : 'Could not connect. Please try again.');
+      }
+    } finally { setPending(false); }
+  }
 
-      <div className="workspace-frame">
-        <header className="topbar"><span>Workspace</span><span className="phase-label">Getting started</span></header>
-        <main id="workspace" tabIndex={-1}>
-          <div className="welcome-mark" aria-hidden="true">
-            <svg viewBox="0 0 40 40" fill="none">
-              <path d="M11 9.5h14l5 5v16H11z" />
-              <path d="M25 9.5v5h5M16 21h9M16 26h6" />
-            </svg>
-          </div>
-          <p className="eyebrow">Make room for your ideas</p>
-          <h1>Welcome to Mindmax.</h1>
-          <p className="introduction">A quiet place for your notes and meetings.<br className="desktop-break" /> Your workspace is not set up yet.</p>
+  async function signOut() {
+    setPending(true);
+    setError('');
+    try {
+      await logout();
+      focusAfterTransition.current = true;
+      await refresh();
+    } catch { setError('Could not sign out. Please try again.'); }
+    finally { setPending(false); }
+  }
+  const update = (key: keyof Fields) => (event: React.ChangeEvent<HTMLInputElement>) => setFields(previous => ({ ...previous, [key]: event.target.value }));
+  const signedIn = session?.user && session.workspace;
 
-          <section className="connection-section" aria-labelledby="connection-heading">
-            <h2 id="connection-heading">Server connection</h2>
-            <div className="connection-status" role="status" aria-live="polite" aria-atomic="true">
-              <span className={`status-symbol ${connection}`} aria-hidden="true">
-                {connection === 'ready' ? '✓' : connection === 'unavailable' ? '!' : '·'}
-              </span>
-              <div>
-                <p className="status-title">{connectionCopy[connection].title}</p>
-                <p className="status-description">{connectionCopy[connection].description}</p>
-              </div>
+  return <div className="app-shell">
+    <a className="skip-link" href="#workspace">Skip to content</a>
+    <aside className="sidebar" aria-label="Workspace sidebar">
+      <div className="brand"><span className="brand-mark" aria-hidden="true">m</span>Mindmax</div>
+      <nav aria-label="Main navigation"><p className="current-location" aria-current="page">Getting started</p></nav>
+      <div className="sidebar-note"><p>Your space, taking shape.</p><p>Notes and meetings will follow account setup.</p></div>
+    </aside>
+    <div className="workspace-frame">
+      <header className="topbar"><span>Getting started</span><span className="phase-label">{ready === null ? 'Checking server…' : ready ? 'Server connected' : 'Server unavailable'}</span></header>
+      <main id="workspace" tabIndex={-1}>
+        {loading ? <p role="status">Checking your account…</p> : !session ? <>
+          <h1 ref={heading} tabIndex={-1}>Could not connect.</h1>
+          <p className="introduction" role="alert">{error}</p>
+          <button onClick={() => { focusAfterTransition.current = true; void refresh(); }}>Try again</button>
+        </> : signedIn ? <>
+          <p className="eyebrow">Getting started</p>
+          <h1 ref={heading} tabIndex={-1}>Welcome, {session.user!.name}.</h1>
+          <p className="introduction">Your account and workspace are ready.</p>
+          <section className="account-list" aria-label="Account readiness">
+            <p>✓ &nbsp; Account created · {session.user!.email}</p>
+            <p>✓ &nbsp; Workspace ready · {session.workspace!.name}</p>
+          </section>
+          <p className="upcoming">Notes, imports, meetings and AI features are coming later.</p>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="secondary-button" disabled={pending} onClick={() => void signOut()}>{pending ? 'Signing out…' : 'Sign out'}</button>
+        </> : session.setupRequired && !setup ? <>
+          <p className="eyebrow">Getting started</p>
+          <h1 ref={heading} tabIndex={-1}>A quieter place for your work.</h1>
+          <p className="introduction">Create your account and workspace to get started with Mindmax.</p>
+          <button onClick={() => { focusAfterTransition.current = true; setSetup(true); }}>Create your account</button>
+          <p className="upcoming">Notes, imports, meetings and AI features are coming later.</p>
+        </> : <>
+          <p className="eyebrow">Getting started{setup ? ' / Account setup' : ''}</p>
+          <h1 ref={heading} tabIndex={-1}>{setup ? 'Create your account' : 'Welcome back.'}</h1>
+          <p className="introduction">{setup ? 'This account will own your new workspace.' : 'Sign in to your Mindmax account.'}</p>
+          <form onSubmit={event => void submit(event)}>
+            {setup && <label>Your name<input required maxLength={100} autoComplete="name" value={fields.name} onChange={update('name')} /></label>}
+            <label>Email<input required maxLength={254} type="email" autoComplete="email" value={fields.email} onChange={update('email')} /></label>
+            <label htmlFor="password">Password</label>
+            <div className="password-field">
+              <input id="password" required type={showPassword ? 'text' : 'password'} autoComplete={setup ? 'new-password' : 'current-password'} value={fields.password} onChange={update('password')} aria-describedby={setup ? 'password-hint' : undefined} />
+              <button type="button" className="show-password" onClick={() => setShowPassword(!showPassword)} aria-pressed={showPassword}>{showPassword ? 'Hide' : 'Show'}<span className="sr-only"> password</span></button>
             </div>
-            <button type="button" aria-disabled={connection === 'checking'} onClick={() => {
-              if (connection !== 'checking') void checkConnection();
-            }}>
-              {connection === 'checking' ? 'Checking connection…' : 'Check connection'}
-            </button>
-          </section>
-
-          <section className="next-section" aria-labelledby="next-heading">
-            <p className="eyebrow">Coming next</p>
-            <h2 id="next-heading">A workspace of your own</h2>
-            <p>Account setup is the next step we're building. Then you’ll be able to start bringing your notes and meetings together.</p>
-          </section>
-          <footer>Made for thoughtful work.</footer>
-        </main>
-      </div>
+            {setup && <p id="password-hint" className="hint">15–128 characters. Save your password in a password manager; account recovery is not available.</p>}
+            {setup && <>
+              <label>Workspace name<input required maxLength={100} value={fields.workspaceName} onChange={update('workspaceName')} /></label>
+              <label>Setup key<input required maxLength={64} autoComplete="off" value={fields.setupKey} onChange={update('setupKey')} /></label>
+              <details open><summary>How do I get my setup key?</summary><p>In your server project directory, run <code>docker compose exec app /mindmax setup-key</code>. For a native install, run <code>./dist/mindmax setup-key</code>. Paste the key above. The key expires after 24 hours.</p></details>
+            </>}
+            {error && <p className="error" role="alert">{error}</p>}
+            {configuredElsewhere ? <button type="button" onClick={() => { focusAfterTransition.current = true; void refresh(); }}>Check account status</button> : <button disabled={pending} type="submit">{pending ? (setup ? 'Creating account…' : 'Signing in…') : (setup ? 'Create account' : 'Sign in')}</button>}
+          </form>
+        </>}
+        <footer>Made for thoughtful work.</footer>
+      </main>
     </div>
-  );
+  </div>;
 }

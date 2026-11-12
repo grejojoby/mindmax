@@ -6,6 +6,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/readyz': 'http://127.0.0.1:9766',
+      '/api': 'http://127.0.0.1:9766',
     },
   },
 });

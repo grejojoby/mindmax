@@ -4,6 +4,7 @@ x-application: &application
   image: ${MINDMAX_IMAGE:-mindmax:local}
   environment:
     MINDMAX_DATABASE_URL: ${MINDMAX_DATABASE_URL:-}
+    MINDMAX_PUBLIC_URL: ${MINDMAX_PUBLIC_URL:-}
   extra_hosts:
     - "host.docker.internal:host-gateway"
   read_only: true
