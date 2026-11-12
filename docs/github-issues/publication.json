@@ -120,10 +120,15 @@
       "number": 10,
       "url": "https://github.com/grejojoby/mindmax/issues/10",
       "title": "[P1.1] Establish the runnable application skeleton and contract checks",
-      "body_sha256": "ab6eb37b6a049794756ab976ddb1ed9383d72afa416ae8f83118750d4c263ac8",
-      "source_body_sha256": "345673c9123b43153d2543da218f20a0617d12067dc937df18112088351f8dd9",
+      "body_sha256": "fbf12b4f68514a0da2dd6f440bed5e10dfb28bf8c1ebbfa16bf247da0cfe6c46",
+      "source_body_sha256": "641bbfb2ea64d7972e2ecd4065c36b4855197daf24bf22e4022d3b5ec22a328e",
       "created_at": "2026-11-11T06:48:26Z",
-      "publication_status": "created"
+      "publication_status": "created",
+      "initial_body_sha256": "ab6eb37b6a049794756ab976ddb1ed9383d72afa416ae8f83118750d4c263ac8",
+      "initial_source_body_sha256": "345673c9123b43153d2543da218f20a0617d12067dc937df18112088351f8dd9",
+      "evidence_source_commit": "4ad5cfd05eb26c79b999a4f1cba8fd81291ac1f5",
+      "last_updated_at": "2026-11-12T09:00:41Z",
+      "evidence_update_status": "verified-open"
     },
     {
       "id": "P1.2",
