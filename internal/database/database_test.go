@@ -61,8 +61,8 @@ func TestOpenPoolAndTLSDefaults(t *testing.T) {
 }
 
 // This test is opt-in and only operates on a disposable, empty public schema.
-// It refuses any existing user relation, creates only two named tables, and
-// removes only those tables. It never creates or drops a database or schema.
+// It refuses any existing user relation, creates only explicitly named tables,
+// and removes only those tables. It never creates or drops a database or schema.
 func TestMigrationsIntegration(t *testing.T) {
 	databaseURL := os.Getenv("MINDMAX_TEST_DATABASE_URL")
 	if databaseURL == "" {
@@ -87,7 +87,7 @@ func TestMigrationsIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
-		if _, err := s.pool.Exec(cleanup, `DROP TABLE IF EXISTS public.mindmax_metadata, public.mindmax_schema_migrations`); err != nil {
+		if _, err := s.pool.Exec(cleanup, `DROP TABLE IF EXISTS public.mindmax_sessions, public.mindmax_auth_limits, public.mindmax_memberships, public.mindmax_workspaces, public.mindmax_users, public.mindmax_installation, public.mindmax_metadata, public.mindmax_schema_migrations`); err != nil {
 			t.Errorf("clean up test tables: %v", err)
 		}
 	})
@@ -143,7 +143,7 @@ func TestMigrationsIntegration(t *testing.T) {
 	if _, err := s.pool.Exec(ctx, `UPDATE public.mindmax_schema_migrations SET checksum=$1 WHERE version=1`, expected[0].checksum); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.pool.Exec(ctx, `INSERT INTO public.mindmax_schema_migrations VALUES (2, 'newer')`); err != nil {
+	if _, err := s.pool.Exec(ctx, `INSERT INTO public.mindmax_schema_migrations VALUES ($1, 'newer')`, len(expected)+1); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Ready(ctx); err == nil {

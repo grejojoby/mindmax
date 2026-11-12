@@ -140,6 +140,7 @@ def main():
             raise RuntimeError("Integration tests did not leave their scratch database empty")
         port = unused_loopback_port()
         base = f"http://127.0.0.1:{port}"
+        environment["MINDMAX_PUBLIC_URL"] = base
         server = subprocess.Popen(
             [str(binary), "serve", "-listen", f"127.0.0.1:{port}"],
             cwd=ROOT, env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

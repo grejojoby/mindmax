@@ -284,3 +284,21 @@ func assertJSON(t *testing.T, w *httptest.ResponseRecorder, code int, body strin
 		t.Fatalf("response = %d %q %q, want %d %q", w.Code, w.Header().Get("Content-Type"), w.Body.String(), code, body)
 	}
 }
+
+func TestAccountAPIReceivesPostAndSecurityHeaders(t *testing.T) {
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/api/v1/setup" {
+			t.Errorf("incorrect API routing: %s %s", r.Method, r.URL.Path)
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusCreated)
+	})
+	h, err := NewHandler(testAssets(), nil, api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := request(h, "POST", "/api/v1/setup")
+	if w.Code != http.StatusCreated || w.Header().Get("Content-Security-Policy") != contentSecurityPolicy || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("status=%d headers=%v", w.Code, w.Header())
+	}
+}
