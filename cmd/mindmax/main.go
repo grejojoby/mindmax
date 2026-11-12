@@ -1,0 +1,135 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/grejojoby/mindmax/internal/app"
+	"github.com/grejojoby/mindmax/internal/database"
+	"github.com/grejojoby/mindmax/web"
+)
+
+func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	os.Exit(run(ctx, os.Args[1:], os.Getenv, os.Stderr))
+}
+
+func run(ctx context.Context, args []string, getenv func(string) string, output io.Writer) int {
+	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
+		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate\nSet MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
+		return 0
+	}
+	command := args[0]
+	if command != "serve" && command != "migrate" {
+		fmt.Fprintln(output, "Unknown command. Use mindmax --help.")
+		return 2
+	}
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	// Flag parsing errors can contain arguments. Print only our fixed messages.
+	flags.SetOutput(io.Discard)
+	listen := getenv("MINDMAX_LISTEN_ADDR")
+	if listen == "" {
+		listen = "127.0.0.1:8080"
+	}
+	if command == "serve" {
+		flags.StringVar(&listen, "listen", listen, "HTTP listen address")
+	}
+	if err := flags.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate")
+			return 0
+		}
+		fmt.Fprintln(output, "Invalid command options. Use mindmax --help.")
+		return 2
+	}
+	if flags.NArg() != 0 || command == "serve" && !validListenAddress(listen) {
+		fmt.Fprintln(output, "Invalid command options. Use mindmax --help.")
+		return 2
+	}
+	store, err := database.Open(ctx, getenv("MINDMAX_DATABASE_URL"))
+	if err != nil {
+		fmt.Fprintln(output, "Database configuration is invalid. Check MINDMAX_DATABASE_URL.")
+		return 1
+	}
+	defer store.Close()
+	if command == "migrate" {
+		migrationCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		if err := store.Migrate(migrationCtx); err != nil {
+			fmt.Fprintln(output, "Database migration failed. Check connectivity, permissions, and schema compatibility.")
+			return 1
+		}
+		fmt.Fprintln(output, "Database migrations are up to date.")
+		return 0
+	}
+	assets, err := web.Assets()
+	if err != nil {
+		fmt.Fprintln(output, "Web assets are missing. Build the application with scripts/build.sh.")
+		return 1
+	}
+	var stopping atomic.Bool
+	handler, err := app.NewHandler(assets, func(ctx context.Context) error {
+		if stopping.Load() {
+			return errors.New("shutting down")
+		}
+		return store.Ready(ctx)
+	})
+	if err != nil {
+		fmt.Fprintln(output, "Web assets are invalid. Rebuild the application.")
+		return 1
+	}
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", listen)
+	if err != nil {
+		fmt.Fprintln(output, "Could not listen for HTTP requests. Check the configured address and port.")
+		return 1
+	}
+	server := &http.Server{
+		Handler: handler, ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second,
+		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10,
+		ErrorLog: log.New(output, "http: ", 0),
+	}
+	finished := make(chan error, 1)
+	go func() { finished <- server.Serve(listener) }()
+	fmt.Fprintln(output, "Mindmax is running. Readiness remains unavailable until the database is migrated.")
+	select {
+	case err := <-finished:
+		if !errors.Is(err, http.ErrServerClosed) {
+			fmt.Fprintln(output, "HTTP server stopped unexpectedly.")
+			return 1
+		}
+	case <-ctx.Done():
+		stopping.Store(true)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			_ = server.Close()
+			fmt.Fprintln(output, "HTTP shutdown reached its time limit.")
+			return 1
+		}
+		<-finished
+	}
+	return 0
+}
+
+func validListenAddress(address string) bool {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil || net.ParseIP(host) == nil {
+		return false
+	}
+	number, err := strconv.Atoi(port)
+	return err == nil && number > 0 && number <= 65535
+}
