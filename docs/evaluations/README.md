@@ -1,6 +1,6 @@
 # Phase 0 implementation status
 
-11 November 2026 · Disposable experiments; no production release qualification
+Updated 12 November 2026 · Disposable experiments; no production release qualification
 
 The design package preceded implementation. This iteration implements the next
 editor evaluation and independent meeting/search groundwork in isolated branches,
@@ -10,7 +10,7 @@ with review before merging into `main`.
 | --- | --- | --- |
 | [P0.1 editor/recovery](https://github.com/grejojoby/mindmax/issues/4) | Real scratch-server browser checks; two independent browser stores; offline/reconnect, exact retry, conflicts, restart, 320 px and synthetic Hindi composition. [Record](editor-recovery.md). [Yjs experiment](../../prototypes/sync-comparison/README.md) and [revision-sync decision](../decisions/0001-offline-sync.md). | Native OS Hindi keyboard and human recovery walkthrough. Broader offline shell, storage pressure, upgrades, identity and backup checks belong to the production phases. |
 | [P0.2 meeting corpus](https://github.com/grejojoby/mindmax/issues/5) | Versioned schema/template, offline permissions/hash/split/evidence validation, synthetic fixtures and 20 tests. [Record](meeting-corpus.md). | Actual consented recordings, approximately four hours per language, required group/condition/length coverage and bilingual adjudication. Synthetic fixtures contribute zero real hours. |
-| [P0.4 search representations](https://github.com/grejojoby/mindmax/issues/7) | Measured PostgreSQL/pgvector experiment at 20,000 documents / 100,000 chunks; independent permission oracle, exact/HNSW, float32/halfvec, index/storage/memory measurements. [Record](search-storage.md). | Full 100,000-document / 500,000-chunk workload, real multilingual embeddings, labelled Hindi/Hinglish queries, concurrent load, indexing contention, growth/vacuum and the complete application resource envelope. |
+| [P0.4 search representations](https://github.com/grejojoby/mindmax/issues/7) | Completed 100,000 synthetic documents / 500,000 chunks; 900 vector and 18 keyword cases, 5,711 returned vector IDs independently checked with no unauthorized/stale result. [Full record](search-full-scale.md); [earlier subset](search-storage.md). | Resolve observed 3.62 GiB peak versus proposed 3.2 GiB application target; real multilingual embeddings, human labels, concurrent load, indexing contention, growth/vacuum and complete application resource measurements. |
 | [P0.5 provider connections](https://github.com/grejojoby/mindmax/issues/8) | [Current eligibility matrix](provider-eligibility.md) for routers, direct API, Claude/Codex/Cursor subscriptions and Sarvam. [Synthetic probe](../../prototypes/providers/README.md) with no-network defaults, independent permission checks, fixed destinations/routes, response limits and redacted results. Eleven Go tests pass. | Explicitly configured, opt-in authenticated tests; account/model/route and retention verification; required product/deployment approvals; actual SDK isolation and application settings. No consumer tokens or real credentials were accessed. |
 
 The [multilingual scorer](search-quality.md) adds 12 original synthetic queries and
@@ -20,8 +20,12 @@ retrieval/model run; release qualification is always false. Human annotation and
 measured multilingual embedding/ranking behavior remain required.
 
 The search run measures random vector geometry and synthetic keyword fixtures,
-not semantic relevance. Half precision reduced measured table-plus-index space by
-about 43%, but approximate retrieval showed poor recall on this distribution.
+not semantic relevance. Half precision reduced full-scale table-plus-index space by
+43.16% and preserved the tested exact top-10 sets, but approximate retrieval showed
+poor recall on this distribution. The 3.62 GiB container peak exceeds the proposed
+3.2 GiB application target with application/model workers absent; full-app fit is
+unqualified. Float32 build timings cross a recorded interruption and are not
+uninterrupted throughput or controlled tuning-comparison evidence.
 Keep exact filtered retrieval as a baseline while evaluating realistic embeddings
 and query scope. No release search configuration is approved from this subset.
 
@@ -33,7 +37,7 @@ Automatic co-editing remains future work. Meeting transcription/summarization an
 provider subscription connections are not implemented by these evaluation tools.
 P0.3 and the remaining P0.5 gates, and the overall Phase 0 checkpoint, remain open.
 
-## Integration verification
+## First evaluation checks (11 November)
 
 All four implementation streams were reviewed and merged into `main`. Checks on
 the integrated tree passed: 11 Go tests with the race detector and Go vet; 11
@@ -49,6 +53,20 @@ budget. Fresh pinned dependency installs with lifecycle scripts disabled passed,
 and npm reported zero known vulnerabilities for both editor and sync experiments.
 These checks do not establish production security, model accuracy or release
 readiness. No acceptance criteria were reduced to close Phase 0 issues.
+
+## Follow-up checks (12 November)
+
+Provider research/probe, the multilingual scorer and the full-scale benchmark were
+reviewed in parallel and merged into `main`. Eleven provider/CLI tests pass with
+the Go race detector, alongside Go vet and the existing server checks. Sixteen
+multilingual scoring tests and eleven benchmark tests pass. Both the 432-case
+subset and 900-case full report pass the strengthened independent verifier, which
+now rejects underfilled exact results as well as incorrect permission counts.
+The targeted real-PostgreSQL permission regression passed in the search worktree.
+No live AI call or credential lookup was performed; real authentication and
+provider-specific approval gates remain open. All owned benchmark containers and
+anonymous volumes were removed. The interrupted/incomplete attempt is preserved
+separately and never presented as a completed benchmark.
 
 The next automated work can extend the search evaluation and provider capability
 checks. The native keyboard/usability check and private corpus collection require

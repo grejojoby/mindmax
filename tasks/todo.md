@@ -9,7 +9,9 @@ The confirmed product scope and proposed architecture are in [the plan](plan.md)
 Current evidence is linked in the [evaluation status](../docs/evaluations/README.md).
 The editor has repeatable browser recovery checks and a recorded sync decision;
 the meeting manifest has an executable validator; search has a measured
-100,000-chunk synthetic subset. Provider eligibility research and default-off API
+completed 500,000-chunk synthetic workload. Its observed 3.62 GiB database-container
+peak exceeds the proposed 3.2 GiB application target, so resource acceptance remains
+open. Provider eligibility research and default-off API
 checks are implemented, alongside a multilingual scoring contract. These milestones remain unchecked until their
 human, real-corpus and full-scale acceptance criteria pass.
 

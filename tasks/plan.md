@@ -152,6 +152,16 @@ Future team co-editing is a separate milestone. Do not promise it is a switch th
 
 ## 6. Search that fits a small server
 
+The [full synthetic experiment](../docs/evaluations/search-full-scale.md) now covers
+100,000 documents / 500,000 chunks. Half precision reduced table-plus-index storage
+by 43.16%, but tested ANN settings had poor geometric recall. The measured 3.62 GiB
+container peak exceeds the proposed 3.2 GiB application target with application/model
+workers absent. Both representations and filesystem cache contribute; this does
+not establish a production memory requirement or waive the target. Real embeddings,
+human relevance labels, indexed permission scoping/empty-scope fast paths, and the
+complete application workload must be measured before selecting release defaults.
+Interrupted build timings are qualified in the report; no tuning speedup is claimed.
+
 ### Retrieval pipeline
 
 Use PostgreSQL full-text search for exact terms, titles, names, and snippets. Start with built-in ranking and a GIN index; do not describe PostgreSQL's default ranking as BM25. Add pgvector for semantic retrieval and merge ranked candidates with reciprocal-rank fusion. Keep top results directly usable even when no generative provider is configured. [PostgreSQL text search](https://www.postgresql.org/docs/current/textsearch-controls.html)
