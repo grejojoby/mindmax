@@ -36,6 +36,30 @@ func TestOpenDoesNotRequireConnectivity(t *testing.T) {
 	}
 }
 
+func TestOpenPoolAndTLSDefaults(t *testing.T) {
+	s, err := Open(context.Background(), "postgres://user:synthetic@127.0.0.1:1/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	config := s.pool.Config()
+	if config.MaxConns != 4 || config.MinConns != 0 {
+		t.Fatalf("unexpected pool bounds: max=%d min=%d", config.MaxConns, config.MinConns)
+	}
+	if config.ConnConfig.ConnectTimeout != 5*time.Second {
+		t.Fatalf("unexpected connection timeout: %v", config.ConnConfig.ConnectTimeout)
+	}
+	if config.ConnConfig.TLSConfig == nil || config.ConnConfig.TLSConfig.InsecureSkipVerify {
+		t.Fatal("default TLS must verify the server")
+	}
+	if len(config.ConnConfig.Fallbacks) != 0 {
+		t.Fatal("default TLS must not fall back to plaintext")
+	}
+	if config.ConnConfig.RuntimeParams["search_path"] != "pg_catalog" {
+		t.Fatal("search_path is not restricted")
+	}
+}
+
 // This test is opt-in and only operates on a disposable, empty public schema.
 // It refuses any existing user relation, creates only two named tables, and
 // removes only those tables. It never creates or drops a database or schema.
@@ -127,5 +151,14 @@ func TestMigrationsIntegration(t *testing.T) {
 	}
 	if err := s.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "ledger") {
 		t.Fatalf("newer version accepted: %v", err)
+	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM public.mindmax_schema_migrations WHERE version=1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Ready(ctx); err == nil {
+		t.Fatal("ledger gap accepted by readiness")
+	}
+	if err := s.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "ledger") {
+		t.Fatalf("ledger gap accepted by migration: %v", err)
 	}
 }
