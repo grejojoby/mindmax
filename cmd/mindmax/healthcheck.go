@@ -17,7 +17,7 @@ func newHealthcheckClient() *http.Client {
 }
 
 func healthcheck(ctx context.Context, client *http.Client) bool {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:8080/readyz", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:9766/readyz", nil)
 	if err != nil {
 		return false
 	}

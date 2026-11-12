@@ -29,13 +29,13 @@ services:
       dockerfile: Dockerfile
       args:
         NPM_REGISTRY: ${MINDMAX_NPM_REGISTRY:-https://registry.npmjs.org}
-    command: ["serve", "-listen", "0.0.0.0:8080"]
+    command: ["serve", "-listen", "0.0.0.0:9766"]
     restart: unless-stopped
     depends_on:
       migrate:
         condition: service_completed_successfully
     ports:
-      - "${MINDMAX_BIND_ADDRESS:-127.0.0.1}:${MINDMAX_HTTP_PORT:-8080}:8080"
+      - "${MINDMAX_BIND_ADDRESS:-127.0.0.1}:${MINDMAX_HTTP_PORT:-9766}:9766"
     healthcheck:
       test: ["CMD", "/mindmax", "healthcheck"]
       interval: 10s

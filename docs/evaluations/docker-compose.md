@@ -74,6 +74,14 @@ Generated credentials are in an ignored, owner-readable-only `.env`; no credenti
 values are recorded here. The intended persistent volume is `mindmax_postgres-data`.
 Disposable test resources were removed separately from this running deployment.
 
+Follow-up on 12 November: at the user's request, the application default,
+container listener, healthcheck, development proxy and host mapping moved to port
+9766. The local binary and image were rebuilt, and the Compose stack was recreated
+with its existing database volume. The web page, liveness and readiness returned
+200 at `http://127.0.0.1:9766`; Docker reported the application healthy with only
+the `127.0.0.1:9766 -> 9766/tcp` binding. The command race tests and vet passed.
+The image IDs and port 8080 above record the initial deployment, not this follow-up.
+
 P6.1 remains open for the actual release: account/content/AI capabilities,
 versioned publication, optional workers, production TLS guidance/integration,
 backup/restore, supported native-host testing and measured application capacity
