@@ -505,10 +505,15 @@
       "number": 49,
       "url": "https://github.com/grejojoby/mindmax/issues/49",
       "title": "[P6.1] Package the baseline Docker deployment",
-      "body_sha256": "15b3f204a9dc5d34e1ef7b331e7e4628d92ba1262faad3ad54254d817788217c",
-      "source_body_sha256": "5d5867d465b629fef045fd7401c850caf18c2c88c7ed07c6575986524a891708",
+      "body_sha256": "5f0b578febbd4a631028e2a24e36503fe29541e845ffe4b2a6e936c0127612bc",
+      "source_body_sha256": "0f6e54570ec98693f4d36b37094fc6f42c8735a0ee40296bf5b24e206149210c",
       "created_at": "2026-11-11T06:50:23Z",
-      "publication_status": "created"
+      "publication_status": "created",
+      "initial_body_sha256": "15b3f204a9dc5d34e1ef7b331e7e4628d92ba1262faad3ad54254d817788217c",
+      "initial_source_body_sha256": "5d5867d465b629fef045fd7401c850caf18c2c88c7ed07c6575986524a891708",
+      "evidence_source_commit": "412618bd9cdec32c7237ef4f99ceaa6f9d81532c",
+      "last_updated_at": "2026-11-12T09:42:50Z",
+      "evidence_update_status": "verified-open"
     },
     {
       "id": "P6.2",
