@@ -135,10 +135,11 @@
       "number": 11,
       "url": "https://github.com/grejojoby/mindmax/issues/11",
       "title": "[P1.2] Create and authenticate a local account",
-      "body_sha256": "11063469c47fbe231a3f4b81eed5c81247b237fede00945789300ad7e9d25ef5",
-      "source_body_sha256": "262daf5d4a8f9dde62db264f1a2116eeaa368951f2e6604deed90919ccf1a0ce",
+      "body_sha256": "5f3eb9eaa55edc9698baed69c3645c11baca1eeced4d53d5bcccb501d794be08",
+      "source_body_sha256": "fee59d00b67d9c930b15890671ab05f5a9859a6f6b6e272dab56323fa106d82b",
       "created_at": "2026-11-11T06:48:29Z",
-      "publication_status": "created"
+      "publication_status": "updated",
+      "evidence_source_commit": "25c7a9ec2154beefde670da4bc6af8c8c03adcca"
     },
     {
       "id": "P1.3",

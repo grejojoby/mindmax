@@ -150,7 +150,7 @@
     {
       "id": "P1.2",
       "title": "[P1.2] Create and authenticate a local account",
-      "body": "<!-- mindmax-task:P1.2 -->\n\n## Goal\n\nCreate and authenticate a local account.\n\n## Acceptance criteria\n\n- [ ] one-time installation bootstrap, hashed passwords, secure sessions, logout/revocation, and explicit tenant/account scope.\n\n## Verification\n\n- [ ] auth integration tests, cookie/CSRF checks, repeated-bootstrap rejection.\n\n## Dependencies\n\nP1.1\n\n## Likely areas\n\ninternal/identity, web/auth, identity migration/tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "body": "<!-- mindmax-task:P1.2 -->\n\n## Goal\n\nCreate and authenticate a local account.\n\n## Acceptance criteria\n\n- [x] one-time installation bootstrap, hashed passwords, secure sessions, logout/revocation, and explicit tenant/account scope.\n\n## Verification\n\n- [x] auth integration tests, cookie/CSRF checks, repeated-bootstrap rejection.\n\n## Dependencies\n\nP1.1\n\n## Likely areas\n\ninternal/identity, web/auth, identity migration/tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nThe implementation and verification below passed. The upstream qualification dependency remains open.\n\n## Account onboarding evidence — 12 November 2026\n\n<!-- mindmax-evidence:account-2026-11-12 -->\n\nImplemented the landing-page getting-started flow, one-time operator-key owner/workspace creation, sign-in, persistent scoped sessions and sign-out. Setup keys expire after 24 hours; setup is atomic and cannot be repeated. No test account was created in the user's real installation.\n\nVerification passed: Go race/vet and real PostgreSQL integration; actual CLI/API smoke with key rotation/expiry, simultaneous setup, session expiry/revocation, Host/Origin rejection and throttling; eleven client tests; browser creation, reload, sign-out and returning sign-in; narrow-screen deployed form without horizontal overflow. Docker was rebuilt and is healthy at port 9766 with the existing database volume retained.\n\n[Full verification record](https://github.com/grejojoby/mindmax/blob/25c7a9ec2154beefde670da4bc6af8c8c03adcca/docs/evaluations/account-onboarding.md) · [Getting started](https://github.com/grejojoby/mindmax/blob/25c7a9ec2154beefde670da4bc6af8c8c03adcca/docs/getting-started.md).\n\nKeep this issue open for its P1.1/upstream qualification dependency. Notes, AI, account recovery and broader production qualification remain separate work.\n",
       "phase": "P1",
       "scope": "v1",
       "dependencies": [
@@ -159,7 +159,8 @@
       "github": {
         "number": 11,
         "url": "https://github.com/grejojoby/mindmax/issues/11"
-      }
+      },
+      "evidence_source_commit": "25c7a9ec2154beefde670da4bc6af8c8c03adcca"
     },
     {
       "id": "P1.3",
