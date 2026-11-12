@@ -10,6 +10,7 @@ Privacy-first, self-hosted notes and multilingual meetings. Working name: Mindma
 - [Meeting quality specification](docs/meeting-quality.md): multilingual transcription, speaker attribution, summaries, actions, conclusions, and evaluation.
 - [Issue manifest](tasks/github-issues.json): 117 specific tasks spanning design, the first release, Projects, and later native/hosted work.
 - [GitHub repository](https://github.com/grejojoby/mindmax) and [issues](https://github.com/grejojoby/mindmax/issues).
+- [Docker Compose setup](docs/docker.md): one combined web/server image, with bundled persistent PostgreSQL or an existing database.
 
 The first implementation is a [local editor experiment](prototypes/server/README.md): a rich-text editor, device persistence, explicit sync, and conflict review. It is a disposable P0.1 prototype for synthetic notes, not a production self-hosted release.
 

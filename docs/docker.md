@@ -1,0 +1,175 @@
+# Run Mindmax with Docker Compose
+
+The application image contains the built web interface and Go server in one
+container. Choose bundled PostgreSQL or an existing PostgreSQL server. A short-lived
+`migrate` service uses the same application image; the app starts only after it
+completes successfully. The current application needs no Redis, vector database
+service, separate web server or AI worker.
+
+This packages the current welcome/readiness foundation. Account setup, editable
+notes and meeting processing are still separate implementation tasks. This is not
+the final production release or a capacity qualification.
+
+## Bundled PostgreSQL
+
+Docker Engine and Docker Compose with `up --wait` support are required. Run from
+the repository root:
+
+```sh
+cp .env.example .env
+chmod 600 .env
+```
+
+Set `MINDMAX_POSTGRES_PASSWORD` and `MINDMAX_POSTGRES_ADMIN_PASSWORD` in `.env` to
+two different values generated with `openssl rand -hex 32`. **The bundled app
+password must contain only hexadecimal characters**, because Compose embeds it in
+the connection URL. Keep this requirement when rotating it. `.env` is ignored by
+Git and excluded from the image build context.
+
+```sh
+docker compose up --build -d --wait
+docker compose ps --all
+```
+
+Open [Mindmax locally](http://127.0.0.1:8080). The example uses
+`COMPOSE_FILE=compose.yaml:compose.postgres.yaml`. The default HTTP bind is
+loopback; change `MINDMAX_HTTP_PORT` to use another port. An explicitly configured
+`MINDMAX_BIND_ADDRESS` can expose the app to another interface when needed.
+For access beyond the local machine, put a TLS reverse proxy in front of the app;
+the container serves HTTP and does not provision public certificates. Account
+authentication is still pending in this foundation.
+
+The database is accessible to the application on the Compose network, with no
+host database port published. Its `postgres-data` named volume preserves data
+across container recreation. Initial setup creates a dedicated `mindmax` database
+and a role without superuser, database-creation, role-creation or replication
+privileges. The separate `postgres` administrator credential is not given to the
+app or migration service.
+
+Initialization runs only when the database volume is empty. Editing passwords in
+`.env` does **not** rotate existing database credentials. Rotate the corresponding
+PostgreSQL role password deliberately, update the matching configuration, then
+recreate the app/migration services. Preserve the existing volume during upgrades
+and configuration changes.
+
+## Existing PostgreSQL
+
+```sh
+cp .env.external.example .env.external
+chmod 600 .env.external
+```
+
+Set `MINDMAX_DATABASE_URL` to the existing server's connection URL, using a
+dedicated database and a role that can create/alter the application tables in its
+`public` schema. The migration command changes that configured database; use an
+empty dedicated database for the first install. Example shape:
+
+```text
+MINDMAX_DATABASE_URL='postgresql://USER:ENCODED_PASSWORD@HOST:5432/DATABASE?sslmode=verify-full'
+```
+
+Percent-encode reserved characters in the username/password. Single quotes in the
+environment file preserve literal dollar signs during Compose parsing. TLS defaults
+to `verify-full`, using system certificate authorities bundled into the application
+image. The initial app also accepts `require` (encryption without server identity
+verification) and `disable` for a trusted local connection. Custom CA/client
+certificate URL parameters are not supported yet; see the [database contract](development.md).
+
+```sh
+docker compose --env-file .env.external up --build -d --wait
+docker compose --env-file .env.external ps --all
+```
+
+This mode uses only `compose.yaml`: it starts the app and its migration task,
+without provisioning, stopping or deleting your external database. The template
+uses a separate `mindmax-external` project name. Stop the bundled app first or
+choose a different HTTP port if both modes will run at once.
+
+`localhost` in a database URL refers to the app container itself. For a database
+on the Docker host, use `host.docker.internal` (mapped through `host-gateway` for
+Linux too). PostgreSQL must listen on an interface reachable from containers, and
+its access rules must permit the dedicated app role. For a remote server, use its
+reachable DNS name. The Compose stack does not change external PostgreSQL settings.
+
+## Lifecycle and configuration
+
+| Setting | Default / purpose |
+| --- | --- |
+| `COMPOSE_FILE` | Bundled template loads both files; external template loads only the base |
+| `COMPOSE_PROJECT_NAME` | Separates deployment containers, network and named volume |
+| `MINDMAX_IMAGE` | `mindmax:local`, built from this checkout |
+| `MINDMAX_HTTP_PORT` | Host port 8080; container port remains 8080 |
+| `MINDMAX_BIND_ADDRESS` | Host address `127.0.0.1` |
+| `MINDMAX_DATABASE_URL` | Required for external mode; bundled override supplies its own URL |
+| `MINDMAX_POSTGRES_PASSWORD` | Bundled app role password; hexadecimal only |
+| `MINDMAX_POSTGRES_ADMIN_PASSWORD` | Bundled PostgreSQL administrator password |
+| `MINDMAX_NPM_REGISTRY` | Optional public npm mirror URL for the build; no credentials in this argument |
+
+For external mode, add `--env-file .env.external` to all commands below.
+
+```sh
+docker compose logs --tail=50 app migrate
+docker compose stop
+docker compose up -d --wait
+docker compose down
+```
+
+`down` preserves the bundled database volume. `down --volumes` deletes that volume
+and its data; it is for intentionally discarding a deployment, not routine stops
+or upgrades. Switching database modes does not transfer data between them.
+
+Build before running the migration task on its own:
+
+```sh
+docker compose build app
+docker compose run --rm migrate
+docker compose up -d --wait
+```
+
+The migration task does not pull an arbitrary remote application image. It uses
+the locally built shared image. A failed migration prevents app startup; correct
+the connection/schema problem and run the same `up --build -d --wait` command
+again. PostgreSQL startup is checked over TCP so the temporary initialization
+server cannot make the application start too early.
+
+The app runs as UID/GID 65532 with a read-only root filesystem, dropped Linux
+capabilities and no new privileges. It includes CA certificates and the binary,
+without a shell, Node runtime or development dependencies. The executable's
+`healthcheck` command checks readiness on container port 8080, bypasses proxies,
+rejects redirects and has a two-second deadline. `/healthz` remains a separate
+process-liveness endpoint. Docker health status does not automatically restart a
+running process merely because its database is temporarily unavailable.
+
+## Build and verify
+
+The Dockerfile supports `linux/amd64` and `linux/arm64` cross-compilation. It uses
+digest-pinned Node 24.22.3 and the repository-required Go 1.25.5 builder. The
+bundled database image pins PostgreSQL 17.11 with pgvector 0.8.7; the extension is
+available but is not activated by this foundation. Image pins need normal security
+maintenance; the Go version follows the current repository requirement.
+
+```sh
+docker compose -f compose.yaml build app
+python3 scripts/compose_smoke.py
+```
+
+The smoke check uses uniquely named disposable projects and synthetic credentials.
+It verifies both database modes, rejected missing configuration, restricted app
+permissions, health/reconnection and persisted database data. Its separately
+created external database remains running when the external-mode application is
+stopped, then the test removes its own fixture. It never uses your `.env` database
+URL. Set `DOCKER_BINARY` if Docker is not `/usr/local/bin/docker`, and
+`MINDMAX_TEST_IMAGE` to test another locally built image. The script requires Python
+3 and Docker Compose; it builds no image itself.
+
+For a public build mirror, set `MINDMAX_NPM_REGISTRY` before building. Registry URLs
+with embedded credentials, query strings or fragments are rejected. Dependency
+installation uses the committed lockfile with lifecycle scripts disabled. The
+build context permits only the required source and manifest files, excluding local
+configuration, private evaluation data and host build output.
+
+Sources: [Compose startup ordering](https://docs.docker.com/compose/how-tos/startup-order/),
+[PostgreSQL image initialization](https://hub.docker.com/_/postgres),
+[PostgreSQL version support](https://www.postgresql.org/support/versioning/),
+[pgvector Docker images](https://github.com/pgvector/pgvector#docker),
+[Node images](https://hub.docker.com/_/node), [Go images](https://hub.docker.com/_/golang).

@@ -13,6 +13,12 @@ transaction/concurrency checks and database interruption recovery are verified.
 See the [P1.1 record](application-foundation.md). Accounts and persistent app notes
 remain pending; the earlier editor remains a separate disposable experiment.
 
+The requested [Docker Compose setup](../docker.md) now packages that foundation
+in one combined application image, with bundled or external PostgreSQL.
+[Both database modes passed](docker-compose.md) for native ARM64 and an emulated
+AMD64 application image. The local bundled deployment is running; production
+release qualification, backups and full application capacity remain open.
+
 | Task | Implemented evidence | Remaining qualification |
 | --- | --- | --- |
 | [P0.1 editor/recovery](https://github.com/grejojoby/mindmax/issues/4) | Real scratch-server browser checks; two independent browser stores; offline/reconnect, exact retry, conflicts, restart, 320 px and synthetic Hindi composition. [Record](editor-recovery.md). [Yjs experiment](../../prototypes/sync-comparison/README.md) and [revision-sync decision](../decisions/0001-offline-sync.md). | Native OS Hindi keyboard and human recovery walkthrough. Broader offline shell, storage pressure, upgrades, identity and backup checks belong to the production phases. |
