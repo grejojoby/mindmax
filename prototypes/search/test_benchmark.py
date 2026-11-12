@@ -1,6 +1,7 @@
 import unittest
 import copy
 import json
+import statistics
 from pathlib import Path
 import benchmark
 from verify_report import can_read, verify
@@ -34,12 +35,14 @@ class MetricsTests(unittest.TestCase):
     def test_saved_report_verification_rejects_missing_duplicate_and_corrupt_cases(self):
         report = json.loads((Path(__file__).parent/'results/2026-11-11-100k-chunks.json').read_text())
         self.assertEqual(verify(report)['query_cases'], 432)
-        for mutation in ('queries','keyword','plans','duplicate','recall'):
+        for mutation in ('queries','keyword','plans','duplicate','recall','maintenance'):
             broken = copy.deepcopy(report)
             if mutation=='duplicate':
                 broken['queries'][-1]=broken['queries'][0]
             elif mutation=='recall':
                 broken['queries'][0]['recall_at_10']=0
+            elif mutation=='maintenance':
+                broken['maintenance_mib']=1536  # Saved server settings still say 512 MiB.
             else:
                 broken[mutation]={} if mutation=='plans' else []
             with self.subTest(mutation=mutation), self.assertRaises(AssertionError):
@@ -50,6 +53,34 @@ class MetricsTests(unittest.TestCase):
             benchmark.validate(9, 384, 4)
         with self.assertRaises(ValueError):
             benchmark.validate(100, 1536, 4)
+
+    def test_maintenance_profile_is_bounded_before_container_creation(self):
+        self.assertEqual(benchmark.Database().maintenance_mib, 512)
+        self.assertEqual(benchmark.Database(1536).maintenance_mib, 1536)
+        for invalid in (0, 511, 1024, 1537, True, '1536'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                benchmark.Database(invalid)
+
+    def test_report_rejects_underfilled_exact_even_with_consistent_metrics(self):
+        report = json.loads((Path(__file__).parent/'results/2026-11-11-100k-chunks.json').read_text())
+        exact = next(r for r in report['queries'] if r['scope']=='balanced:1'
+                     and r['representation']=='f32' and r['mode']=='exact' and r['query']==0)
+        exact['ids'].pop()
+        for row in report['queries']:
+            if row['scope']==exact['scope'] and row['query']==exact['query']:
+                row['recall_at_10']=benchmark.recall(exact['ids'],row['ids'])
+        for summary in report['summary']:
+            rows=[r for r in report['queries'] if all(r[k]==summary[k] for k in ('scope','representation','mode'))]
+            summary['mean_recall_at_10']=statistics.mean(r['recall_at_10'] for r in rows)
+            summary['min_results']=min(len(r['ids']) for r in rows)
+        with self.assertRaises(AssertionError):
+            verify(report)
+
+    def test_report_rejects_authorized_count_disagreeing_with_fixture_oracle(self):
+        report = json.loads((Path(__file__).parent/'results/2026-11-11-100k-chunks.json').read_text())
+        report['corpus_stats']['authorized_chunks']['balanced:1']=0
+        with self.assertRaises(AssertionError):
+            verify(report)
 
     def test_filters_exclude_trash_stale_expired_revoked_and_other_users(self):
         predicate = benchmark.permission('balanced', 26)
