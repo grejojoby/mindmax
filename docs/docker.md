@@ -6,8 +6,8 @@ container. Choose bundled PostgreSQL or an existing PostgreSQL server. A short-l
 completes successfully. The current application needs no Redis, vector database
 service, separate web server or AI worker.
 
-This packages the current welcome/readiness foundation. Account setup, editable
-notes and meeting processing are still separate implementation tasks. This is not
+This packages the current application with account setup, sign-in and sign-out.
+Editable notes and meeting processing are still separate implementation tasks. This is not
 the final production release or a capacity qualification.
 
 ## Bundled PostgreSQL
@@ -36,8 +36,13 @@ Open [Mindmax locally](http://127.0.0.1:9766). The example uses
 loopback; change `MINDMAX_HTTP_PORT` to use another port. An explicitly configured
 `MINDMAX_BIND_ADDRESS` can expose the app to another interface when needed.
 For access beyond the local machine, put a TLS reverse proxy in front of the app;
-the container serves HTTP and does not provision public certificates. Account
-authentication is still pending in this foundation.
+the container serves HTTP and does not provision public certificates. Set
+`MINDMAX_PUBLIC_URL` to the exact HTTPS browser origin and preserve the `Host`
+header at the proxy. If changing the local port, update `MINDMAX_PUBLIC_URL` too.
+
+Choose **Create your account** on the landing page. Generate the one-time setup
+key with `docker compose exec app /mindmax setup-key`, then paste it into the form
+along with your account and workspace details. See [getting started](getting-started.md).
 
 The database is accessible to the application on the Compose network, with no
 host database port published. Its `postgres-data` named volume preserves data
@@ -100,6 +105,7 @@ reachable DNS name. The Compose stack does not change external PostgreSQL settin
 | `MINDMAX_IMAGE` | `mindmax:local`, built from this checkout |
 | `MINDMAX_HTTP_PORT` | Host port 9766; container port remains 9766 |
 | `MINDMAX_BIND_ADDRESS` | Host address `127.0.0.1` |
+| `MINDMAX_PUBLIC_URL` | Exact browser origin; empty permits localhost/127.0.0.1 on port 9766; HTTPS required for remote origins |
 | `MINDMAX_DATABASE_URL` | Required for external mode; bundled override supplies its own URL |
 | `MINDMAX_POSTGRES_PASSWORD` | Bundled app role password; hexadecimal only |
 | `MINDMAX_POSTGRES_ADMIN_PASSWORD` | Bundled PostgreSQL administrator password |

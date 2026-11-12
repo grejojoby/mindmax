@@ -1,9 +1,9 @@
-# Run the application foundation
+# Run the application
 
 12 November 2026 · Preparatory P1.1 implementation
 
-Mindmax now builds one Go binary with the React welcome shell embedded. The shell
-checks database readiness and supports retry. Accounts, editable notes and AI
+Mindmax builds one Go binary with the React interface embedded. The landing page
+supports first-account setup, sign-in and sign-out. Editable notes and AI
 features are not yet connected to this application. Use the separate
 [editor experiment](../prototypes/server/README.md) for synthetic editing tests.
 
@@ -52,13 +52,16 @@ Once the environment is configured:
 
 ```sh
 dist/mindmax migrate
+dist/mindmax setup-key
 dist/mindmax serve
 ```
 
 Open `http://127.0.0.1:9766`. The default is loopback; `MINDMAX_LISTEN_ADDR` or
 `serve -listen IP:PORT` can explicitly change it. The listener accepts literal
-IPv4/IPv6 addresses and ports 1–65535. This development foundation has no login
-or content APIs. Production deployment, TLS termination and installers remain
+IPv4/IPv6 addresses and ports 1–65535. Follow [getting started](getting-started.md)
+to create the installation owner and workspace. Set `MINDMAX_PUBLIC_URL` to the
+exact browser origin when using another port or domain; non-loopback origins
+require HTTPS. Production deployment, TLS termination and installers remain
 separate release work.
 
 Migrations never run automatically when serving. An advisory lock serializes
@@ -80,15 +83,20 @@ shutdown before forcing close.
 | `GET /healthz` | 200 `{"status":"ok"}` while the HTTP process can respond; independent of PostgreSQL |
 | `GET /readyz` | 200 `{"status":"ready"}` only with a current migration ledger; otherwise 503 `{"status":"unavailable"}` |
 | `GET /` | Built welcome shell |
+| `GET /api/v1/session` | Setup status and the authenticated account/workspace, or null identities |
+| `POST /api/v1/setup` | One-time owner creation with a server-generated key; signs in on success |
+| `POST /api/v1/login` | Local email/password sign-in |
+| `POST /api/v1/logout` | Revoke the current session and clear its cookie |
 | `GET /assets/...` | Exact bundled browser asset; no directory listing or source maps |
 | Unknown `/api/...` or missing asset | 404 JSON error, never a successful HTML fallback |
-| Non-GET/HEAD method | 405 JSON error with `Allow: GET, HEAD` |
+| Non-GET/HEAD method outside the auth API | 405 JSON error with `Allow: GET, HEAD` |
 
 HEAD follows the same status/headers without a response body. HTML, operational
 JSON and errors use `Cache-Control: no-store`. Responses have a restrictive
 same-origin content security policy, `nosniff` and `no-referrer`; no cross-origin
 API access is enabled. Database details and URLs are not returned or printed by
-the command. A ready server is not a claim that account setup or notes are ready.
+the command. The explicit `setup-key` command is the only command that prints a
+setup secret. A ready server is not a claim that notes or AI features are ready.
 
 ## Check the implementation
 
@@ -98,6 +106,7 @@ the command. A ready server is not a claim that account setup or notes are ready
 npm --prefix web test
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.test_smoke -v
 python3 scripts/smoke.py
+python3 scripts/auth_smoke.py
 ```
 
 For the smoke test, Python 3 and a running Docker engine are required. Set
@@ -119,12 +128,14 @@ no AI call. Its database limits are test bounds, not application capacity eviden
 
 The lower-level integration test accepts `MINDMAX_TEST_DATABASE_URL`; use it only
 for an isolated disposable database with no other users. It refuses a nonempty
-public schema, creates its two tables, and cleans them up. Prefer the smoke script
+public schema, creates its known application tables, and cleans them up. Prefer the smoke script
 which provisions that disposable database automatically.
 
 For web development after the first build, `npm --prefix web run dev` starts Vite
-on loopback and proxies readiness to the Go server on port 9766. For browser
-verification of shipped assets, use the built Go server instead.
+on loopback and proxies readiness and the API to the Go server on port 9766.
+Set `MINDMAX_PUBLIC_URL=http://127.0.0.1:5173` for the Go process and open that exact
+Vite origin; keep Vite's port fixed or update the configured origin if it changes.
+For browser verification of shipped assets, use the built Go server instead.
 
 See [the sequencing decision](decisions/0002-foundation-sequencing.md) for why this
 slice can proceed while Phase 0 remains unqualified, and [current evidence](evaluations/README.md)

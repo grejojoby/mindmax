@@ -32,6 +32,12 @@ not qualify the release or close the P1.1 dependency gate. See the
 
 - [ ] P1.1 — Establish the runnable application skeleton and contract checks. Acceptance: Go serves built web assets; health/readiness differ; migration and build scripts work on a clean checkout. Verify: documented build commands and a real PostgreSQL smoke test. Depends: Checkpoint 0. Likely area: cmd/mindmax, web, db/migrations, CI configuration; split scaffolding into small changes.
 - [ ] P1.2 — Create and authenticate a local account. Acceptance: one-time installation bootstrap, hashed passwords, secure sessions, logout/revocation, and explicit tenant/account scope. Verify: auth integration tests, cookie/CSRF checks, repeated-bootstrap rejection. Depends: P1.1. Likely area: internal/identity, web/auth, identity migration/tests.
+
+  Implemented at the user's request on 12 November: landing-page onboarding,
+  operator-key bootstrap, local owner/workspace, persistent sessions and logout.
+  [Verification](../docs/evaluations/account-onboarding.md) records disposable
+  PostgreSQL, API and browser checks. Upstream qualification remains open.
+
 - [ ] P1.3 — Create and save one rich note end to end. Acceptance: stable note/block IDs, validated document schema, expected revision, and idempotent save. Verify: API/editor flow and duplicate/stale-save tests. Depends: P1.2. Likely area: internal/notes, web/editor, note migration/tests.
 - [ ] P1.4 — Navigate and organize notes. Acceptance: nested pages, favorites, recent notes, keyboard navigation, moves that reject cycles. Verify: hierarchy integration tests and narrow-screen/keyboard walkthrough. Depends: P1.3. Likely area: internal/notes/tree, web/navigation, tree tests.
 - [ ] P1.5 — Attach and retrieve a private file. Acceptance: authenticated upload/download, quotas, MIME validation, no executable inline content, and no cross-account blob access. Verify: upload size/type failures and forged attachment-ID tests. Depends: P1.3. Likely area: internal/files, web/attachments, file tests.

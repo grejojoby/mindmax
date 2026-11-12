@@ -11,6 +11,7 @@ Privacy-first, self-hosted notes and multilingual meetings. Working name: Mindma
 - [Issue manifest](tasks/github-issues.json): 117 specific tasks spanning design, the first release, Projects, and later native/hosted work.
 - [GitHub repository](https://github.com/grejojoby/mindmax) and [issues](https://github.com/grejojoby/mindmax/issues).
 - [Docker Compose setup](docs/docker.md): one combined web/server image, with bundled persistent PostgreSQL or an existing database.
+- [Getting started](docs/getting-started.md): create the installation owner and workspace, then sign in.
 
 The first implementation is a [local editor experiment](prototypes/server/README.md): a rich-text editor, device persistence, explicit sync, and conflict review. It is a disposable P0.1 prototype for synthetic notes, not a production self-hosted release.
 
@@ -25,8 +26,9 @@ Parallel evaluation work now includes:
 The [application foundation](docs/development.md) now builds a Go binary with an
 embedded responsive React shell, explicit PostgreSQL migrations, and separate
 liveness/readiness checks. Its clean-checkout build and disposable database tests
-pass. Accounts, note persistence, meetings and in-app AI remain the next application
-phases. See the [current implementation status](docs/evaluations/README.md) for
+pass. The landing page now provides first-account setup, sign-in and sign-out.
+Note persistence, meetings and in-app AI remain the next application phases.
+See the [current implementation status](docs/evaluations/README.md) for
 completed work and remaining gates.
 
 See the [prototype verification record](docs/editor-prototype-verification.md) for tests, browser evidence and remaining checks. The [published issue index](docs/github-issues/README.md) links every task, including Projects as the first phase after release.
