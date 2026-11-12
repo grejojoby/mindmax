@@ -1,10 +1,17 @@
-# Phase 0 implementation status
+# Implementation status
 
-Updated 12 November 2026 · Disposable experiments; no production release qualification
+Updated 12 November 2026 · Evaluation tools and application foundation; no production release qualification
 
-The design package preceded implementation. This iteration implements the next
-editor evaluation and independent meeting/search groundwork in isolated branches,
-with review before merging into `main`.
+The design package preceded implementation. Evaluation tools and the preparatory
+application foundation were built in isolated branches with independent review.
+The [foundation sequencing decision](../decisions/0002-foundation-sequencing.md)
+keeps Phase 0 gates open while allowing the Go/web/database bootstrap to proceed.
+
+The [runnable application](../development.md) now serves a responsive welcome shell
+with a real readiness check. Explicit PostgreSQL migrations, clean-checkout builds,
+transaction/concurrency checks and database interruption recovery are verified.
+See the [P1.1 record](application-foundation.md). Accounts and persistent app notes
+remain pending; the earlier editor remains a separate disposable experiment.
 
 | Task | Implemented evidence | Remaining qualification |
 | --- | --- | --- |
@@ -68,8 +75,10 @@ provider-specific approval gates remain open. All owned benchmark containers and
 anonymous volumes were removed. The interrupted/incomplete attempt is preserved
 separately and never presented as a completed benchmark.
 
-The next automated work can extend the search evaluation and provider capability
-checks. The native keyboard/usability check and private corpus collection require
-human evidence. Projects remain Phase 7, first after the initial release and before
-Apple native clients; their tasks are already linked in the
+The next application slice is P1.2 local account setup and secure sessions, followed
+by P1.3 persistent notes. Search optimization and real multilingual evaluation can
+continue independently; their failed/unmeasured gates still apply. The native
+keyboard/usability check and private corpus collection require human evidence.
+Projects remain Phase 7, first after the initial release and before Apple native
+clients; their tasks are already linked in the
 [published backlog](../github-issues/README.md).

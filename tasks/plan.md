@@ -383,12 +383,20 @@ Keep modules in one repository: cmd/mindmax for the Go entry point; internal/{id
 
 Use Go formatting and explicit error handling; TypeScript strict mode; typed, versioned API contracts; input schemas at boundaries; immutable IDs and expected revisions on mutations. Keep provider-specific request types inside adapters. Never log sensitive payloads for convenience. Bind every job to a user and permission context.
 
-No build commands exist yet. During scaffolding, establish these intended commands and verify they actually work before documenting them as available:
+The preparatory P1.1 foundation now provides a [documented build](../docs/development.md)
+and real PostgreSQL smoke check. The [sequencing decision](../docs/decisions/0002-foundation-sequencing.md)
+keeps Phase 0 qualification open while these independent components proceed.
+Verified commands from the repository root:
 
 - Go tests: /Users/grejo.j/.gvm/gos/go1.25.5/bin/go test ./...
 - Go race tests: /Users/grejo.j/.gvm/gos/go1.25.5/bin/go test -race ./...
-- Go build: /Users/grejo.j/.gvm/gos/go1.25.5/bin/go build ./cmd/mindmax
-- Web: npm --prefix web ci; npm --prefix web run build; npm --prefix web run test; npm --prefix web run test:e2e.
+- Application build: `scripts/build.sh` installs pinned web dependencies, builds web assets, then embeds them in `dist/mindmax`.
+- Web: `npm --prefix web ci --ignore-scripts`, `npm --prefix web run build`, `npm --prefix web test`.
+- Database/application smoke: `python3 scripts/smoke.py`, using a newly owned disposable container.
+
+Production-web end-to-end automation is still to be added with the account/note
+flows. The existing editor prototype has its own browser suite; the welcome shell
+has separately recorded browser checks and focused request-contract tests.
 
 Use integration tests against real PostgreSQL for ownership, transactions, indexes, job retries, and restore. Use browser tests for offline editing, multi-tab behavior, microphone permissions, chunk recovery, Hindi input, and responsive layouts. Use deterministic provider fakes for state-machine failures, then explicit opt-in live-provider contract tests. Evaluate ASR and summaries with bilingual human references; provider marketing benchmarks cannot replace this.
 

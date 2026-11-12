@@ -1,6 +1,6 @@
 # Implementation backlog
 
-11 November 2026 · Design complete; P0.1/P0.2/P0.4/P0.5 evaluation tooling implemented; qualification gates remain open
+12 November 2026 · Design and evaluation tooling implemented; P1.1 foundation built; qualification gates remain open
 
 The confirmed product scope and proposed architecture are in [the plan](plan.md). Tasks below are ordered by dependency. File paths are proposed module locations, not files that already exist. Each item should fit a focused change touching roughly 3–5 implementation/test files; split further if it exceeds that boundary. Scaffolding and broad release checkpoints may require several such changes.
 
@@ -23,6 +23,12 @@ their human, real-corpus and full-application acceptance criteria pass.
 - [ ] Checkpoint 0 — Record the sync choice, speech candidate, search configuration, realistic resource profile, and subscription blockers. Reconcile any target that failed before downstream implementation.
 
 ## Phase 1 — Own and edit notes
+
+The [runnable P1.1 foundation](../docs/development.md) is implemented and tested
+against a disposable PostgreSQL database. Its [sequencing decision](../docs/decisions/0002-foundation-sequencing.md)
+permits this independent preparation while Checkpoint 0 remains open. This does
+not qualify the release or close the P1.1 dependency gate. See the
+[verification record](../docs/evaluations/application-foundation.md).
 
 - [ ] P1.1 — Establish the runnable application skeleton and contract checks. Acceptance: Go serves built web assets; health/readiness differ; migration and build scripts work on a clean checkout. Verify: documented build commands and a real PostgreSQL smoke test. Depends: Checkpoint 0. Likely area: cmd/mindmax, web, db/migrations, CI configuration; split scaffolding into small changes.
 - [ ] P1.2 — Create and authenticate a local account. Acceptance: one-time installation bootstrap, hashed passwords, secure sessions, logout/revocation, and explicit tenant/account scope. Verify: auth integration tests, cookie/CSRF checks, repeated-bootstrap rejection. Depends: P1.1. Likely area: internal/identity, web/auth, identity migration/tests.

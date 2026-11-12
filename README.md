@@ -21,7 +21,12 @@ Parallel evaluation work now includes:
 - [Provider connection probe](prototypes/providers/README.md) and [eligibility research](docs/evaluations/provider-eligibility.md): default-off synthetic API checks for OpenRouter, FastRouter and Anthropic, with separate subscription-integration gates. Live credentials and provider approvals remain unverified.
 - [Multilingual search scorer](docs/evaluations/search-quality.md): current-source and permission checks, complete query coverage, and separate English/Hindi/Hinglish metrics. Fabricated label replay tests scoring mechanics; it does not establish model quality.
 
-The production application, meeting pipeline and in-app AI provider integrations remain pending. See the [current implementation status](docs/evaluations/README.md) for completed work and remaining gates.
+The [application foundation](docs/development.md) now builds a Go binary with an
+embedded responsive React shell, explicit PostgreSQL migrations, and separate
+liveness/readiness checks. Its clean-checkout build and disposable database tests
+pass. Accounts, note persistence, meetings and in-app AI remain the next application
+phases. See the [current implementation status](docs/evaluations/README.md) for
+completed work and remaining gates.
 
 See the [prototype verification record](docs/editor-prototype-verification.md) for tests, browser evidence and remaining checks. The [published issue index](docs/github-issues/README.md) links every task, including Projects as the first phase after release.
 
