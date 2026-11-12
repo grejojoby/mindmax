@@ -33,7 +33,7 @@ func TestHealthcheckResponse(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			client := newHealthcheckClient()
 			client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
-				if r.Method != http.MethodGet || r.URL.String() != "http://127.0.0.1:8080/readyz" {
+				if r.Method != http.MethodGet || r.URL.String() != "http://127.0.0.1:9766/readyz" {
 					t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 				}
 				return &http.Response{StatusCode: tc.status, Header: http.Header{"Location": []string{"http://example.com/"}}, Body: io.NopCloser(strings.NewReader(tc.body)), Request: r}, nil

@@ -31,7 +31,7 @@ docker compose up --build -d --wait
 docker compose ps --all
 ```
 
-Open [Mindmax locally](http://127.0.0.1:8080). The example uses
+Open [Mindmax locally](http://127.0.0.1:9766). The example uses
 `COMPOSE_FILE=compose.yaml:compose.postgres.yaml`. The default HTTP bind is
 loopback; change `MINDMAX_HTTP_PORT` to use another port. An explicitly configured
 `MINDMAX_BIND_ADDRESS` can expose the app to another interface when needed.
@@ -98,7 +98,7 @@ reachable DNS name. The Compose stack does not change external PostgreSQL settin
 | `COMPOSE_FILE` | Bundled template loads both files; external template loads only the base |
 | `COMPOSE_PROJECT_NAME` | Separates deployment containers, network and named volume |
 | `MINDMAX_IMAGE` | `mindmax:local`, built from this checkout |
-| `MINDMAX_HTTP_PORT` | Host port 8080; container port remains 8080 |
+| `MINDMAX_HTTP_PORT` | Host port 9766; container port remains 9766 |
 | `MINDMAX_BIND_ADDRESS` | Host address `127.0.0.1` |
 | `MINDMAX_DATABASE_URL` | Required for external mode; bundled override supplies its own URL |
 | `MINDMAX_POSTGRES_PASSWORD` | Bundled app role password; hexadecimal only |
@@ -135,7 +135,7 @@ server cannot make the application start too early.
 The app runs as UID/GID 65532 with a read-only root filesystem, dropped Linux
 capabilities and no new privileges. It includes CA certificates and the binary,
 without a shell, Node runtime or development dependencies. The executable's
-`healthcheck` command checks readiness on container port 8080, bypasses proxies,
+`healthcheck` command checks readiness on container port 9766, bypasses proxies,
 rejects redirects and has a two-second deadline. `/healthz` remains a separate
 process-liveness endpoint. Docker health status does not automatically restart a
 running process merely because its database is temporarily unavailable.

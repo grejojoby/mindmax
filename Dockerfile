@@ -28,7 +28,7 @@ FROM scratch
 COPY --from=go-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=go-build /out/mindmax /mindmax
 USER 65532:65532
-EXPOSE 8080
+EXPOSE 9766
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=6 CMD ["/mindmax", "healthcheck"]
 ENTRYPOINT ["/mindmax"]
-CMD ["serve", "-listen", "0.0.0.0:8080"]
+CMD ["serve", "-listen", "0.0.0.0:9766"]

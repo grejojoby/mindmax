@@ -33,12 +33,12 @@ func TestCommandValidationDoesNotDiscloseConfiguration(t *testing.T) {
 }
 
 func TestListenAddressRequiresExplicitIPAndPort(t *testing.T) {
-	for _, address := range []string{"127.0.0.1:8080", "0.0.0.0:8080", "[::1]:8080", "[::]:8080"} {
+	for _, address := range []string{"127.0.0.1:9766", "0.0.0.0:9766", "[::1]:9766", "[::]:9766"} {
 		if !validListenAddress(address) {
 			t.Errorf("valid address rejected: %s", address)
 		}
 	}
-	for _, address := range []string{"localhost:8080", ":8080", "127.0.0.1:0", "127.0.0.1:-1", "127.0.0.1:65536", "127.0.0.1:http", "127.0.0.1:8080\n"} {
+	for _, address := range []string{"localhost:9766", ":9766", "127.0.0.1:0", "127.0.0.1:-1", "127.0.0.1:65536", "127.0.0.1:http", "127.0.0.1:9766\n"} {
 		if validListenAddress(address) {
 			t.Errorf("invalid address accepted: %q", address)
 		}

@@ -55,7 +55,7 @@ dist/mindmax migrate
 dist/mindmax serve
 ```
 
-Open `http://127.0.0.1:8080`. The default is loopback; `MINDMAX_LISTEN_ADDR` or
+Open `http://127.0.0.1:9766`. The default is loopback; `MINDMAX_LISTEN_ADDR` or
 `serve -listen IP:PORT` can explicitly change it. The listener accepts literal
 IPv4/IPv6 addresses and ports 1–65535. This development foundation has no login
 or content APIs. Production deployment, TLS termination and installers remain
@@ -123,7 +123,7 @@ public schema, creates its two tables, and cleans them up. Prefer the smoke scri
 which provisions that disposable database automatically.
 
 For web development after the first build, `npm --prefix web run dev` starts Vite
-on loopback and proxies readiness to the Go server on port 8080. For browser
+on loopback and proxies readiness to the Go server on port 9766. For browser
 verification of shipped assets, use the built Go server instead.
 
 See [the sequencing decision](decisions/0002-foundation-sequencing.md) for why this
