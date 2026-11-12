@@ -1,0 +1,86 @@
+{
+  "status": "completed_after_interruption",
+  "container": "mindmax-search-1c4fac75523f",
+  "anonymous_volume": "7706ee610ad55e3e9faa015de983e494bfac1f7dcec557a6b7d99b21eb98d0b4",
+  "documents": 100000,
+  "chunks": 500000,
+  "queries_per_scope_requested": 25,
+  "maintenance_mib": 1536,
+  "hard_memory_bytes": 4294967296,
+  "hard_cpus": 2,
+  "semantic_quality_measured": false,
+  "observed_load_stdout_seconds": 29.56,
+  "last_pre_interruption_snapshot": {
+    "phase": "float32 HNSW build",
+    "tuples_done": 361342,
+    "cgroup_memory_current_bytes": 1171918848,
+    "cgroup_memory_peak_bytes": 2962362368,
+    "memory_limit_events": 0,
+    "oom_events": 0
+  },
+  "clock_and_availability_observations": [
+    {
+      "utc": "2026-11-12 04:01:33 UTC",
+      "observation": "Host local command returned this time after a date advance from the November 11 run; an approved Docker progress read was delayed."
+    },
+    {
+      "utc": "2026-11-12 07:21:43 UTC",
+      "observation": "Next host clock check advanced approximately 3h20 despite a requested 45-second wait between checks."
+    },
+    {
+      "utc": "2026-11-12 07:22:53 UTC",
+      "observation": "Subsequent local clock checks advanced normally."
+    },
+    {
+      "utc": "2026-11-12 07:23:21.783583+00",
+      "observation": "Bounded Docker read succeeded; PostgreSQL showed active float32 HNSW build with 458604 tuples and effective maintenance_work_mem=1536MB."
+    }
+  ],
+  "intermediate_progress_read": {
+    "tuples_done": 365746,
+    "observation": "Previously pending approved Docker read eventually returned; no exact completion timestamp retained."
+  },
+  "approval_observations": [
+    "An automatic approval timeout delayed one read-only progress check; its permitted retry was approved.",
+    "A separate bounded Docker-info check was not executed because automatic approval review failed with Bad Request; this was an approval infrastructure failure, not an unsafe determination.",
+    "After parent guidance, the bounded owned-container status check succeeded."
+  ],
+  "interpretation": "An interruption/host or VM suspension is inferred; exact cause and inactive duration were not independently measured. Clock gaps must not be labelled active build time. Any eventual duration remains a raw harness observation from an interrupted run, not evidence of uninterrupted build throughput or a controlled timing comparison.",
+  "completed_hnsw_build_seconds": {
+    "f32_raw_observed_stdout": 2086.81,
+    "half": 420.6
+  },
+  "retrieval_measured": true,
+  "restart_or_limit_change_performed": false,
+  "phase_observations": [
+    {
+      "utc_observed": "2026-11-12T07:26:07.144495+00:00",
+      "phase": "float32 HNSW build completed; halfvec HNSW build started",
+      "raw_stdout_elapsed_seconds": 2086.81,
+      "qualification": "Raw harness monotonic duration; run crossed recorded clock/availability gaps. Not active CPU time or uninterrupted build-throughput evidence."
+    },
+    {
+      "utc_observed": "2026-11-12T07:33:03.371907+00:00",
+      "phase": "both HNSW builds complete; retrieval setup/evaluation follows",
+      "half_raw_stdout_elapsed_seconds": 420.6,
+      "cgroup_peak_snapshot_bytes": 3765522432,
+      "memory_limit_events": 0,
+      "oom_events": 0,
+      "qualification": "Post-resume clock/status checks showed continuing progress with no further observed gap; not a controlled timing comparison."
+    },
+    {
+      "utc_observed": "2026-11-12T07:43:33+00:00",
+      "phase": "all six vector scopes, permission transitions and 18 keyword cases complete; report emitted and process exited0",
+      "qualification": "No further clock gap observed during retrieval; per-query database timings retained."
+    }
+  ],
+  "complete_report": "prototypes/search/results/2026-11-11-500k-chunks-1536mib.json",
+  "completion_observed_utc": "2026-11-12T07:44:51.628492+00:00",
+  "cleanup": {
+    "container": "mindmax-search-1c4fac75523f",
+    "anonymous_volume": "7706ee610ad55e3e9faa015de983e494bfac1f7dcec557a6b7d99b21eb98d0b4",
+    "container_absent_verified": true,
+    "anonymous_volume_absent_verified": true,
+    "all_owned_search_runs_absent_verified": true
+  }
+}

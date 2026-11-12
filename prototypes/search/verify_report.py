@@ -42,6 +42,14 @@ def verify(report):
     assert len(keyword_cases)==len(expected_keywords) and set(keyword_cases)==expected_keywords
     assert report['dimensions']==384 and report['chunks']==report['documents']*5
     assert report['corpus_stats']['distinct_vectors_in_first_100']==min(100,report['chunks'])
+    authorized_counts = {}
+    for scope in scopes:
+        layout,user = scope.split(':')
+        authorized_counts[scope] = sum(
+            0 if document==7 else (4 if document%11==0 else 5)
+            for document in range(1,report['documents']+1)
+            if can_read(document,layout,int(user),report['documents']))
+    assert report['corpus_stats']['authorized_chunks']==authorized_counts
     exact = {(r['scope'],r['query']):r['ids'] for r in report['queries'] if r['mode']=='exact' and r['representation']=='f32'}
     for key,plan in report['plans'].items():
         encoded = json.dumps(plan)
@@ -53,6 +61,8 @@ def verify(report):
     for row in report['queries']:
         layout,user = row['scope'].split(':')
         assert len(row['ids'])==len(set(row['ids'])) <= 10
+        if row['mode']=='exact':
+            assert len(row['ids'])==min(10,authorized_counts[row['scope']]), row
         truth = exact[(row['scope'],row['query'])]
         expected = len(set(truth)&set(row['ids']))/len(truth) if truth else float(not row['ids'])
         assert abs(expected-row['recall_at_10'])<1e-12, row
@@ -80,6 +90,9 @@ def verify(report):
     assert report['runtime']['Memory']==4294967296
     assert report['runtime']['MemorySwap']==4294967296
     assert report['runtime']['NetworkMode']=='none' and not report['runtime']['PortBindings']
+    maintenance = report.get('maintenance_mib',512)
+    assert type(maintenance)==int and maintenance in (512,1536)
+    assert int(report['settings']['maintenance_work_mem'])==maintenance*1024
     assert report['swap_max_bytes']==0
     counters = dict(line.split() for line in report['memory_events'].splitlines())
     assert int(counters['oom'])==int(counters['oom_kill'])==0

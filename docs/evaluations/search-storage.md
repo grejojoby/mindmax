@@ -2,6 +2,8 @@
 
 11 November 2026. **Partial engineering evidence; P0.4 remains open.** This run measures 20,000 synthetic documents / 100,000 chunks, one fifth of the proposed 100,000-document / 500,000-chunk workload. It compares equal 384-dimensional float32 and half-precision representations, exact authorized retrieval, and two HNSW configurations. It does not measure multilingual semantic relevance, multilingual-e5-small inference, or the complete application resource/load gates.
 
+Follow-up, 12 November: the [full-scale synthetic run](search-full-scale.md) completed 100,000 documents / 500,000 chunks using a separate 1,536 MiB bulk-index profile within the same hard 2 CPU / 4 GiB envelope. Its float32 build was interrupted, so build timing is qualified. The measured cgroup peak was 3.62 GiB, above the proposed 3.2 GiB application peak target; full application fit and real semantic quality remain unqualified. The bounded-run numbers below remain historical evidence; the full-scale command's pending status below refers to this report's original date.
+
 The evidence favors starting with exact permission-scoped retrieval and retaining half precision as a storage candidate pending real embedding evaluation. HNSW at these tested settings does not justify a default ANN path or another vector service. These are results for uniform random vectors and this query implementation; they do not establish that HNSW is unsuitable for real note embeddings.
 
 ## Reproduce and inspect

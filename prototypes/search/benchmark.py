@@ -72,7 +72,10 @@ def run_command(args, sql=None):
 
 
 class Database:
-    def __init__(self):
+    def __init__(self, maintenance_mib=512):
+        if type(maintenance_mib) != int or maintenance_mib not in (512, 1536):
+            raise ValueError('maintenance_mib must be 512 or 1536')
+        self.maintenance_mib = maintenance_mib
         self.name = 'mindmax-search-' + uuid.uuid4().hex[:12]
         self.samples = []
         self.stop = threading.Event()
@@ -100,7 +103,7 @@ class Database:
                      '--cpus', '2', '--memory', '4g', '--memory-swap', '4g', '--shm-size', '256m',
                      '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', IMAGE,
                      '-c', 'shared_buffers=256MB', '-c', 'work_mem=16MB',
-                     '-c', 'maintenance_work_mem=512MB', '-c', 'max_connections=10',
+                     '-c', f'maintenance_work_mem={self.maintenance_mib}MB', '-c', 'max_connections=10',
                      '-c', 'max_parallel_workers=0', '-c', 'max_parallel_maintenance_workers=0',
                      '-c', 'max_parallel_workers_per_gather=0', '-c', 'autovacuum=off'])
         self.created = True
@@ -192,7 +195,8 @@ def evaluate(db, documents, queries):
     rows, plans, truths = [], {}, {}
     for layout, user in SCOPES:
         for q in range(queries):
-            # Spread across the corpus, independently of account distribution.
+            # Fixed stride within the corpus, not independent/stratified workload sampling.
+            # At 500k chunks / 25 queries these IDs span only 54..190110.
             qid = 1 + (q * 7919 + 53) % (documents * 5)
             for rep in ('f32', 'half'):
                 for mode in MODES:
@@ -284,6 +288,8 @@ def main():
     parser.add_argument('--documents', type=int, default=20000)
     parser.add_argument('--dimensions', type=int, default=384)
     parser.add_argument('--queries', type=int, default=12)
+    parser.add_argument('--maintenance-mib', type=int, choices=(512, 1536), default=512,
+                        help='bounded index-build profile; container remains 2 CPUs / 4 GiB')
     parser.add_argument('--output', type=pathlib.Path, required=True)
     args = parser.parse_args()
     validate(args.documents, args.dimensions, args.queries)
@@ -292,10 +298,11 @@ def main():
     report = {'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'image': IMAGE,
               'documents': args.documents, 'chunks': args.documents*5, 'dimensions': 384,
               'queries_per_scope': args.queries, 'dataset': 'seeded random synthetic vectors; multilingual synthetic text',
+              'maintenance_mib': args.maintenance_mib,
               'semantic_quality_measured': False, 'cache': 'one warmup per slice; no cold-cache claims',
               'concurrency': 1, 'workers': 'embedding/speech/import off; parallel SQL/maintenance disabled',
               'duration_seconds': {}}
-    with Database() as db:
+    with Database(args.maintenance_mib) as db:
         report['container'] = db.name
         runtime = json.loads(run_command([DOCKER, 'inspect', '--format', '{{json .HostConfig}}', db.name]))
         report['runtime'] = {key: runtime[key] for key in ('NanoCpus','Memory','MemorySwap','NetworkMode','PortBindings','ShmSize')}
