@@ -95,10 +95,15 @@
       "number": 8,
       "url": "https://github.com/grejojoby/mindmax/issues/8",
       "title": "[P0.5] Validate provider connections",
-      "body_sha256": "f43d149a5bd079ea3d9b9ad4d2954e10c09af3802731568e6f8b5f6c95179402",
-      "source_body_sha256": "1d545294d546b777e678b81aae881e1dd8d3df3b8e9b27b0f8b5700d6f3f3050",
+      "body_sha256": "4c3a874c48796692ff6283bf9d5340e8649c812bb647d7ed84b2e838b1a6df92",
+      "source_body_sha256": "b52877c6825b5924973bcb635233b700603fd225c1b5d89bc86008fbbe7fb9c6",
       "created_at": "2026-11-11T06:48:22Z",
-      "publication_status": "created"
+      "publication_status": "created",
+      "initial_body_sha256": "f43d149a5bd079ea3d9b9ad4d2954e10c09af3802731568e6f8b5f6c95179402",
+      "initial_source_body_sha256": "1d545294d546b777e678b81aae881e1dd8d3df3b8e9b27b0f8b5700d6f3f3050",
+      "evidence_source_commit": "b6a8219e74ab638128ab8537f6a78f0104e17f14",
+      "last_updated_at": "2026-11-12T07:23:59Z",
+      "evidence_update_status": "verified-open"
     },
     {
       "id": "CP0",
