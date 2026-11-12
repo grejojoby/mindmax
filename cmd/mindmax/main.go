@@ -29,10 +29,21 @@ func main() {
 
 func run(ctx context.Context, args []string, getenv func(string) string, output io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate\nSet MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
+		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | healthcheck\nHealthcheck probes readiness on fixed port 8080. Set MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
 		return 0
 	}
 	command := args[0]
+	if command == "healthcheck" {
+		if len(args) != 1 {
+			fmt.Fprintln(output, "Invalid command options. Use mindmax --help.")
+			return 2
+		}
+		if !healthcheck(ctx, newHealthcheckClient()) {
+			fmt.Fprintln(output, "Health check failed.")
+			return 1
+		}
+		return 0
+	}
 	if command != "serve" && command != "migrate" {
 		fmt.Fprintln(output, "Unknown command. Use mindmax --help.")
 		return 2
@@ -49,7 +60,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	}
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate")
+			fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | healthcheck (fixed port 8080)")
 			return 0
 		}
 		fmt.Fprintln(output, "Invalid command options. Use mindmax --help.")

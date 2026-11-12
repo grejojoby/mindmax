@@ -7,6 +7,9 @@ checks database readiness and supports retry. Accounts, editable notes and AI
 features are not yet connected to this application. Use the separate
 [editor experiment](../prototypes/server/README.md) for synthetic editing tests.
 
+For a containerized run, follow the [Docker Compose guide](docker.md). It builds
+the same combined application and offers bundled or external PostgreSQL.
+
 ## Build
 
 Requirements: Go 1.25.5, Node 24 or later, and npm. The workstation Go path is

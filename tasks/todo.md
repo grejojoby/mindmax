@@ -83,6 +83,11 @@ not qualify the release or close the P1.1 dependency gate. See the
 
 ## Phase 6 — Make self-hosting reliable
 
+At the user's request, [Compose packaging](../docs/docker.md) is available early
+for the current foundation: one combined application image, bundled PostgreSQL
+with a persistent volume, or an existing database. This does not complete the
+release dependencies, backup/restore, worker or production capacity criteria below.
+
 - [ ] P6.1 — Package the baseline Docker deployment. Acceptance: versioned amd64/arm64 images, non-root app, persistent volumes, optional workers, health checks, TLS guidance. Verify: fresh installs, restarts, and volume restoration on both architectures. Depends: Checkpoints 1–5 for released capabilities. Likely area: packaging/docker, deployment docs, smoke tests.
 - [ ] P6.2 — Package the native Linux service. Acceptance: real binary/systemd installation, database preflight, dedicated account, secure paths, optional workers, data-preserving uninstall. Verify: clean Debian/Ubuntu VMs and interrupted/repeated installation. Depends: P6.1. Likely area: packaging/linux, installation docs, VM tests.
 - [ ] P6.3 — Implement and test backup/restore and upgrades. Acceptance: consistent DB/files backup, encryption guidance, migration preflight, supported rollback/restore route. Verify: restore to a fresh host and recover an interrupted upgrade with checksum validation. Depends: P6.1, P6.2, P2.7. Likely area: internal/operations, packaging, restore tests.

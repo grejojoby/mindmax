@@ -1,0 +1,40 @@
+# Build context is an allowlist. Local configuration, worktrees, evaluations,
+# recordings, dependencies and host build output never enter the build context.
+**
+!Dockerfile
+!go.mod
+!go.sum
+!cmd/
+!cmd/**/
+!cmd/**/*.go
+!internal/
+!internal/**/
+!internal/**/*.go
+!db/
+!db/embed.go
+!db/migrations/
+!db/migrations/*.sql
+!web/
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/tsconfig.json
+!web/vite.config.ts
+!web/embed.go
+!web/src/
+!web/src/**/
+!web/src/**/*.ts
+!web/src/**/*.tsx
+!web/src/**/*.css
+!web/dist/
+!web/dist/.gitkeep
+
+# Keep private files excluded even if placed within an allowed source directory.
+**/.env
+**/.env.*
+**/.npmrc
+**/*.pem
+**/*.key
+**/.git
+**/.worktrees
+**/node_modules
