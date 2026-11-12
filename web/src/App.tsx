@@ -80,7 +80,9 @@ export function App() {
                 <p className="status-description">{connectionCopy[connection].description}</p>
               </div>
             </div>
-            <button type="button" onClick={() => void checkConnection()} disabled={connection === 'checking'}>
+            <button type="button" aria-disabled={connection === 'checking'} onClick={() => {
+              if (connection !== 'checking') void checkConnection();
+            }}>
               {connection === 'checking' ? 'Checking connection…' : 'Check connection'}
             </button>
           </section>
