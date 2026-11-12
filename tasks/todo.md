@@ -8,12 +8,12 @@ The confirmed product scope and proposed architecture are in [the plan](plan.md)
 
 Current evidence is linked in the [evaluation status](../docs/evaluations/README.md).
 The editor has repeatable browser recovery checks and a recorded sync decision;
-the meeting manifest has an executable validator; search has a measured
-completed 500,000-chunk synthetic workload. Its observed 3.62 GiB database-container
+the meeting manifest has an executable validator; search has completed a measured
+500,000-chunk synthetic workload. Its observed 3.62 GiB database-container
 peak exceeds the proposed 3.2 GiB application target, so resource acceptance remains
-open. Provider eligibility research and default-off API
-checks are implemented, alongside a multilingual scoring contract. These milestones remain unchecked until their
-human, real-corpus and full-scale acceptance criteria pass.
+open. Provider eligibility research and default-off API checks are implemented,
+alongside a multilingual scoring contract. These milestones remain unchecked until
+their human, real-corpus and full-application acceptance criteria pass.
 
 - [ ] P0.1 — Evaluate the editor and offline recovery model. Build a disposable note editor that persists changes, disconnects, and reconnects across two browser profiles. Compare explicit revision conflicts with an early Yjs option. Acceptance: neither side's edits disappear; conflict recovery is understandable; Hindi composition input works. Verify: browser fault/reconnect tests and a recorded usability walkthrough. Depends: none. Likely area: prototypes/editor, prototypes/sync, docs/decisions.
 - [ ] P0.2 — Assemble the meeting evaluation manifest. Acceptance: consented samples cover English, Hindi, Hinglish, speaker counts, overlap, and long meetings; held-out speakers are separate. Verify: bilingual annotation review and manifest validation. Depends: none. Likely area: evals/meetings, docs/meeting-quality.md; audio stays outside Git.

@@ -80,14 +80,14 @@
       "number": 7,
       "url": "https://github.com/grejojoby/mindmax/issues/7",
       "title": "[P0.4] Benchmark retrieval representations",
-      "body_sha256": "a35407857f3d3183dc7b1c305ebecaa584af38da49b162984af9699fe3da8a4e",
-      "source_body_sha256": "a8197e50e3015eab78cedca225e41793844320c1383ae7f372b8e25e4716a8da",
+      "body_sha256": "38a11b02037911cb59ecc89a60bc7f7dc8f2952885591a4121481fcfc2087ddf",
+      "source_body_sha256": "4d32c2e37a308c6a1faaed85f4233f1e8c8c1cb8d3a1dabe2ada560703cecb6e",
       "created_at": "2026-11-11T06:48:20Z",
       "publication_status": "created",
       "initial_body_sha256": "d49def1ce39520e704c6317db615786be01a9a97bd866a585e239c5a7f2a1229",
       "initial_source_body_sha256": "5898b46549965bce8ac3a5dd58e5ed1bf120dae68661675669c51f41049b684f",
-      "evidence_source_commit": "e3d085233be6fe88a63bcf83a3a9e25c83295f0f",
-      "last_updated_at": "2026-11-11T13:03:17Z",
+      "evidence_source_commit": "42d9de25c5c26bdef843c2eceeea148e96562e53",
+      "last_updated_at": "2026-11-12T07:50:36Z",
       "evidence_update_status": "verified-open"
     },
     {
