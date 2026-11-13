@@ -34,7 +34,8 @@ not qualify the release or close the P1.1 dependency gate. See the
 - [ ] P1.2 — Create and authenticate a local account. Acceptance: one-time installation bootstrap, hashed passwords, secure sessions, logout/revocation, and explicit tenant/account scope. Verify: auth integration tests, cookie/CSRF checks, repeated-bootstrap rejection. Depends: P1.1. Likely area: internal/identity, web/auth, identity migration/tests.
 
   Implemented at the user's request on 12 November: landing-page onboarding,
-  operator-key bootstrap, local owner/workspace, persistent sessions and logout.
+  local owner/workspace creation, persistent sessions and logout. On 13 November,
+  setup was simplified to browser-only account creation at the user's request.
   [Verification](../docs/evaluations/account-onboarding.md) records disposable
   PostgreSQL, API and browser checks. Upstream qualification remains open.
 

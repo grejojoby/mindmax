@@ -1,5 +1,29 @@
 # Account onboarding verification
 
+## 13 November update: browser-only setup
+
+At the user's request, the setup key, server command and key validation were
+removed. The current form accepts only name, email, password and workspace name.
+The first successful submission becomes the installation owner and closes setup.
+The revised mockup/storyboard preceded the UI change.
+
+Go race tests and vet passed, along with both disposable database smoke suites
+and all eleven web tests. The new version-2-to-3 migration test compared every
+retained account, workspace, membership and session field before and after the
+upgrade, then verified the old session cookie and password sign-in still work.
+Concurrent setup produced exactly one 201 and one 409; repeated setup was
+rejected. Existing Origin/Host, password, expiry and revocation checks still pass.
+
+A separate browser test created an account using the four visible fields and
+reached the account-ready screen without a server command. The running deployment
+was rebuilt on port 9766 with its existing database volume. No test owner was
+created in the real installation. The npm audit reported zero known issues.
+
+The record below describes the original 12 November implementation; its key-related
+checks are historical and no longer describe the current setup flow.
+
+## Initial implementation
+
 12 November 2026 · Preparatory P1.2 implementation, not a production release
 
 The requested landing-page flow now includes first-account creation, returning

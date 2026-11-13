@@ -40,9 +40,9 @@ the container serves HTTP and does not provision public certificates. Set
 `MINDMAX_PUBLIC_URL` to the exact HTTPS browser origin and preserve the `Host`
 header at the proxy. If changing the local port, update `MINDMAX_PUBLIC_URL` too.
 
-Choose **Create your account** on the landing page. Generate the one-time setup
-key with `docker compose exec app /mindmax setup-key`, then paste it into the form
-along with your account and workspace details. See [getting started](getting-started.md).
+Choose **Create your account** on the landing page and enter your name, email,
+password and workspace name. The first completed setup creates the installation
+owner and closes setup. See [getting started](getting-started.md).
 
 The database is accessible to the application on the Compose network, with no
 host database port published. Its `postgres-data` named volume preserves data

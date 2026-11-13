@@ -25,16 +25,12 @@ import (
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	os.Exit(runWithKeyOutput(ctx, os.Args[1:], os.Getenv, os.Stderr, os.Stdout))
+	os.Exit(run(ctx, os.Args[1:], os.Getenv, os.Stderr))
 }
 
 func run(ctx context.Context, args []string, getenv func(string) string, output io.Writer) int {
-	return runWithKeyOutput(ctx, args, getenv, output, output)
-}
-
-func runWithKeyOutput(ctx context.Context, args []string, getenv func(string) string, output, keyOutput io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | setup-key | healthcheck\nHealthcheck probes readiness on fixed port 9766. Set MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
+		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | healthcheck\nHealthcheck probes readiness on fixed port 9766. Set MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
 		return 0
 	}
 	command := args[0]
@@ -49,7 +45,7 @@ func runWithKeyOutput(ctx context.Context, args []string, getenv func(string) st
 		}
 		return 0
 	}
-	if command != "serve" && command != "migrate" && command != "setup-key" {
+	if command != "serve" && command != "migrate" {
 		fmt.Fprintln(output, "Unknown command. Use mindmax --help.")
 		return 2
 	}
@@ -65,7 +61,7 @@ func runWithKeyOutput(ctx context.Context, args []string, getenv func(string) st
 	}
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | setup-key | healthcheck (fixed port 9766)")
+			fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | healthcheck (fixed port 9766)")
 			return 0
 		}
 		fmt.Fprintln(output, "Invalid command options. Use mindmax --help.")
@@ -89,25 +85,6 @@ func runWithKeyOutput(ctx context.Context, args []string, getenv func(string) st
 			return 1
 		}
 		fmt.Fprintln(output, "Database migrations are up to date.")
-		return 0
-	}
-	if command == "setup-key" {
-		keyCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-		if err := store.Ready(keyCtx); err != nil {
-			fmt.Fprintln(output, "Setup key unavailable. Run migrations and check database connectivity.")
-			return 1
-		}
-		key, err := identity.RotateSetupKey(keyCtx, store.IdentityPool())
-		if errors.Is(err, identity.ErrConfigured) {
-			fmt.Fprintln(output, "Mindmax is already configured. Sign in with the existing owner account.")
-			return 1
-		}
-		if err != nil {
-			fmt.Fprintln(output, "Could not create setup key. Check database connectivity and migrations.")
-			return 1
-		}
-		fmt.Fprintln(keyOutput, key)
 		return 0
 	}
 	api, err := identity.New(store.IdentityPool(), getenv("MINDMAX_PUBLIC_URL"))

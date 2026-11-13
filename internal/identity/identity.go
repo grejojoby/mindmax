@@ -5,9 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -73,37 +71,6 @@ func New(pool *pgxpool.Pool, publicURL string) (*Handler, error) {
 		h.hosts["localhost:9766"] = true
 	}
 	return h, nil
-}
-
-// RotateSetupKey requires a migrated, unconfigured installation. Only the explicit
-// CLI caller receives the plaintext key; the database stores its digest.
-func RotateSetupKey(ctx context.Context, pool *pgxpool.Pool) (string, error) {
-	keyBytes := make([]byte, 32)
-	_, err := rand.Read(keyBytes)
-	if err != nil {
-		return "", err
-	}
-	key := hex.EncodeToString(keyBytes)
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer tx.Rollback(ctx)
-	var configured bool
-	if err = tx.QueryRow(ctx, `SELECT configured FROM public.mindmax_installation WHERE singleton FOR UPDATE`).Scan(&configured); err != nil {
-		return "", err
-	}
-	if configured {
-		return "", ErrConfigured
-	}
-	sum := sha256.Sum256([]byte(key))
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_installation SET setup_key_hash=$1,setup_key_expires_at=CURRENT_TIMESTAMP+INTERVAL '24 hours' WHERE singleton`, sum[:]); err != nil {
-		return "", err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return "", err
-	}
-	return key, nil
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -204,7 +171,6 @@ func (h *Handler) state(ctx context.Context, r *http.Request) (State, error) {
 }
 
 type credentials struct {
-	SetupKey      string `json:"setupKey"`
 	Name          string `json:"name"`
 	Email         string `json:"email"`
 	Password      string `json:"password"`
@@ -265,11 +231,7 @@ func (h *Handler) authenticate(ctx context.Context, w http.ResponseWriter, r *ht
 		return
 	}
 	if errors.Is(err, errCredentials) {
-		message := "Email or password is incorrect."
-		if setup {
-			message = "Setup key is incorrect. Generate a new key on the server if needed."
-		}
-		fail(w, 401, message)
+		fail(w, 401, "Email or password is incorrect.")
 		return
 	}
 	if err != nil {
@@ -293,17 +255,11 @@ func (h *Handler) setup(ctx context.Context, in credentials) (State, string, err
 	}
 	defer tx.Rollback(ctx)
 	var configured bool
-	var keyHash []byte
-	var keyValid bool
-	if err = tx.QueryRow(ctx, `SELECT configured,setup_key_hash,COALESCE(setup_key_expires_at>CURRENT_TIMESTAMP,false) FROM public.mindmax_installation WHERE singleton FOR UPDATE`).Scan(&configured, &keyHash, &keyValid); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT configured FROM public.mindmax_installation WHERE singleton FOR UPDATE`).Scan(&configured); err != nil {
 		return State{}, "", err
 	}
 	if configured {
 		return State{}, "", ErrConfigured
-	}
-	sum := sha256.Sum256([]byte(in.SetupKey))
-	if subtle.ConstantTimeCompare(sum[:], keyHash) != 1 || len(in.SetupKey) != 64 || !keyValid {
-		return State{}, "", errCredentials
 	}
 	salt, hash, err := hashPassword(in.Password)
 	if err != nil {
@@ -326,7 +282,7 @@ func (h *Handler) setup(ctx context.Context, in credentials) (State, string, err
 	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_memberships(user_id,workspace_id,role) VALUES($1,$2,'owner')`, userID, workspaceID); err != nil {
 		return State{}, "", err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_installation SET configured=true,setup_key_hash=NULL,setup_key_expires_at=NULL WHERE singleton`); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_installation SET configured=true WHERE singleton`); err != nil {
 		return State{}, "", err
 	}
 	token, err := createSession(ctx, tx, userID, workspaceID)

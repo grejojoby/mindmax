@@ -9,12 +9,13 @@ test('reads initial session without assuming setup after a failure', async () =>
   await assert.rejects(requestSession('/api/v1/session', undefined, async () => Response.json({ setupRequired: true })));
 });
 test('posts setup data with same-origin credentials and preserves server errors', async () => {
-  const fields = { name: 'Asha', email: 'a@example.com', password: 'long enough password', workspaceName: 'Work', setupKey: 'key' };
+  const fields = { name: 'Asha', email: 'a@example.com', password: 'long enough password', workspaceName: 'Work' };
   let options;
-  await assert.rejects(requestSession('/api/v1/setup', fields, async (_url, value) => { options = value; return Response.json({ error: 'Invalid setup key' }, { status: 401 }); }), /Invalid setup key/);
+  await assert.rejects(requestSession('/api/v1/setup', fields, async (_url, value) => { options = value; return Response.json({ error: 'Mindmax is already set up.' }, { status: 409 }); }), /already set up/);
   assert.equal(options.credentials, 'same-origin');
   assert.equal(options.headers['X-Mindmax-Request'], '1');
   assert.deepEqual(JSON.parse(options.body), fields);
+  assert.deepEqual(Object.keys(JSON.parse(options.body)).sort(), ['email', 'name', 'password', 'workspaceName']);
 });
 test('signs out with a protected same-origin request', async () => {
   await logout(async (url, options) => { assert.equal(url, '/api/v1/logout'); assert.equal(options.body, '{}'); assert.equal(options.headers['X-Mindmax-Request'], '1'); return Response.json({ ok: true }); });
