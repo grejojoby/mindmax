@@ -119,13 +119,6 @@ def main():
         return subprocess.run([str(binary), *args], cwd=ROOT, env=environment,
                               capture_output=True, text=True, timeout=30)
 
-    def setup_key():
-        result = command("setup-key")
-        require(result.returncode == 0, "Scratch setup-key command failed")
-        key = result.stdout.strip()
-        require(bool(key) and len(key.split()) == 1, "Setup-key must emit only one key")
-        return key
-
     def start():
         process = subprocess.Popen(
             [str(binary), "serve", "-listen", f"127.0.0.1:{port}"],
@@ -177,22 +170,8 @@ def main():
         server = start()
         wait_for(lambda: check_status(base, "/readyz", 200, "ready"), "scratch account server")
         anonymous(base, True)
-        setup = {"setupKey": secrets.token_urlsafe(32), "name": "Smoke Owner",
-                 "email": "  OWNER@EXAMPLE.INVALID  ", "password": account_password,
-                 "workspaceName": "Smoke Workspace"}
-        require(request(base, "/api/v1/setup", {**setup, "setupKey": ""})[0] == 401,
-                "Setup must reject a missing operator key")
-        require(request(base, "/api/v1/setup", setup)[0] == 401, "Setup must require an operator-generated key")
-        first_key = setup_key()
-        require(request(base, "/api/v1/setup", setup)[0] == 401, "Setup must reject an incorrect active key")
-        setup["setupKey"] = first_key
-        docker("exec", container, "psql", "-U", "mindmax_smoke", "-d", "mindmax_smoke", "-v", "ON_ERROR_STOP=1", "-c",
-               "UPDATE public.mindmax_installation SET setup_key_expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second'")
-        require(request(base, "/api/v1/setup", setup)[0] == 401, "Expired setup key must be rejected")
-        rotated_key = setup_key()
-        require(first_key != rotated_key, "Setup-key rotation must create a fresh key")
-        require(request(base, "/api/v1/setup", setup)[0] == 401, "Rotated setup key must be rejected")
-        setup["setupKey"] = rotated_key
+        setup = {"name": "Smoke Owner", "email": "  OWNER@EXAMPLE.INVALID  ",
+                 "password": account_password, "workspaceName": "Smoke Workspace"}
         require(request(base, "/api/v1/setup", {**setup, "password": "weak"})[0] == 422,
                 "Weak account password must be rejected")
         require(request(base, "/api/v1/setup", setup, origin=False)[0] == 403,
@@ -216,8 +195,8 @@ def main():
                 "Setup must immediately authenticate the new account")
         anonymous(base, False)
         require(request(base, "/api/v1/setup", setup)[0] == 409, "Repeated bootstrap must be rejected")
-        require(command("setup-key").returncode != 0, "Configured install must refuse new setup keys")
-        print("Operator-key rotation, password validation and atomic first-account setup passed.", flush=True)
+        require(command("setup-key").returncode == 2, "Removed setup-key command must be unknown")
+        print("Browser-only first-account setup, password validation and atomic ownership passed.", flush=True)
 
         require(request(base, "/api/v1/logout", {}, cookie=cookie, origin=False)[0] == 403,
                 "Logout must reject a missing Origin")

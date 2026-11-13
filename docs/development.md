@@ -52,7 +52,6 @@ Once the environment is configured:
 
 ```sh
 dist/mindmax migrate
-dist/mindmax setup-key
 dist/mindmax serve
 ```
 
@@ -84,7 +83,7 @@ shutdown before forcing close.
 | `GET /readyz` | 200 `{"status":"ready"}` only with a current migration ledger; otherwise 503 `{"status":"unavailable"}` |
 | `GET /` | Built welcome shell |
 | `GET /api/v1/session` | Setup status and the authenticated account/workspace, or null identities |
-| `POST /api/v1/setup` | One-time owner creation with a server-generated key; signs in on success |
+| `POST /api/v1/setup` | One-time owner creation from name, email, password and workspaceName; signs in on success |
 | `POST /api/v1/login` | Local email/password sign-in |
 | `POST /api/v1/logout` | Revoke the current session and clear its cookie |
 | `GET /assets/...` | Exact bundled browser asset; no directory listing or source maps |
@@ -95,8 +94,7 @@ HEAD follows the same status/headers without a response body. HTML, operational
 JSON and errors use `Cache-Control: no-store`. Responses have a restrictive
 same-origin content security policy, `nosniff` and `no-referrer`; no cross-origin
 API access is enabled. Database details and URLs are not returned or printed by
-the command. The explicit `setup-key` command is the only command that prints a
-setup secret. A ready server is not a claim that notes or AI features are ready.
+the command. A ready server is not a claim that notes or AI features are ready.
 
 ## Check the implementation
 

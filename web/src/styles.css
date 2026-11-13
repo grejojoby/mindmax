@@ -95,10 +95,6 @@ input { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top:
 .password-field input { flex: 1; }
 .show-password { flex: 0 0 auto; margin-top: 6px; background: transparent; color: var(--accent); }
 .hint { margin-top: 5px; color: var(--secondary); font-size: 13px; }
-details { margin-top: 20px; padding: 12px 0; border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); font-size: 14px; }
-summary { color: var(--accent); cursor: pointer; font-weight: 600; }
-details p { margin-top: 10px; color: var(--secondary); overflow-wrap: anywhere; }
-code { overflow-wrap: anywhere; }
 .error { margin-top: 20px; color: #a43535; overflow-wrap: anywhere; }
 .account-list { margin-top: 32px; max-width: 480px; }
 .account-list p { padding: 14px 0; border-bottom: 1px solid var(--divider); overflow-wrap: anywhere; }

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { checkReadiness } from './readiness';
 import { logout, requestSession, SessionError, type Session } from './session';
 
-type Fields = { name: string; email: string; password: string; workspaceName: string; setupKey: string };
-const empty: Fields = { name: '', email: '', password: '', workspaceName: '', setupKey: '' };
+type Fields = { name: string; email: string; password: string; workspaceName: string };
+const empty: Fields = { name: '', email: '', password: '', workspaceName: '' };
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -128,7 +128,7 @@ export function App() {
         </> : <>
           <p className="eyebrow">Getting started{setup ? ' / Account setup' : ''}</p>
           <h1 ref={heading} tabIndex={-1}>{setup ? 'Create your account' : 'Welcome back.'}</h1>
-          <p className="introduction">{setup ? 'This account will own your new workspace.' : 'Sign in to your Mindmax account.'}</p>
+          <p className="introduction">{setup ? 'Create the first account to own this workspace.' : 'Sign in to your Mindmax account.'}</p>
           <form onSubmit={event => void submit(event)}>
             {setup && <label>Your name<input required maxLength={100} autoComplete="name" value={fields.name} onChange={update('name')} /></label>}
             <label>Email<input required maxLength={254} type="email" autoComplete="email" value={fields.email} onChange={update('email')} /></label>
@@ -140,8 +140,6 @@ export function App() {
             {setup && <p id="password-hint" className="hint">15–128 characters. Save your password in a password manager; account recovery is not available.</p>}
             {setup && <>
               <label>Workspace name<input required maxLength={100} value={fields.workspaceName} onChange={update('workspaceName')} /></label>
-              <label>Setup key<input required maxLength={64} autoComplete="off" value={fields.setupKey} onChange={update('setupKey')} /></label>
-              <details open><summary>How do I get my setup key?</summary><p>In your server project directory, run <code>docker compose exec app /mindmax setup-key</code>. For a native install, run <code>./dist/mindmax setup-key</code>. Paste the key above. The key expires after 24 hours.</p></details>
             </>}
             {error && <p className="error" role="alert">{error}</p>}
             {configuredElsewhere ? <button type="button" onClick={() => { focusAfterTransition.current = true; void refresh(); }}>Check account status</button> : <button disabled={pending} type="submit">{pending ? (setup ? 'Creating account…' : 'Signing in…') : (setup ? 'Create account' : 'Sign in')}</button>}

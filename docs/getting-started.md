@@ -2,28 +2,15 @@
 
 Open [Mindmax](http://127.0.0.1:9766) and choose **Create your account**.
 
-For the first account, obtain a one-time setup key from your server. In the
-Mindmax project directory, run:
-
-```sh
-docker compose exec app /mindmax setup-key
-```
-
-If you use the external database environment file, run:
-
-```sh
-docker compose --env-file .env.external exec app /mindmax setup-key
-```
-
-Copy the key into the account form. Enter your name, email, a password of
+Enter your name, email, a password of
 15–128 characters, and a name for your workspace, then choose **Create account**.
 You will be signed in automatically. Keep your password in your password manager;
 password recovery is not available yet. Email identifies your local account; this
 step does not send email or create an account with an external service.
 
-The key proves access to the server, expires after 24 hours, and works only before
-the first account exists. Running the command again replaces an unused key. Once
-setup succeeds, additional first-account creation and key generation are disabled.
+The first person to complete setup becomes the installation owner. Setup closes
+as soon as that account is created; subsequent visitors see **Sign in**. Account
+creation happens entirely in the browser, for both Docker and native deployments.
 
 On later visits, use **Sign in** with the same email and password. **Sign out**
 revokes that browser's session. Accounts and workspace details survive container
@@ -31,7 +18,7 @@ restarts because they are saved in PostgreSQL.
 
 For a native build, set `MINDMAX_DATABASE_URL` as described in
 [development](development.md), run `dist/mindmax migrate`, then
-`dist/mindmax setup-key` and `dist/mindmax serve`.
+`dist/mindmax serve`.
 
 ## What you can use now
 
@@ -52,6 +39,6 @@ For a different local port, update both `MINDMAX_HTTP_PORT` and
 `MINDMAX_PUBLIC_URL` (for example `http://127.0.0.1:9876`). With no public URL set,
 the app accepts `http://127.0.0.1:9766` and `http://localhost:9766`.
 
-If setup fails, confirm the server is connected, use the latest unexpired key,
-and retry. If an account already exists, sign in instead. Server credentials and
+If setup fails, confirm the server is connected, check the form, and retry.
+If an account already exists, sign in instead. Server credentials and
 your account password are separate; do not enter a PostgreSQL password in the form.

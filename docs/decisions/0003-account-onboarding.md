@@ -1,14 +1,21 @@
 # Local installation owner and session boundary
 
-12 November 2026 · Initial account setup requested for the running application
+13 November 2026 · Revised to browser-only setup at the user's explicit request
 
-The landing page provides an owner-account form and returning sign-in. A server
-operator first runs `mindmax setup-key`; this is explicit proof of server access,
-so publishing a fresh installation does not allow an arbitrary visitor to claim
-it. The 256-bit key is stored as a SHA-256 digest, expires after 24 hours, rotates
-on command, and is consumed when setup commits. A locked singleton row serializes
-competing setup requests and key rotations. Account, workspace, owner membership,
-session and installation completion commit atomically.
+The landing page provides an owner-account form and returning sign-in. Setup now
+happens entirely in the browser: the first successful submission creates the
+installation owner. The earlier server-generated setup key and CLI command are
+removed because they prevent ordinary users from completing setup on a deployed
+app. This deliberately changes the trust boundary: access to the unconfigured
+installation is sufficient to claim it. The deployer should complete setup before
+sharing a fresh instance. A locked singleton row serializes competing requests;
+account, workspace, owner membership, session and installation completion commit
+atomically. Afterward setup returns a conflict and the UI presents sign-in.
+
+Migration 0003 removes only the obsolete key columns. Existing owner accounts,
+workspace memberships, sessions and the configured flag are retained. Previously
+applied migrations stay immutable. Password, cookie, origin, input validation and
+rate-limit controls remain in effect.
 
 The setup form collects a display name, local login email, password and workspace
 name. Email is a local identifier, not an email-verification or delivery service.

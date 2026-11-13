@@ -45,12 +45,12 @@ func TestListenAddressRequiresExplicitIPAndPort(t *testing.T) {
 	}
 }
 
-func TestSetupKeyValidationWritesNoPlaintextToKeyOutput(t *testing.T) {
-	for _, args := range [][]string{{"setup-key", "extra"}, {"setup-key", "--unknown"}, {"setup-key"}} {
-		var diagnostics, key bytes.Buffer
-		code := runWithKeyOutput(context.Background(), args, func(string) string { return "invalid-private-configuration" }, &diagnostics, &key)
-		if code == 0 || key.Len() != 0 || strings.Contains(diagnostics.String(), "invalid-private-configuration") {
-			t.Fatalf("code=%d keyBytes=%d diagnostics=%s", code, key.Len(), diagnostics.String())
+func TestRemovedSetupKeyCommandRequiresNoConfiguration(t *testing.T) {
+	for _, args := range [][]string{{"setup-key"}, {"setup-key", "extra"}, {"setup-key", "--help"}} {
+		var output bytes.Buffer
+		code := run(context.Background(), args, func(string) string { t.Fatal("removed command inspected configuration"); return "" }, &output)
+		if code != 2 || !strings.Contains(output.String(), "Unknown command") {
+			t.Fatalf("code=%d output=%s", code, output.String())
 		}
 	}
 }
