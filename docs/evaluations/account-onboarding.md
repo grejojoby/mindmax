@@ -1,5 +1,29 @@
 # Account onboarding verification
 
+## 13 November update: password retry feedback
+
+Reproduced the reported behavior with synthetic data: a 12-character password
+followed by a 13-character password left the same generic error on screen, with
+zero setup requests and an enabled submit button. A valid correction succeeded
+on the original build. The observed problem was stale, uninformative validation
+feedback rather than a permanently blocked request.
+
+The form now shows the current character count, focuses the password field after
+invalid submission, and derives a field-specific error from the edited value.
+The error updates immediately and disappears when valid. Editing also clears
+ordinary request errors while preserving the already-configured recovery action.
+The server's 15–128-character password requirement is unchanged.
+
+Fourteen client tests and the production build passed. New regression cases cover
+successive corrections, both length boundaries and Unicode code-point counting.
+In a disposable browser/database flow, 12→13 characters changed the remaining
+count from three to two; a valid correction cleared the error and invalid-field
+attribute before submission. A subsequent server 422 for a blank workspace was
+corrected and retried successfully without reload: exactly two HTTP setup requests
+(422 then 201), followed by the account-ready screen. No real account credentials
+were used or copied into test artifacts. Independent review found no remaining
+actionable issue; the locked dependency audit reported zero known vulnerabilities.
+
 ## 13 November update: browser-only setup
 
 At the user's request, the setup key, server command and key validation were

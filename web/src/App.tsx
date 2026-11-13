@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { checkReadiness } from './readiness';
+import { setupPasswordFeedback } from './password';
 import { logout, requestSession, SessionError, type Session } from './session';
 
 type Fields = { name: string; email: string; password: string; workspaceName: string };
@@ -11,6 +12,7 @@ export function App() {
   const [setup, setSetup] = useState(false);
   const [fields, setFields] = useState<Fields>(empty);
   const [showPassword, setShowPassword] = useState(false);
+  const [passwordAttempted, setPasswordAttempted] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [configuredElsewhere, setConfiguredElsewhere] = useState(false);
@@ -18,6 +20,9 @@ export function App() {
   const heading = useRef<HTMLHeadingElement>(null);
   const focusAfterTransition = useRef(false);
   const activeCheck = useRef<AbortController | null>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const passwordFeedback = setupPasswordFeedback(fields.password);
+  const passwordError = setup && passwordAttempted ? passwordFeedback.error : '';
 
   const refresh = useCallback(async () => {
     activeCheck.current?.abort();
@@ -58,10 +63,14 @@ export function App() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     setError('');
-    if (setup && (Array.from(fields.password).length < 15 || Array.from(fields.password).length > 128)) {
-      setError('Password must be between 15 and 128 characters.');
-      return;
+    if (setup) {
+      setPasswordAttempted(true);
+      if (passwordFeedback.error) {
+        passwordInput.current?.focus();
+        return;
+      }
     }
     setPending(true);
     try {
@@ -71,6 +80,7 @@ export function App() {
       setFields(empty);
       setSetup(false);
       setShowPassword(false);
+      setPasswordAttempted(false);
     } catch (err) {
       if (setup && err instanceof SessionError && err.status === 409) {
         setConfiguredElsewhere(true);
@@ -91,7 +101,10 @@ export function App() {
     } catch { setError('Could not sign out. Please try again.'); }
     finally { setPending(false); }
   }
-  const update = (key: keyof Fields) => (event: React.ChangeEvent<HTMLInputElement>) => setFields(previous => ({ ...previous, [key]: event.target.value }));
+  const update = (key: keyof Fields) => (event: React.ChangeEvent<HTMLInputElement>) => {
+    setFields(previous => ({ ...previous, [key]: event.target.value }));
+    if (!configuredElsewhere) setError('');
+  };
   const signedIn = session?.user && session.workspace;
 
   return <div className="app-shell">
@@ -134,10 +147,11 @@ export function App() {
             <label>Email<input required maxLength={254} type="email" autoComplete="email" value={fields.email} onChange={update('email')} /></label>
             <label htmlFor="password">Password</label>
             <div className="password-field">
-              <input id="password" required type={showPassword ? 'text' : 'password'} autoComplete={setup ? 'new-password' : 'current-password'} value={fields.password} onChange={update('password')} aria-describedby={setup ? 'password-hint' : undefined} />
+              <input id="password" ref={passwordInput} required type={showPassword ? 'text' : 'password'} autoComplete={setup ? 'new-password' : 'current-password'} value={fields.password} onChange={update('password')} aria-invalid={passwordError ? true : undefined} aria-describedby={setup ? `password-hint${passwordError ? ' password-error' : ''}` : undefined} />
               <button type="button" className="show-password" onClick={() => setShowPassword(!showPassword)} aria-pressed={showPassword}>{showPassword ? 'Hide' : 'Show'}<span className="sr-only"> password</span></button>
             </div>
-            {setup && <p id="password-hint" className="hint">15–128 characters. Save your password in a password manager; account recovery is not available.</p>}
+            {setup && <p id="password-hint" className="hint">15–128 characters · {passwordFeedback.length} entered. Save your password in a password manager; account recovery is not available.</p>}
+            {passwordError && <p id="password-error" className="error field-error" role="alert">{passwordError}</p>}
             {setup && <>
               <label>Workspace name<input required maxLength={100} value={fields.workspaceName} onChange={update('workspaceName')} /></label>
             </>}

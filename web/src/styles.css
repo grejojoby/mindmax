@@ -96,6 +96,7 @@ input { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top:
 .show-password { flex: 0 0 auto; margin-top: 6px; background: transparent; color: var(--accent); }
 .hint { margin-top: 5px; color: var(--secondary); font-size: 13px; }
 .error { margin-top: 20px; color: #a43535; overflow-wrap: anywhere; }
+.field-error { margin-top: 8px; font-size: 14px; }
 .account-list { margin-top: 32px; max-width: 480px; }
 .account-list p { padding: 14px 0; border-bottom: 1px solid var(--divider); overflow-wrap: anywhere; }
 .upcoming { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--divider); color: var(--secondary); font-size: 14px; }
