@@ -1,4 +1,5 @@
 import { SlashMenu } from './SlashMenu';
+import { Attachments } from './Attachments';
 import { ExportMenu } from './ExportMenu';
 import { downloadNote } from './export';
 import { SidebarNavigation, NoteNavigationActions } from './navigation';
@@ -18,6 +19,7 @@ import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 const id = () => crypto.randomUUID();
+const attachmentWarning = 'Retry or discard the pending attachment before leaving this note.';
 const blank = (): Note => ({
   id: id(),
   title: "",
@@ -100,6 +102,12 @@ export function Notes({
   const composing = useRef(false);
   const mounted = useRef(true);
   const openGeneration = useRef(0);
+  const attachmentPending = useRef(false);
+  const onAttachmentPending = useCallback((pending: boolean) => {
+    attachmentPending.current = pending;
+    if (pending) openGeneration.current++;
+    else setError(message => message === attachmentWarning ? '' : message);
+  }, []);
   const menuButton = useRef<HTMLButtonElement>(null);
   const titleField = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -146,6 +154,7 @@ export function Notes({
   });
   const install = useCallback(
     (n: Note, isDirty = false) => {
+      if (attachmentPending.current) { setError(attachmentWarning); return; }
       current.current = n;
       dirty.current = isDirty;
       pendingPayload.current = null;
@@ -163,7 +172,7 @@ export function Notes({
   }, []);
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (dirty.current || flight.current || pendingPayload.current) {
+      if (dirty.current || flight.current || pendingPayload.current || attachmentPending.current) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -256,10 +265,11 @@ export function Notes({
     const timer = setTimeout(() => void save(), 800);
     return () => clearTimeout(timer);
   }, [version, note, save, conflict]);
-  const allow = () =>
-    !(dirty.current || flight.current || pendingPayload.current) ||
-    (!flight.current &&
-      window.confirm("Discard unsaved changes? This cannot be undone."));
+  const allow = () => {
+    if (attachmentPending.current) { setError(attachmentWarning); return false; }
+    return !(dirty.current || flight.current || pendingPayload.current) ||
+      (!flight.current && window.confirm("Discard unsaved changes? This cannot be undone."));
+  };
   async function open(n: Summary) {
     if (!allow()) return;
     const generation = ++openGeneration.current;
@@ -442,6 +452,7 @@ export function Notes({
                   }} />
                 </>
               )}
+              <Attachments key={note.id} noteId={note.revision > 0 ? note.id : null} onPendingChange={onAttachmentPending} />
               <div className="notes-export">
                 <ExportMenu note={note} />
               </div>
