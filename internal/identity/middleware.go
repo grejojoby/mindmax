@@ -29,14 +29,17 @@ func (h *Handler) browserGuard(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 func (h *Handler) mutationGuard(w http.ResponseWriter, r *http.Request) bool {
+	return h.mutationGuardType(w, r, "application/json")
+}
+func (h *Handler) mutationGuardType(w http.ResponseWriter, r *http.Request, expected string) bool {
 	site := r.Header.Get("Sec-Fetch-Site")
 	if !h.origins[r.Header.Get("Origin")] || (site != "" && site != "same-origin" && site != "none") {
 		fail(w, 403, "Reload Mindmax at its configured address and try again.")
 		return false
 	}
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
-		fail(w, 415, "Send application/json.")
+	if err != nil || media != expected {
+		fail(w, 415, "Send "+expected+".")
 		return false
 	}
 	return true
@@ -45,20 +48,42 @@ func (h *Handler) mutationGuard(w http.ResponseWriter, r *http.Request) bool {
 // RequireSession applies the same browser boundary as identity routes and resolves
 // a current session. Resource queries must also authorize membership at execution.
 func (h *Handler) RequireSession(next http.Handler) http.Handler {
+	return h.requireSession(next, false)
+}
+
+// RequireFileSession is restricted to attachment transfer routes. Ordinary JSON
+// mutations keep their original media and timeout boundary.
+func (h *Handler) RequireFileSession(next http.Handler) http.Handler {
+	return h.requireSession(next, true)
+}
+
+func (h *Handler) requireSession(next http.Handler, transfer bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !h.browserGuard(w, r) {
 			return
 		}
-		if r.Method != "GET" && r.Method != "HEAD" && !h.mutationGuard(w, r) {
-			return
+		if r.Method != "GET" && r.Method != "HEAD" {
+			media := "application/json"
+			if transfer && r.Method == "PUT" {
+				media = "application/octet-stream"
+			}
+			if !h.mutationGuardType(w, r, media) {
+				return
+			}
 		}
 		if h.pool == nil {
 			unavailable(w)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+		timeout := 8 * time.Second
+		if transfer {
+			timeout = 2 * time.Minute
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
-		state, err := h.state(ctx, r)
+		authCtx, authCancel := context.WithTimeout(ctx, 8*time.Second)
+		state, err := h.state(authCtx, r)
+		authCancel()
 		if err != nil {
 			unavailable(w)
 			return
@@ -68,6 +93,14 @@ func (h *Handler) RequireSession(next http.Handler) http.Handler {
 			return
 		}
 		principal := Principal{state.User.ID, state.Workspace.ID}
+		if transfer {
+			deadline, _ := ctx.Deadline()
+			controller := http.NewResponseController(w)
+			// Some test writers and HTTP transports do not expose deadlines; the
+			// context still bounds their operations. net/http supports both.
+			_ = controller.SetReadDeadline(deadline)
+			_ = controller.SetWriteDeadline(deadline)
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, principalKey{}, principal)))
 	})
 }

@@ -135,7 +135,7 @@ func identityTestStore(t *testing.T) (context.Context, *database.Store) {
 	t.Cleanup(func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
-		if _, err := store.IdentityPool().Exec(cleanup, `DROP TABLE IF EXISTS public.mindmax_notes, public.mindmax_sessions,public.mindmax_auth_limits,public.mindmax_memberships,public.mindmax_workspaces,public.mindmax_users,public.mindmax_installation,public.mindmax_metadata,public.mindmax_schema_migrations`); err != nil {
+		if _, err := store.IdentityPool().Exec(cleanup, `DROP TABLE IF EXISTS public.mindmax_attachments,public.mindmax_notes, public.mindmax_sessions,public.mindmax_auth_limits,public.mindmax_memberships,public.mindmax_workspaces,public.mindmax_users,public.mindmax_installation,public.mindmax_metadata,public.mindmax_schema_migrations`); err != nil {
 			t.Error(err)
 		}
 	})
@@ -220,6 +220,43 @@ func TestBrowserSetupMigrationPreservesExistingAccountIntegration(t *testing.T) 
 	if !reflect.DeepEqual(state, expected) {
 		t.Fatalf("existing session identity changed: %+v", state)
 	}
+	for _, transfer := range []bool{false, true} {
+		media := "application/json"
+		if transfer {
+			media = "application/octet-stream"
+		}
+		req := httptest.NewRequest("PUT", "http://127.0.0.1:9766/api/v1/attachments/test", nil)
+		req.Header.Set("Origin", "http://127.0.0.1:9766")
+		req.Header.Set("Content-Type", media)
+		req.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+		w := &transferRecorder{ResponseRecorder: httptest.NewRecorder()}
+		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			p, ok := PrincipalFromContext(r.Context())
+			if !ok || p.UserID != "existing-user" {
+				t.Error("missing session principal")
+			}
+			deadline, ok := r.Context().Deadline()
+			remaining := time.Until(deadline)
+			if !ok || (transfer && (remaining < 110*time.Second || remaining > 2*time.Minute)) || (!transfer && remaining > 8*time.Second) {
+				t.Error("request timeout escaped its route boundary")
+			}
+			w.WriteHeader(204)
+		})
+		handler := h.RequireSession(next)
+		if transfer {
+			handler = h.RequireFileSession(next)
+		}
+		handler.ServeHTTP(w, req)
+		if w.Code != 204 {
+			t.Fatalf("protected handler status %d", w.Code)
+		}
+		if transfer && (w.read.IsZero() || w.write.IsZero()) {
+			t.Error("transfer deadlines not extended")
+		}
+		if !transfer && (!w.read.IsZero() || !w.write.IsZero()) {
+			t.Error("ordinary request deadlines changed")
+		}
+	}
 	loggedIn, _, err := h.login(ctx, credentials{Email: "existing@example.invalid", Password: "existing account password"})
 	if err != nil || !reflect.DeepEqual(loggedIn, expected) {
 		t.Fatal("existing account cannot sign in after upgrade")
@@ -235,3 +272,11 @@ func TestBrowserSetupMigrationPreservesExistingAccountIntegration(t *testing.T) 
 		t.Fatal(fmt.Sprintf("configured upgraded installation accepted setup: %d", w.Code))
 	}
 }
+
+type transferRecorder struct {
+	*httptest.ResponseRecorder
+	read, write time.Time
+}
+
+func (r *transferRecorder) SetReadDeadline(deadline time.Time) error  { r.read = deadline; return nil }
+func (r *transferRecorder) SetWriteDeadline(deadline time.Time) error { r.write = deadline; return nil }
