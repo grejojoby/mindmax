@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/grejojoby/mindmax/internal/app"
+	"github.com/grejojoby/mindmax/internal/attachments"
 	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/navigation"
@@ -32,7 +33,7 @@ func main() {
 
 func run(ctx context.Context, args []string, getenv func(string) string, output io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | healthcheck\nHealthcheck probes readiness on fixed port 9766. Set MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
+		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | files-gc | healthcheck\nHealthcheck probes readiness on fixed port 9766. Set MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
 		return 0
 	}
 	command := args[0]
@@ -47,7 +48,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		}
 		return 0
 	}
-	if command != "serve" && command != "migrate" {
+	if command != "serve" && command != "migrate" && command != "files-gc" {
 		fmt.Fprintln(output, "Unknown command. Use mindmax --help.")
 		return 2
 	}
@@ -63,7 +64,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	}
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | healthcheck (fixed port 9766)")
+			fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | files-gc | healthcheck (fixed port 9766)")
 			return 0
 		}
 		fmt.Fprintln(output, "Invalid command options. Use mindmax --help.")
@@ -89,6 +90,27 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		fmt.Fprintln(output, "Database migrations are up to date.")
 		return 0
 	}
+	dataDir := getenv("MINDMAX_DATA_DIR")
+	if dataDir == "" {
+		dataDir = "./data"
+	}
+	files, err := attachments.Open(dataDir)
+	if err != nil {
+		fmt.Fprintln(output, "Attachment storage is unavailable. Check MINDMAX_DATA_DIR permissions and available space.")
+		return 1
+	}
+	defer files.Close()
+	if command == "files-gc" {
+		gcCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		counts, err := attachments.CollectGarbage(gcCtx, store.IdentityPool(), files)
+		if err != nil {
+			fmt.Fprintln(output, "Attachment maintenance did not finish. Check database and storage availability; retry safely.")
+			return 1
+		}
+		fmt.Fprintf(output, "Attachment maintenance complete: %d files scanned, %d unreferenced files removed.\n", counts.Scanned, counts.Removed)
+		return 0
+	}
 	api, err := identity.New(store.IdentityPool(), getenv("MINDMAX_PUBLIC_URL"))
 	if err != nil {
 		fmt.Fprintln(output, "Invalid MINDMAX_PUBLIC_URL. Use an HTTPS origin, or HTTP on loopback for development.")
@@ -99,6 +121,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	apiRoutes.Handle("/api/v1/notes/", api.RequireSession(notes.New(store.IdentityPool())))
 	apiRoutes.Handle("/api/v1/navigation", api.RequireSession(navigation.New(store.IdentityPool())))
 	apiRoutes.Handle("/api/v1/navigation/", api.RequireSession(navigation.New(store.IdentityPool())))
+	fileHandler := attachments.New(store.IdentityPool(), files)
+	apiRoutes.Handle("/api/v1/attachments", api.RequireSession(fileHandler))
+	apiRoutes.Handle("/api/v1/attachments/", api.RequireFileSession(fileHandler))
 	apiRoutes.Handle("/", api)
 	assets, err := web.Assets()
 	if err != nil {
