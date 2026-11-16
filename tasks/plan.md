@@ -69,6 +69,11 @@ Use neutral surfaces, restrained borders, readable typography, light/dark themes
 
 ### Core interactions
 
+Organization is staged explicitly: first-release parent/child notes provide
+directory-style groups, including an empty parent used only to organize children.
+Phase 7 adds named Projects containing nested notes and meetings, with scoped
+navigation, search and access rules. Projects remain the first post-release phase.
+
 - Keyboard-first creation, slash commands, Markdown shortcuts, drag/reorder, and search. Provide keyboard alternatives to drag operations.
 - Local edits render immediately. Save state distinguishes Saved on device, Syncing, Saved to server, Offline, and Needs attention.
 - Mobile: navigation becomes a drawer, AI becomes a sheet, tables scroll within their own area, and recording has large persistent controls.
