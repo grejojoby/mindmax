@@ -47,6 +47,13 @@ not qualify the release or close the P1.1 dependency gate. See the
   browser checks. Release qualification and upstream Phase 0 gates remain open.
 
 - [ ] P1.4 — Navigate and organize notes. Acceptance: nested pages, favorites, recent notes, keyboard navigation, moves that reject cycles. Verify: hierarchy integration tests and narrow-screen/keyboard walkthrough. Depends: P1.3. Likely area: internal/notes/tree, web/navigation, tree tests.
+
+  Implemented on 16 November: nested personal notes, lazy paginated hierarchy,
+  favorites, recent visits, breadcrumbs and destination-picker moves. The
+  [navigation record](../docs/evaluations/notes-navigation.md) covers migration,
+  account boundaries, concurrency, cycles, depth and browser verification.
+  Upstream release qualification remains open.
+
 - [ ] P1.5 — Attach and retrieve a private file. Acceptance: authenticated upload/download, quotas, MIME validation, no executable inline content, and no cross-account blob access. Verify: upload size/type failures and forged attachment-ID tests. Depends: P1.3. Likely area: internal/files, web/attachments, file tests.
 - [ ] P1.6 — Restore a note revision and recover deleted notes. Acceptance: bounded revision history, trash, restore, and predictable hierarchy behavior. Verify: restoration tests across attachment references and permissions. Depends: P1.3, P1.5. Likely area: internal/notes/revisions, web/history, revision tests.
 - [ ] Checkpoint 1 — Core editor works without AI. Ownership, persistence, responsive layout, keyboard access, and Hindi input are verified.

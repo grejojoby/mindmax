@@ -4,7 +4,8 @@
 
 Mindmax builds one Go binary with the React interface embedded. The landing page
 supports first-account setup, sign-in and sign-out. Authenticated notes support
-rich text, revision-checked server saves and reopen. The earlier
+rich text, revision-checked server saves, nested navigation, favorites and recent
+visits. The earlier
 [editor experiment](../prototypes/server/README.md) remains separate; offline
 recovery and AI are later work. See the [notes API contract](notes-contract.md).
 
@@ -107,6 +108,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.test_smoke -v
 python3 scripts/smoke.py
 python3 scripts/auth_smoke.py
 python3 scripts/notes_smoke.py
+python3 scripts/navigation_smoke.py
 ```
 
 For the smoke test, Python 3 and a running Docker engine are required. Set
