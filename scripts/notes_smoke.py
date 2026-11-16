@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import subprocess
+import tempfile
 import uuid
 
 from auth_smoke import request, require, session_cookie, stop
@@ -23,6 +24,8 @@ def main():
     server = None
     environment = {key: value for key, value in os.environ.items()
                    if not key.startswith("PG") and not key.startswith("MINDMAX_")}
+    data_dir = tempfile.TemporaryDirectory(prefix="mindmax-smoke-data-")
+    environment["MINDMAX_DATA_DIR"] = data_dir.name
     environment.setdefault("GOCACHE", "/private/tmp/mindmax-go-cache")
     environment.setdefault("GOMODCACHE", "/private/tmp/mindmax-go-modcache")
     password = secrets.token_hex(24)
@@ -175,6 +178,7 @@ def main():
             stop(server)
         finally:
             cleanup_container(name, ownership)
+            data_dir.cleanup()
 
 
 if __name__ == "__main__":

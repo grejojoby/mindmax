@@ -4,8 +4,8 @@
 
 Mindmax builds one Go binary with the React interface embedded. The landing page
 supports first-account setup, sign-in and sign-out. Authenticated notes support
-rich text, revision-checked server saves, nested navigation, favorites and recent
-visits. The earlier
+rich text, revision-checked server saves, nested navigation, favorites, recent
+visits and private attachments. The earlier
 [editor experiment](../prototypes/server/README.md) remains separate; offline
 recovery and AI are later work. See the [notes API contract](notes-contract.md).
 
@@ -65,6 +65,15 @@ exact browser origin when using another port or domain; non-loopback origins
 require HTTPS. Production deployment, TLS termination and installers remain
 separate release work.
 
+Attachment bytes are stored under `MINDMAX_DATA_DIR` (default `./data`), separate
+from PostgreSQL and public assets. The directory must be writable by the app;
+serving fails if storage cannot be initialized. Use one app replica with local
+storage. Migration needs only the database. Run `dist/mindmax files-gc` for
+explicit cleanup of eligible temporary and orphan files older than 24 hours;
+referenced files are retained. Stop writes and back up both PostgreSQL and the
+data directory together; restore both from the same point. A database dump
+alone does not contain attachment bytes.
+
 Migrations never run automatically when serving. An advisory lock serializes
 explicit migration commands; SQL changes and checksum records commit together.
 A repeated command is idempotent. Missing versions, changed checksums and a
@@ -109,6 +118,7 @@ python3 scripts/smoke.py
 python3 scripts/auth_smoke.py
 python3 scripts/notes_smoke.py
 python3 scripts/navigation_smoke.py
+python3 scripts/attachments_smoke.py
 ```
 
 For the smoke test, Python 3 and a running Docker engine are required. Set
@@ -127,6 +137,9 @@ readiness, built assets, database interruption/reconnection and graceful shutdow
 It removes only its labelled container and attached anonymous volume, including
 when startup fails. It neither reads nor mutates an existing database and makes
 no AI call. Its database limits are test bounds, not application capacity evidence.
+
+The attachment integration test uses `MINDMAX_ATTACHMENTS_TEST_DATABASE_URL`;
+use a separate disposable database with an empty public schema.
 
 The lower-level integration test accepts `MINDMAX_TEST_DATABASE_URL`; use it only
 for an isolated disposable database with no other users. It refuses a nonempty

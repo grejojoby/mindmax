@@ -31,6 +31,12 @@ services:
       args:
         NPM_REGISTRY: ${MINDMAX_NPM_REGISTRY:-https://registry.npmjs.org}
     command: ["serve", "-listen", "0.0.0.0:9766"]
+    environment:
+      MINDMAX_DATABASE_URL: ${MINDMAX_DATABASE_URL:-}
+      MINDMAX_PUBLIC_URL: ${MINDMAX_PUBLIC_URL:-}
+      MINDMAX_DATA_DIR: /data
+    volumes:
+      - attachment-data:/data
     restart: unless-stopped
     depends_on:
       migrate:
@@ -44,3 +50,6 @@ services:
       start_period: 10s
       retries: 6
     stop_grace_period: 15s
+
+volumes:
+  attachment-data:

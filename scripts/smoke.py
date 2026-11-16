@@ -9,6 +9,7 @@ import secrets
 import signal
 import socket
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -91,6 +92,8 @@ def main():
     container = None
     server = None
     environment = {key: value for key, value in os.environ.items() if not key.startswith("PG")}
+    data_dir = tempfile.TemporaryDirectory(prefix="mindmax-smoke-data-")
+    environment["MINDMAX_DATA_DIR"] = data_dir.name
     environment.setdefault("GOCACHE", "/private/tmp/mindmax-go-cache")
     environment.setdefault("GOMODCACHE", "/private/tmp/mindmax-go-modcache")
     password = secrets.token_hex(24)
@@ -190,6 +193,7 @@ def main():
                 server.kill()
                 server.wait(timeout=5)
         cleanup_container(name, identity)
+        data_dir.cleanup()
 
 
 if __name__ == "__main__":

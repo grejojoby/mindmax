@@ -6,7 +6,7 @@ container. Choose bundled PostgreSQL or an existing PostgreSQL server. A short-l
 completes successfully. The current application needs no Redis, vector database
 service, separate web server or AI worker.
 
-This packages the current application with accounts and persistent rich notes.
+This packages the current application with accounts and persistent rich notes and private attachments.
 Meeting processing remains a later implementation task. This is not
 the final production release or a capacity qualification.
 
@@ -120,8 +120,8 @@ docker compose up -d --wait
 docker compose down
 ```
 
-`down` preserves the bundled database volume. `down --volumes` deletes that volume
-and its data; it is for intentionally discarding a deployment, not routine stops
+`down` preserves the database and attachment volumes. `down --volumes` deletes those volumes
+and their data; it is for intentionally discarding a deployment, not routine stops
 or upgrades. Switching database modes does not transfer data between them.
 
 Build before running the migration task on its own:
@@ -137,6 +137,20 @@ the locally built shared image. A failed migration prevents app startup; correct
 the connection/schema problem and run the same `up --build -d --wait` command
 again. PostgreSQL startup is checked over TCP so the temporary initialization
 server cannot make the application start too early.
+
+The app stores attachment bytes in the app-only `attachment-data` named volume at
+`/data`; the migration service does not mount it. The image supplies an empty
+UID/GID 65532-owned directory for Docker's initial volume copy-up. Both bundled
+and external database modes use this volume. Preserve it across container
+recreation and upgrades. A local filesystem deployment supports one app replica.
+
+Back up **both** PostgreSQL and the attachment volume together while writes are
+stopped. Stop the app before taking either backup and keep it stopped until both
+are complete. Restore both from the same backup point before starting the app;
+a SQL dump alone cannot restore attachment bytes. Test restores in an isolated
+deployment. Run `docker compose run --rm --no-deps app files-gc` for explicit
+orphan cleanup; it keeps referenced files and only considers eligible files older
+than 24 hours. The app must be stopped during backup, not necessarily for GC.
 
 The app runs as UID/GID 65532 with a read-only root filesystem, dropped Linux
 capabilities and no new privileges. It includes CA certificates and the binary,

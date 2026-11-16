@@ -52,7 +52,7 @@ not qualify the release or close the P1.1 dependency gate. See the
   [Notion UI study](../docs/design/notion-reference-study.md) records observed
   behavior and limitations. [Later editor tasks](editor-followups.json) cover
   selection formatting, block reordering and touch insertion separately;
-  P1.5 remains next and Projects remain the first post-release phase.
+  P1.5 is implemented below and Projects remain the first post-release phase.
 
 - [ ] P1.4 — Navigate and organize notes. Acceptance: nested pages, favorites, recent notes, keyboard navigation, moves that reject cycles. Verify: hierarchy integration tests and narrow-screen/keyboard walkthrough. Depends: P1.3. Likely area: internal/notes/tree, web/navigation, tree tests.
 
@@ -63,6 +63,15 @@ not qualify the release or close the P1.1 dependency gate. See the
   Upstream release qualification remains open.
 
 - [ ] P1.5 — Attach and retrieve a private file. Acceptance: authenticated upload/download, quotas, MIME validation, no executable inline content, and no cross-account blob access. Verify: upload size/type failures and forged attachment-ID tests. Depends: P1.3. Likely area: internal/files, web/attachments, file tests.
+
+  Implemented on 16 November: private filesystem bytes, PostgreSQL metadata,
+  bounded validation/quotas, authenticated downloads, exact upload retries and
+  explicit orphan cleanup. The [verification record](../docs/evaluations/private-attachments.md)
+  covers cross-account checks, real PostgreSQL, slow HTTP uploads, browser retry
+  recovery and persistence through app recreation in both Compose modes.
+  Resource defaults are safety limits, not measured capacity. Removal/history
+  coordination remains P1.6; upstream release qualification remains open.
+
 - [ ] P1.6 — Restore a note revision and recover deleted notes. Acceptance: bounded revision history, trash, restore, and predictable hierarchy behavior. Verify: restoration tests across attachment references and permissions. Depends: P1.3, P1.5. Likely area: internal/notes/revisions, web/history, revision tests.
 - [ ] Checkpoint 1 — Core editor works without AI. Ownership, persistence, responsive layout, keyboard access, and Hindi input are verified.
 

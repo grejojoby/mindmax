@@ -8,6 +8,7 @@ import os
 import secrets
 import signal
 import subprocess
+import tempfile
 import threading
 import urllib.error
 import urllib.request
@@ -109,6 +110,8 @@ def main():
     server = None
     environment = {key: value for key, value in os.environ.items()
                    if not key.startswith("PG") and not key.startswith("MINDMAX_")}
+    data_dir = tempfile.TemporaryDirectory(prefix="mindmax-smoke-data-")
+    environment["MINDMAX_DATA_DIR"] = data_dir.name
     password = secrets.token_hex(24)
     account_password = "Scratch-only-" + secrets.token_hex(20)
     port = unused_loopback_port()
@@ -252,6 +255,7 @@ def main():
             stop(server)
         finally:
             cleanup_container(name, ownership)
+            data_dir.cleanup()
 
 
 if __name__ == "__main__":

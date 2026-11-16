@@ -8,6 +8,10 @@ import secrets
 import subprocess
 import tempfile
 import uuid
+import urllib.error
+import urllib.request
+
+from auth_smoke import request, require, session_cookie
 
 from smoke import DOCKER, ROOT, check_status, cleanup_container, docker, unused_loopback_port, wait_for
 
@@ -58,6 +62,53 @@ def remove_network(name, identity):
     docker("network", "rm", details["Id"])
 
 
+def attachment_persistence(project, env_file, files, base, fixture_image):
+    app = compose(project, env_file, files, "ps", "-q", "app")
+    details = json.loads(docker("inspect", app))[0]
+    if details["Config"]["User"] != "65532:65532" or not details["HostConfig"]["ReadonlyRootfs"]:
+        raise RuntimeError("Application must run non-root with a read-only root filesystem")
+    mounts = [mount for mount in details["Mounts"] if mount["Destination"] == "/data"]
+    if len(mounts) != 1 or mounts[0]["Type"] != "volume" or not mounts[0]["RW"]:
+        raise RuntimeError("Application must have a writable attachment volume")
+    owner = docker("run", "--rm", "--pull=never", "--entrypoint", "stat",
+                   "--mount", f"type=volume,source={mounts[0]['Name']},target=/data,readonly",
+                   fixture_image, "-c", "%u:%g", "/data")
+    if owner != "65532:65532":
+        raise RuntimeError("Attachment volume must be owned by the app user")
+    code, _, headers = request(base, "/api/v1/setup", {
+        "name": "Compose Owner", "email": "compose@example.invalid",
+        "password": "Scratch-only-" + secrets.token_hex(20), "workspaceName": "Compose Scratch",
+    })
+    require(code == 201, "Compose scratch account setup failed")
+    cookie = session_cookie(headers)
+    note = str(uuid.uuid4())
+    payload = {"mutationId": str(uuid.uuid4()), "expectedRevision": 0,
+               "title": "Compose attachment", "schemaVersion": 1,
+               "content": {"type": "doc", "content": [{"type": "paragraph", "attrs": {"id": str(uuid.uuid4())}}]}}
+    require(request(base, "/api/v1/notes/" + note, payload, cookie=cookie, method="PUT")[0] == 200,
+            "Compose scratch note creation failed")
+    path = "/api/v1/attachments/" + str(uuid.uuid4())
+    content = "name,value\nहिंदी,1\n".encode()
+
+    def transfer(method, body=None):
+        headers = {"Cookie": cookie, "Origin": base}
+        if body is not None:
+            headers.update({"Content-Type": "application/octet-stream", "X-Filename": "sample.csv"})
+        url = base + path + ("?noteId=" + note if method == "PUT" else "")
+        req = urllib.request.Request(url, data=body, headers=headers, method=method)
+        try:
+            response = urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=30)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            return response.status, response.read()
+
+    require(transfer("PUT", content)[0] == 200, "Compose attachment upload failed")
+    require(transfer("GET") == (200, content), "Compose attachment download failed")
+    compose(project, env_file, files, "up", "-d", "--no-build", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "90", "app")
+    require(transfer("GET") == (200, content), "Attachment bytes did not survive app recreation")
+
+
 def main():
     image = os.environ.get("MINDMAX_TEST_IMAGE", "mindmax:local")
     docker("image", "inspect", image)
@@ -74,6 +125,7 @@ def main():
         write_environment(bundled_env, {
             "MINDMAX_IMAGE": image, "MINDMAX_HTTP_PORT": bundled_port,
             "MINDMAX_BIND_ADDRESS": "127.0.0.1",
+            "MINDMAX_PUBLIC_URL": f"http://127.0.0.1:{bundled_port}",
             "MINDMAX_POSTGRES_PASSWORD": secrets.token_hex(32),
             "MINDMAX_POSTGRES_ADMIN_PASSWORD": secrets.token_hex(32),
         })
@@ -111,6 +163,7 @@ def main():
             # Discover the pinned database image from the verified Compose model.
             model = json.loads(compose(bundled_project, bundled_env, bundled_files, "config", "--format", "json"))
             postgres_image = model["services"]["postgres"]["image"]
+            attachment_persistence(bundled_project, bundled_env, bundled_files, base, postgres_image)
             print("Bundled mode passed: non-root app, restricted DB role, migrations, and persisted data.", flush=True)
         finally:
             remove_project(bundled_project, bundled_env, bundled_files)
@@ -124,6 +177,7 @@ def main():
         write_environment(external_env, {
             "MINDMAX_IMAGE": image, "MINDMAX_HTTP_PORT": external_port,
             "MINDMAX_BIND_ADDRESS": "127.0.0.1",
+            "MINDMAX_PUBLIC_URL": f"http://127.0.0.1:{external_port}",
             "MINDMAX_DATABASE_URL": f"postgresql://mindmax:{password}@external-db:5432/mindmax?sslmode=disable",
         })
         try:
@@ -168,11 +222,13 @@ def main():
             compose(external_project, external_env, external_files, "up", "-d", "--no-build", "--wait", "--wait-timeout", "90")
             if not check_status(f"http://127.0.0.1:{external_port}", "/readyz", 200, "ready"):
                 raise RuntimeError("External-database application did not become ready")
+            attachment_persistence(external_project, external_env, external_files,
+                                   f"http://127.0.0.1:{external_port}", postgres_image)
             compose(external_project, external_env, external_files, "down", "--timeout", "10")
             if not database_ready():
                 raise RuntimeError("Stopping the app affected the external database")
             if docker("exec", external_container, "psql", "-U", "postgres", "-d", "mindmax", "-Atc",
-                      "SELECT count(*) FROM public.mindmax_schema_migrations") != "1":
+                      "SELECT count(*) FROM public.mindmax_schema_migrations") != str(len(list((ROOT / "db" / "migrations").glob("*.sql")))):
                 raise RuntimeError("External database migration state was not preserved")
             print("External mode passed: app and migration only; existing database survives app shutdown.", flush=True)
         finally:

@@ -52,8 +52,25 @@ this first version live in the open tab; durable offline recovery is planned.
 If another tab or device saved first, review both versions and keep your work as
 a separate note rather than overwriting the other edit.
 
-Imports, attachments, meetings, AI search, team
-invitations, and password recovery remain planned work.
+After a note is saved, use **Attach file** to add a PDF, PNG, JPEG, GIF, WebP,
+or UTF-8 TXT, Markdown or CSV file. Each file may be up to 25 MiB; limits are
+100 files per note and 1,000 files or 1 GiB per account/workspace. Download an
+attachment from its file list. Files require your session and always download;
+inline previews are planned separately.
+
+Keep the note open during uploads. If an upload fails, use **Retry upload** to
+reuse the selected file safely. Resolve or explicitly discard a pending upload
+before switching notes or signing out. Reloading the page loses the selected
+file; check the attachment list before selecting it again. Files remain attached
+when note text changes. Attachment removal and recovery are later work.
+
+Parent notes can serve as directories for nested notes. Projects that group
+notes and meetings are planned for Phase 7, immediately after the first release.
+For server backups, preserve both PostgreSQL and the attachment directory using
+the [paired backup instructions](docker.md).
+
+Imports, meetings, AI search, team invitations, and password recovery remain
+planned work.
 
 ## Another port or domain
 

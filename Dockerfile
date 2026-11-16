@@ -19,6 +19,7 @@ COPY internal ./internal
 COPY db ./db
 COPY web/embed.go ./web/embed.go
 COPY --from=web-build /src/web/dist ./web/dist
+RUN mkdir /data && chown 65532:65532 /data
 ARG TARGETOS
 ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
@@ -27,6 +28,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 FROM scratch
 COPY --from=go-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=go-build /out/mindmax /mindmax
+COPY --from=go-build --chown=65532:65532 /data /data
 USER 65532:65532
 EXPOSE 9766
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=6 CMD ["/mindmax", "healthcheck"]
