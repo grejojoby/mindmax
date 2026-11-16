@@ -157,7 +157,7 @@ def main():
         for path in scripts:
             if response(base, path.decode("ascii"))[0] != 200:
                 raise RuntimeError("Built application script could not be served")
-        for path in ["/api/v1/notes", "/assets/missing.js", "/.git/config"]:
+        for path in ["/api/v1/nonexistent", "/assets/missing.js", "/.git/config"]:
             if response(base, path)[0] != 404:
                 raise RuntimeError("Unknown or private path was not rejected")
         for _ in range(2):

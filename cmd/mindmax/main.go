@@ -19,6 +19,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/app"
 	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/web"
 )
 
@@ -92,6 +93,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		fmt.Fprintln(output, "Invalid MINDMAX_PUBLIC_URL. Use an HTTPS origin, or HTTP on loopback for development.")
 		return 1
 	}
+	apiRoutes := http.NewServeMux()
+	apiRoutes.Handle("/api/v1/notes", api.RequireSession(notes.New(store.IdentityPool())))
+	apiRoutes.Handle("/api/v1/notes/", api.RequireSession(notes.New(store.IdentityPool())))
+	apiRoutes.Handle("/", api)
 	assets, err := web.Assets()
 	if err != nil {
 		fmt.Fprintln(output, "Web assets are missing. Build the application with scripts/build.sh.")
@@ -103,7 +108,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 			return errors.New("shutting down")
 		}
 		return store.Ready(ctx)
-	}, api)
+	}, apiRoutes)
 	if err != nil {
 		fmt.Fprintln(output, "Web assets are invalid. Rebuild the application.")
 		return 1

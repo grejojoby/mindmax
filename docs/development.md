@@ -1,11 +1,12 @@
 # Run the application
 
-12 November 2026 · Preparatory P1.1 implementation
+16 November 2026 · Application foundation, accounts and first persistent notes
 
 Mindmax builds one Go binary with the React interface embedded. The landing page
-supports first-account setup, sign-in and sign-out. Editable notes and AI
-features are not yet connected to this application. Use the separate
-[editor experiment](../prototypes/server/README.md) for synthetic editing tests.
+supports first-account setup, sign-in and sign-out. Authenticated notes support
+rich text, revision-checked server saves and reopen. The earlier
+[editor experiment](../prototypes/server/README.md) remains separate; offline
+recovery and AI are later work. See the [notes API contract](notes-contract.md).
 
 For a containerized run, follow the [Docker Compose guide](docker.md). It builds
 the same combined application and offers bundled or external PostgreSQL.
@@ -105,6 +106,7 @@ npm --prefix web test
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.test_smoke -v
 python3 scripts/smoke.py
 python3 scripts/auth_smoke.py
+python3 scripts/notes_smoke.py
 ```
 
 For the smoke test, Python 3 and a running Docker engine are required. Set

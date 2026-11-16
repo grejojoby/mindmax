@@ -1,0 +1,254 @@
+package notes
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/url"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+func validUUID(s string) bool {
+	if len(s) != 36 || s[8] != '-' || s[13] != '-' || s[18] != '-' || s[23] != '-' {
+		return false
+	}
+	_, err := hex.DecodeString(strings.ReplaceAll(s, "-", ""))
+	return err == nil
+}
+func strictJSON(b []byte, dst any) error {
+	if !utf8.Valid(b) {
+		return errors.New("invalid UTF-8")
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(dst); err != nil {
+		return err
+	}
+	if d.Decode(new(any)) != io.EOF {
+		return errors.New("expected one JSON value")
+	}
+	return nil
+}
+
+type documentNode struct {
+	Type    string                     `json:"type"`
+	Attrs   map[string]json.RawMessage `json:"attrs,omitempty"`
+	Content []documentNode             `json:"content,omitempty"`
+	Text    *string                    `json:"text,omitempty"`
+	Marks   []documentMark             `json:"marks,omitempty"`
+}
+type documentMark struct {
+	Type  string                     `json:"type"`
+	Attrs map[string]json.RawMessage `json:"attrs,omitempty"`
+}
+
+func validateDocument(raw json.RawMessage) error {
+	var root documentNode
+	if err := strictJSON(raw, &root); err != nil {
+		return err
+	}
+	ids := map[string]bool{}
+	nodes, text := 0, 0
+	var walk func(documentNode, int, string) bool
+	walk = func(n documentNode, depth int, parent string) bool {
+		if n.Type != "text" && n.Text != nil {
+			return false
+		}
+		nodes++
+		if depth > 32 || nodes > 5000 {
+			return false
+		}
+		inline := n.Type == "text" || n.Type == "hardBreak"
+		switch parent {
+		case "":
+			if n.Type != "doc" {
+				return false
+			}
+		case "doc", "blockquote", "listItem", "taskItem":
+			if inline || n.Type == "doc" || n.Type == "listItem" || n.Type == "taskItem" {
+				return false
+			}
+		case "paragraph", "heading":
+			if !inline {
+				return false
+			}
+		case "codeBlock":
+			if n.Type != "text" || len(n.Marks) > 0 {
+				return false
+			}
+		case "bulletList", "orderedList":
+			if n.Type != "listItem" {
+				return false
+			}
+		case "taskList":
+			if n.Type != "taskItem" {
+				return false
+			}
+		default:
+			return false
+		}
+		allowed := map[string]bool{}
+		switch n.Type {
+		case "doc":
+			if len(n.Attrs) != 0 || len(n.Content) == 0 {
+				return false
+			}
+		case "text":
+			if n.Text == nil || *n.Text == "" || strings.ContainsRune(*n.Text, 0) || len(n.Content) > 0 || len(n.Attrs) > 0 {
+				return false
+			}
+			text += utf8.RuneCountInString(*n.Text)
+			if text > 200000 {
+				return false
+			}
+		case "hardBreak":
+			if len(n.Attrs) > 0 || len(n.Content) > 0 || n.Text != nil {
+				return false
+			}
+		case "paragraph", "heading", "blockquote", "listItem", "bulletList", "orderedList", "codeBlock", "horizontalRule", "taskList", "taskItem":
+			allowed["id"] = true
+			var id string
+			if json.Unmarshal(n.Attrs["id"], &id) != nil || !validUUID(id) || ids[strings.ToLower(id)] {
+				return false
+			}
+			ids[strings.ToLower(id)] = true
+			if n.Text != nil {
+				return false
+			}
+			switch n.Type {
+			case "heading":
+				allowed["level"] = true
+				var level int
+				if json.Unmarshal(n.Attrs["level"], &level) != nil || level < 1 || level > 3 {
+					return false
+				}
+			case "orderedList":
+				allowed["start"] = true
+				if v, ok := n.Attrs["start"]; ok {
+					var start int
+					if json.Unmarshal(v, &start) != nil || start < 1 || start > 2147483647 {
+						return false
+					}
+				}
+				allowed["type"] = true
+				if v, ok := n.Attrs["type"]; ok && string(v) != "null" {
+					return false
+				}
+			case "codeBlock":
+				allowed["language"] = true
+				if v, ok := n.Attrs["language"]; ok && string(v) != "null" {
+					var language string
+					if json.Unmarshal(v, &language) != nil || len(language) > 100 || strings.ContainsFunc(language, unicode.IsControl) {
+						return false
+					}
+				}
+			case "taskItem":
+				allowed["checked"] = true
+				var checked bool
+				if v, ok := n.Attrs["checked"]; !ok || string(v) == "null" || json.Unmarshal(v, &checked) != nil {
+					return false
+				}
+			}
+			if n.Type == "horizontalRule" && len(n.Content) > 0 {
+				return false
+			}
+			if (n.Type == "bulletList" || n.Type == "orderedList" || n.Type == "taskList" || n.Type == "blockquote" || n.Type == "listItem" || n.Type == "taskItem") && len(n.Content) == 0 {
+				return false
+			}
+			if (n.Type == "listItem" || n.Type == "taskItem") && n.Content[0].Type != "paragraph" {
+				return false
+			}
+		default:
+			return false
+		}
+		for k := range n.Attrs {
+			if !allowed[k] {
+				return false
+			}
+		}
+		if n.Type != "text" && len(n.Marks) > 0 {
+			return false
+		}
+		seen := map[string]bool{}
+		for _, m := range n.Marks {
+			if seen[m.Type] {
+				return false
+			}
+			seen[m.Type] = true
+			switch m.Type {
+			case "bold", "italic", "strike", "code", "underline":
+				if len(m.Attrs) > 0 {
+					return false
+				}
+			case "link":
+				var href string
+				if json.Unmarshal(m.Attrs["href"], &href) != nil || !safeLink(href) {
+					return false
+				}
+				for k, v := range m.Attrs {
+					var value string
+					if string(v) == "null" && (k == "target" || k == "rel" || k == "class") {
+						continue
+					}
+					if json.Unmarshal(v, &value) != nil {
+						return false
+					}
+					switch k {
+					case "href":
+					case "target":
+						if value != "_blank" && value != "_self" {
+							return false
+						}
+					case "rel":
+						for _, part := range strings.Fields(value) {
+							if part != "noopener" && part != "noreferrer" && part != "nofollow" {
+								return false
+							}
+						}
+					case "class":
+						if value != "" {
+							return false
+						}
+					default:
+						return false
+					}
+				}
+			default:
+				return false
+			}
+		}
+		for _, child := range n.Content {
+			if !walk(child, depth+1, n.Type) {
+				return false
+			}
+		}
+		return true
+	}
+	if !walk(root, 1, "") {
+		return errors.New("unsupported or invalid document")
+	}
+	return nil
+}
+func safeLink(s string) bool {
+	if s == "" || len(s) > 4096 || strings.TrimSpace(s) != s || strings.ContainsAny(s, "\\") || strings.ContainsFunc(s, unicode.IsControl) {
+		return false
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.User != nil {
+		return false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https", "http":
+		return u.Host != ""
+	case "mailto", "tel":
+		return u.Opaque != ""
+	case "":
+		return u.Host == "" && !strings.HasPrefix(s, "//")
+	default:
+		return false
+	}
+}

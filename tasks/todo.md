@@ -40,6 +40,12 @@ not qualify the release or close the P1.1 dependency gate. See the
   PostgreSQL, API and browser checks. Upstream qualification remains open.
 
 - [ ] P1.3 — Create and save one rich note end to end. Acceptance: stable note/block IDs, validated document schema, expected revision, and idempotent save. Verify: API/editor flow and duplicate/stale-save tests. Depends: P1.2. Likely area: internal/notes, web/editor, note migration/tests.
+
+  Implemented at the user's request on 16 November: authenticated rich notes,
+  stable block IDs, server saves, bounded retry receipts and conflict recovery.
+  [Verification](../docs/evaluations/persistent-notes.md) records database and
+  browser checks. Release qualification and upstream Phase 0 gates remain open.
+
 - [ ] P1.4 — Navigate and organize notes. Acceptance: nested pages, favorites, recent notes, keyboard navigation, moves that reject cycles. Verify: hierarchy integration tests and narrow-screen/keyboard walkthrough. Depends: P1.3. Likely area: internal/notes/tree, web/navigation, tree tests.
 - [ ] P1.5 — Attach and retrieve a private file. Acceptance: authenticated upload/download, quotas, MIME validation, no executable inline content, and no cross-account blob access. Verify: upload size/type failures and forged attachment-ID tests. Depends: P1.3. Likely area: internal/files, web/attachments, file tests.
 - [ ] P1.6 — Restore a note revision and recover deleted notes. Acceptance: bounded revision history, trash, restore, and predictable hierarchy behavior. Verify: restoration tests across attachment references and permissions. Depends: P1.3, P1.5. Likely area: internal/notes/revisions, web/history, revision tests.

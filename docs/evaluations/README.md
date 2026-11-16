@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 12 November 2026 · Evaluation tools and application foundation; no production release qualification
+Updated 16 November 2026 · Application, accounts and first persistent notes; no production release qualification
 
 The design package preceded implementation. Evaluation tools and the preparatory
 application foundation were built in isolated branches with independent review.
@@ -11,8 +11,10 @@ The [runnable application](../development.md) now serves a responsive welcome sh
 with a real readiness check. Explicit PostgreSQL migrations, clean-checkout builds,
 transaction/concurrency checks and database interruption recovery are verified.
 See the [P1.1 record](application-foundation.md). The landing page now provides
-[account setup, sign-in and sign-out](account-onboarding.md). Persistent app notes
-remain pending; the earlier editor remains a separate disposable experiment.
+[account setup, sign-in and sign-out](account-onboarding.md). The first
+[persistent notes workflow](persistent-notes.md) adds authenticated rich editing,
+server saves and conflict recovery. The earlier editor remains a separate
+disposable experiment.
 
 The requested [Docker Compose setup](../docker.md) now packages that foundation
 in one combined application image, with bundled or external PostgreSQL.
@@ -82,9 +84,9 @@ provider-specific approval gates remain open. All owned benchmark containers and
 anonymous volumes were removed. The interrupted/incomplete attempt is preserved
 separately and never presented as a completed benchmark.
 
-P1.2 account setup and sessions now have implementation evidence; its upstream
-qualification dependency remains open. The next application slice is P1.3
-persistent notes. Search optimization and real multilingual evaluation can
+P1.2 accounts and P1.3 persistent notes now have implementation evidence; upstream
+qualification dependencies remain open. The next application slice is P1.4 nested
+notes and navigation. Search optimization and real multilingual evaluation can
 continue independently; their failed/unmeasured gates still apply. The native
 keyboard/usability check and private corpus collection require human evidence.
 Projects remain Phase 7, first after the initial release and before Apple native

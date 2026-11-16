@@ -27,7 +27,9 @@ The [application foundation](docs/development.md) now builds a Go binary with an
 embedded responsive React shell, explicit PostgreSQL migrations, and separate
 liveness/readiness checks. Its clean-checkout build and disposable database tests
 pass. The landing page now provides first-account setup, sign-in and sign-out.
-Note persistence, meetings and in-app AI remain the next application phases.
+The first persistent-notes workflow adds rich text and revision-checked server
+saves; see [getting started](docs/getting-started.md). Nested notes, meetings and
+in-app AI remain later application phases.
 See the [current implementation status](docs/evaluations/README.md) for
 completed work and remaining gates.
 

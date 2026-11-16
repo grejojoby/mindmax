@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"mime"
 	"net"
 	"net/http"
 	"net/mail"
@@ -74,13 +73,7 @@ func New(pool *pgxpool.Pool, publicURL string) (*Handler, error) {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h.secure {
-		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	if !h.hosts[r.Host] {
-		fail(w, 403, "Use the configured Mindmax address.")
+	if !h.browserGuard(w, r) {
 		return
 	}
 	path := r.URL.Path
@@ -100,14 +93,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 405, "Method not allowed.")
 			return
 		}
-		origin := r.Header.Get("Origin")
-		if !h.origins[origin] || (r.Header.Get("Sec-Fetch-Site") != "" && r.Header.Get("Sec-Fetch-Site") != "same-origin" && r.Header.Get("Sec-Fetch-Site") != "none") {
-			fail(w, 403, "Reload Mindmax at its configured address and try again.")
-			return
-		}
-		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if err != nil || media != "application/json" {
-			fail(w, 415, "Send application/json.")
+		if !h.mutationGuard(w, r) {
 			return
 		}
 	}

@@ -6,8 +6,8 @@ container. Choose bundled PostgreSQL or an existing PostgreSQL server. A short-l
 completes successfully. The current application needs no Redis, vector database
 service, separate web server or AI worker.
 
-This packages the current application with account setup, sign-in and sign-out.
-Editable notes and meeting processing are still separate implementation tasks. This is not
+This packages the current application with accounts and persistent rich notes.
+Meeting processing remains a later implementation task. This is not
 the final production release or a capacity qualification.
 
 ## Bundled PostgreSQL
