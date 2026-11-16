@@ -23,10 +23,19 @@ For a native build, set `MINDMAX_DATABASE_URL` as described in
 ## What you can use now
 
 After signing in, choose **New note**. Add a title and start writing. Use the
-formatting toolbar for headings, lists, checkboxes, links and text formatting.
+slash menu for headings, lists, checkboxes, links and text formatting: type `/`
+at the start of a line or after a space, then type a command name. Use the arrow
+keys and Enter, or select a command with the pointer. Escape dismisses the menu.
+Ordinary slashes in URLs and code keep their normal behavior. Bold and italic
+keyboard shortcuts also work.
 The app saves after a short pause; **Save** also sends the current changes.
 Wait for **Saved to server** before closing the page. Saved notes appear in the
 sidebar and can be reopened after a browser or server restart.
+
+Hover over **Download** to choose **JSON**, **Markdown**, or **Text**. Click or
+tap also opens the menu; keyboard users can open it with Enter or an arrow key,
+choose a format with the arrows and Enter, and close it with Escape. Downloads
+include your current edits even if the server has not saved them yet.
 
 Use **All notes** to browse the hierarchy. The arrow beside a note expands its
 children; selecting its title opens it. Parent names in the breadcrumb open the
