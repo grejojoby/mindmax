@@ -1,0 +1,58 @@
+# Nested notes and navigation
+
+16 November 2026 · P1.4 implementation contract
+
+Follow the existing notes mockup and storyboard, adding personal nested notes,
+favorites, recent notes and safe moves. Projects remain Phase 7. Note content,
+save revisions and latest mutation receipts retain the P1.3 contract.
+
+Navigation metadata is separate from content revisions. All requests use the
+existing session/Host/Origin/JSON boundary and server-derived owner/workspace.
+Other-account IDs and destinations return 404 without identifying the note.
+
+NavigationItem is `{id,title,revision,updatedAt,parentId:null|UUID,favorite:boolean}`.
+
+- `GET /api/v1/navigation?parentId=root|UUID&cursor=UUID` lists direct children
+  (default root), at most 50, UUID ascending, `{items,nextCursor}`.
+- `GET /api/v1/navigation?view=favorites&cursor=UUID` lists favorites with the same
+  pagination. `view=recent` returns the latest 50 explicitly opened notes ordered
+  by last-open time descending, UUID as tie-breaker, nextCursor null.
+- `GET /api/v1/navigation/{UUID}` returns `{item,ancestors:NavigationItem[]}` with
+  ancestors ordered root to parent, at most 31. Roots have no ancestors.
+- `PATCH /api/v1/navigation/{UUID}` with `{expectedParentId:null|UUID,parentId:null|UUID}`
+  moves a saved note and its subtree. Return `{item,ancestors}`. Reject self/descendant
+  destinations and resulting depth over 32 (422). Compare expectedParentId under
+  lock; concurrent divergent moves return 409. Replaying the already-current
+  destination succeeds without another change.
+- `PUT /api/v1/navigation/{UUID}/favorite` with `{favorite:boolean}` sets favorite
+  idempotently and returns `{item,ancestors}`.
+- `POST /api/v1/navigation/{UUID}/view` with `{}` records opened time and returns
+  `{ok:true}`. Merely listing a note does not change recent history.
+
+Errors use `{error:string}`: 400 invalid query/ID, 401 unauthenticated, 403 browser
+boundary, 404 unknown/forbidden note or destination, 409 stale move, 422 invalid
+body/cycle/depth, 503 unavailable. Metadata request bodies are at most 4 KiB.
+Membership locks serialize hierarchy mutations with content writes and membership
+revocation. Parent traversal is owner/workspace scoped and bounded in depth/time.
+Existing notes migrate as root notes, not favorites, with no recent-open time.
+
+## Reviewed interaction flow
+
+1. Sidebar modes: All notes, Favorites, Recent. All notes shows a lazily expanded
+   hierarchy, with explicit Load more at each loaded level. Expand/collapse has a
+   named button and aria-expanded; ordinary note titles remain opening buttons.
+2. Opening a note shows its ancestor breadcrumb and records a recent visit. These
+   ancillary failures do not discard note content. Breadcrumb buttons open parents.
+3. A saved note offers Add/Remove favorite and Move. Unsaved new notes first save.
+   Moving uses a dialog with a paginated folder-style destination browser, Root
+   destination, breadcrumb/back navigation and explicit Move here/Cancel actions.
+   Do not require users to enter UUIDs. Invalid moves show a useful error, retain
+   the dialog and leave the hierarchy unchanged.
+4. Existing unsaved-edit, in-flight save, conflict and sign-out protections remain.
+   A metadata operation never replaces the edited document or changes its revision.
+5. Keyboard Tab reaches every control; Enter/Space activates it. Arrow keys and
+   Home/End navigate visible note entries without overriding editing shortcuts.
+   Mobile uses the existing accessible notes drawer; modes and dialog fit 320px.
+
+This slice does not add sharing, inherited permissions, project membership or
+offline hierarchy changes. Favorites and recent visits belong to the current owner.
