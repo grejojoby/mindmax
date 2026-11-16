@@ -11,6 +11,8 @@ Start with [the visual gallery and storyboard](index.html). It is a local review
 - [Interaction specification](interaction-spec.md)
 - [Design tokens and image review](design-system.md)
 - [Image generation prompts](prompts.md)
+- [Compact editor mockup](editor-refinement.html) and [storyboard](editor-refinement.md)
+- [Notion editing reference study and its limits](notion-reference-study.md)
 
 The five images are separate full-size references. Generated navigation/type variations are corrected in the design system. The storyboard covers first-release journeys and a separate future Projects flow: project → nested notes and meetings → scoped search.
 

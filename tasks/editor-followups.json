@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "state": "draft",
+  "issues": [
+    {
+      "id": "UI1.1",
+      "title": "[UI1.1] Add contextual selection formatting",
+      "body": "<!-- mindmax-task:UI1.1 -->\n\n## Goal\n\nAdd contextual selection formatting while preserving the existing notes experience.\n\nLater editor enhancement. This does not expand the first-release scope or change delivery order: private attachments (P1.5) remain the next application slice, and Projects (P7) remain the first post-release phase.\n\nBefore implementation, produce and review a storyboard covering desktop, mobile, keyboard, focus, and cancellation states.\n\n## Acceptance criteria\n\n- [ ] Selecting text exposes a contextual formatting bubble with bold, italic, strikethrough, inline code, and link actions; controls show applicable state and have accessible names.\n- [ ] Applying, toggling, or canceling a mark preserves the intended text selection and unrelated content; link entry validates and safely handles the destination.\n- [ ] Keyboard access, Escape dismissal, undo and redo work without losing content; do not intercept active IME composition.\n- [ ] The bubble remains usable near viewport edges, at 320px, and with touch or keyboard; buttons have visible focus and 44px touch targets.\n\n## Verification\n\n- [ ] Exercise mouse, keyboard, touch, collapsed/multiblock selections, link edits, and undo/redo in browser tests; assert selected text and surrounding content survive.\n- [ ] Test Hindi/Devanagari composition with a native IME and record the environment and outcome; verify save/reload preserves marks.\n\n## Dependencies\n\n[P1.3](https://github.com/grejojoby/mindmax/issues/12)\n\n## Sources\n\n[Editor refinement storyboard](https://github.com/grejojoby/mindmax/blob/main/docs/design/editor-refinement.md), [Notion reference study](https://github.com/grejojoby/mindmax/blob/main/docs/design/notion-reference-study.md), [design system](https://github.com/grejojoby/mindmax/blob/main/docs/design/design-system.md).\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "scope": "later-editor-enhancement",
+      "dependencies": [
+        "P1.3"
+      ]
+    },
+    {
+      "id": "UI1.2",
+      "title": "[UI1.2] Add block handles and safe reordering",
+      "body": "<!-- mindmax-task:UI1.2 -->\n\n## Goal\n\nAdd block handles and safe reordering while preserving the existing notes experience.\n\nLater editor enhancement. This does not expand the first-release scope or change delivery order: private attachments (P1.5) remain the next application slice, and Projects (P7) remain the first post-release phase.\n\nBefore implementation, produce and review a storyboard covering desktop, mobile, keyboard, focus, and cancellation states.\n\n## Acceptance criteria\n\n- [ ] Show contextual block handles and provide an accessible keyboard alternative to move blocks without requiring drag gestures.\n- [ ] Reordering preserves each existing block UUID, text, marks, nesting and list structure; invalid targets are rejected without changing content.\n- [ ] Undo and redo restore the original and moved order respectively; saves and reloads preserve the order and identities, including failed or conflicting saves.\n- [ ] Handle focus, cancellation, touch targets, and narrow viewports are specified in the reviewed storyboard.\n\n## Verification\n\n- [ ] Browser tests cover drag and keyboard movement, nested lists, boundary moves, cancel, undo/redo, and UUID/content equality before and after moves.\n- [ ] Integration tests verify persisted order and UUIDs after save/reload, and that failure/conflict does not silently discard edits.\n\n## Dependencies\n\n[P1.3](https://github.com/grejojoby/mindmax/issues/12), [P1.4](https://github.com/grejojoby/mindmax/issues/13)\n\n## Sources\n\n[Editor refinement storyboard](https://github.com/grejojoby/mindmax/blob/main/docs/design/editor-refinement.md), [Notion reference study](https://github.com/grejojoby/mindmax/blob/main/docs/design/notion-reference-study.md), [design system](https://github.com/grejojoby/mindmax/blob/main/docs/design/design-system.md).\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "scope": "later-editor-enhancement",
+      "dependencies": [
+        "P1.3",
+        "P1.4"
+      ]
+    },
+    {
+      "id": "UI1.3",
+      "title": "[UI1.3] Add touch-first block insertion",
+      "body": "<!-- mindmax-task:UI1.3 -->\n\n## Goal\n\nAdd touch-first block insertion while preserving the existing notes experience.\n\nLater editor enhancement. This does not expand the first-release scope or change delivery order: private attachments (P1.5) remain the next application slice, and Projects (P7) remain the first post-release phase.\n\nBefore implementation, produce and review a storyboard covering desktop, mobile, keyboard, focus, and cancellation states.\n\n## Acceptance criteria\n\n- [ ] Provide a discoverable touch-first insert control that opens the same supported command registry as the slash menu; unavailable commands are not presented as working.\n- [ ] Insert at the intended caret or block position without losing existing content or selection; cancel returns focus and preserves the draft.\n- [ ] Controls and menu choices meet 44px touch targets, expose accessible names and state, and work with keyboard and screen readers.\n- [ ] Keep the control and menu usable at 320px and when the visual viewport changes as the on-screen keyboard opens or closes; avoid obscuring the caret.\n\n## Verification\n\n- [ ] Browser tests compare menu options with the slash command registry, execute and cancel insertion, and verify content and undo/redo.\n- [ ] Record touch and keyboard viewport checks on a real mobile browser, plus screen-reader and keyboard navigation results.\n\n## Dependencies\n\n[P1.3](https://github.com/grejojoby/mindmax/issues/12)\n\n## Sources\n\n[Editor refinement storyboard](https://github.com/grejojoby/mindmax/blob/main/docs/design/editor-refinement.md), [Notion reference study](https://github.com/grejojoby/mindmax/blob/main/docs/design/notion-reference-study.md), [design system](https://github.com/grejojoby/mindmax/blob/main/docs/design/design-system.md).\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "scope": "later-editor-enhancement",
+      "dependencies": [
+        "P1.3"
+      ]
+    }
+  ]
+}
