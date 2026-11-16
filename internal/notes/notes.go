@@ -1,0 +1,254 @@
+// Package notes stores bounded, versioned editor documents for a session owner.
+package notes
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Handler struct{ pool *pgxpool.Pool }
+
+func New(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
+
+type Summary struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	Revision  int64     `json:"revision"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+type Note struct {
+	Summary
+	SchemaVersion int             `json:"schemaVersion"`
+	Content       json.RawMessage `json:"content"`
+}
+type saveInput struct {
+	MutationID       string          `json:"mutationId"`
+	ExpectedRevision int64           `json:"expectedRevision"`
+	Title            string          `json:"title"`
+	SchemaVersion    int             `json:"schemaVersion"`
+	Content          json.RawMessage `json:"content"`
+}
+
+func reply(w http.ResponseWriter, status int, v any) {
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+func failure(w http.ResponseWriter, status int, message string) {
+	reply(w, status, map[string]string{"error": message})
+}
+func unavailable(w http.ResponseWriter) { failure(w, 503, "Notes are unavailable. Try again shortly.") }
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	p, ok := identity.PrincipalFromContext(r.Context())
+	if !ok {
+		failure(w, 401, "Sign in to continue.")
+		return
+	}
+	base := r.URL.Path == "/api/v1/notes"
+	id := strings.TrimPrefix(r.URL.Path, "/api/v1/notes/")
+	if !base && (!strings.HasPrefix(r.URL.Path, "/api/v1/notes/") || !validUUID(id)) {
+		failure(w, 400, "Invalid note ID.")
+		return
+	}
+	if (base && r.Method != "GET") || (!base && r.Method != "GET" && r.Method != "PUT") {
+		if base {
+			w.Header().Set("Allow", "GET")
+		} else {
+			w.Header().Set("Allow", "GET, PUT")
+		}
+		failure(w, 405, "Method not allowed.")
+		return
+	}
+	if base {
+		q := r.URL.Query()
+		cursor := q.Get("cursor")
+		if (cursor != "" && !validUUID(cursor)) || len(q["cursor"]) > 1 {
+			failure(w, 400, "Invalid note cursor.")
+			return
+		}
+		if h.pool == nil {
+			unavailable(w)
+			return
+		}
+		h.list(w, r, p, cursor)
+		return
+	}
+	if r.Method == "GET" {
+		if h.pool == nil {
+			unavailable(w)
+			return
+		}
+		h.get(w, r, p, id)
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		var large *http.MaxBytesError
+		if errors.As(err, &large) {
+			failure(w, 413, "Note exceeds the request limit.")
+		} else {
+			failure(w, 422, "Invalid note request.")
+		}
+		return
+	}
+	var fields map[string]json.RawMessage
+	if strictJSON(raw, &fields) != nil {
+		failure(w, 422, "Invalid note request.")
+		return
+	}
+	for _, key := range []string{"mutationId", "expectedRevision", "title", "schemaVersion", "content"} {
+		if value, ok := fields[key]; !ok || string(value) == "null" {
+			failure(w, 422, "Missing note fields.")
+			return
+		}
+	}
+	var in saveInput
+	if strictJSON(raw, &in) != nil || !validUUID(in.MutationID) || in.ExpectedRevision < 0 || in.ExpectedRevision >= 9007199254740991 || in.SchemaVersion != 1 || !utf8.ValidString(in.Title) || strings.ContainsRune(in.Title, 0) || utf8.RuneCountInString(in.Title) > 300 || validateDocument(in.Content) != nil {
+		failure(w, 422, "The note contains invalid or unsupported content.")
+		return
+	}
+	// Decode and re-encode JSON so insignificant whitespace and object key order do
+	// not turn a transport retry into a different mutation payload.
+	var content any
+	_ = json.Unmarshal(in.Content, &content)
+	in.Content, _ = json.Marshal(content)
+	in.MutationID = strings.ToLower(in.MutationID)
+	canonical, _ := json.Marshal(in)
+	hash := sha256.Sum256(canonical)
+	if h.pool == nil {
+		unavailable(w)
+		return
+	}
+	h.save(w, r, p, strings.ToLower(id), in, hash[:])
+}
+
+const noteColumns = `id::text,title,revision,updated_at,schema_version,content`
+
+func scanNote(row pgx.Row) (Note, error) {
+	var n Note
+	err := row.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content)
+	n.UpdatedAt = n.UpdatedAt.UTC()
+	return n, err
+}
+func (h *Handler) get(w http.ResponseWriter, r *http.Request, p identity.Principal, id string) {
+	n, err := scanNote(h.pool.QueryRow(r.Context(), `SELECT `+noteColumns+` FROM public.mindmax_notes n WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)`, id, p.UserID, p.WorkspaceID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		failure(w, 404, "Note not found.")
+		return
+	}
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	reply(w, 200, map[string]any{"note": n})
+}
+func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Principal, cursor string) {
+	var after any
+	if cursor != "" {
+		after = cursor
+	}
+	rows, err := h.pool.Query(r.Context(), `SELECT id::text,title,revision,updated_at FROM public.mindmax_notes n WHERE owner_id=$1 AND workspace_id=$2 AND ($3::uuid IS NULL OR id>$3::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY id LIMIT 51`, p.UserID, p.WorkspaceID, after)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	defer rows.Close()
+	notes := make([]Summary, 0, 50)
+	for rows.Next() {
+		var n Summary
+		if rows.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt) != nil {
+			unavailable(w)
+			return
+		}
+		n.UpdatedAt = n.UpdatedAt.UTC()
+		notes = append(notes, n)
+	}
+	if rows.Err() != nil {
+		unavailable(w)
+		return
+	}
+	var next *string
+	if len(notes) > 50 {
+		notes = notes[:50]
+		last := notes[49].ID
+		next = &last
+	}
+	reply(w, 200, map[string]any{"notes": notes, "nextCursor": next})
+}
+func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Principal, id string, in saveInput, hash []byte) {
+	ctx := r.Context()
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	defer tx.Rollback(ctx)
+	// A row lock serializes creation as well as updates for this member. A
+	// concurrent membership deletion must finish before this authorization, or
+	// wait for the authorized write to commit.
+	var member string
+	err = tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, p.UserID, p.WorkspaceID).Scan(&member)
+	if errors.Is(err, pgx.ErrNoRows) {
+		failure(w, 401, "Your session has expired. Sign in again.")
+		return
+	}
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	var n Note
+	var owner, workspace, mutation string
+	var receipt []byte
+	err = tx.QueryRow(ctx, `SELECT `+noteColumns+`,owner_id,workspace_id,latest_mutation_id::text,latest_payload_hash FROM public.mindmax_notes WHERE id=$1 FOR UPDATE`, id).Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content, &owner, &workspace, &mutation, &receipt)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		unavailable(w)
+		return
+	}
+	if err == nil {
+		n.UpdatedAt = n.UpdatedAt.UTC()
+		if owner != p.UserID || workspace != p.WorkspaceID {
+			failure(w, 404, "Note not found.")
+			return
+		}
+		if mutation == in.MutationID {
+			if !bytes.Equal(receipt, hash) {
+				failure(w, 409, "This save identifier was already used for different content.")
+				return
+			}
+			reply(w, 200, map[string]any{"note": n})
+			return
+		}
+		if n.Revision != in.ExpectedRevision {
+			reply(w, 409, map[string]any{"error": "The server has a newer version of this note.", "note": n})
+			return
+		}
+		n, err = scanNote(tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET title=$2,schema_version=$3,content=$4,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$5,latest_payload_hash=$6 WHERE id=$1 RETURNING `+noteColumns, id, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash))
+	} else {
+		if in.ExpectedRevision != 0 {
+			failure(w, 404, "Note not found.")
+			return
+		}
+		n, err = scanNote(tx.QueryRow(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,$4,$5,$6,1,$7,$8) ON CONFLICT(id) DO NOTHING RETURNING `+noteColumns, id, p.UserID, p.WorkspaceID, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash))
+		if errors.Is(err, pgx.ErrNoRows) {
+			failure(w, 404, "Note not found.")
+			return
+		}
+	}
+	if err != nil || tx.Commit(ctx) != nil {
+		unavailable(w)
+		return
+	}
+	reply(w, 200, map[string]any{"note": n})
+}

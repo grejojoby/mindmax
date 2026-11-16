@@ -24,7 +24,7 @@ def require(condition, description):
         raise RuntimeError(description)
 
 
-def request(base, path, data=None, cookie=None, origin=True, host=None):
+def request(base, path, data=None, cookie=None, origin=True, host=None, method=None):
     headers = {}
     if data is not None:
         headers["Content-Type"] = "application/json"
@@ -36,7 +36,7 @@ def request(base, path, data=None, cookie=None, origin=True, host=None):
         headers["Host"] = host
     req = urllib.request.Request(
         base + path, data=None if data is None else json.dumps(data).encode(),
-        headers=headers,
+        headers=headers, method=method,
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:

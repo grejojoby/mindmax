@@ -87,7 +87,7 @@ func TestMigrationsIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
-		if _, err := s.pool.Exec(cleanup, `DROP TABLE IF EXISTS public.mindmax_sessions, public.mindmax_auth_limits, public.mindmax_memberships, public.mindmax_workspaces, public.mindmax_users, public.mindmax_installation, public.mindmax_metadata, public.mindmax_schema_migrations`); err != nil {
+		if _, err := s.pool.Exec(cleanup, `DROP TABLE IF EXISTS public.mindmax_notes, public.mindmax_sessions, public.mindmax_auth_limits, public.mindmax_memberships, public.mindmax_workspaces, public.mindmax_users, public.mindmax_installation, public.mindmax_metadata, public.mindmax_schema_migrations`); err != nil {
 			t.Errorf("clean up test tables: %v", err)
 		}
 	})
