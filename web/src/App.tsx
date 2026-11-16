@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react';
+const Notes = lazy(() => import('./notes/Notes').then(module => ({ default: module.Notes })));
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { checkReadiness } from './readiness';
 import { setupPasswordFeedback } from './password';
@@ -107,12 +109,14 @@ export function App() {
   };
   const signedIn = session?.user && session.workspace;
 
+  if (signedIn) return <Suspense fallback={<p role="status">Loading notes…</p>}><Notes user={session.user!.name} workspace={session.workspace!.name} onSignOut={() => void signOut()} signOutError={error} pending={pending} /></Suspense>;
+
   return <div className="app-shell">
     <a className="skip-link" href="#workspace">Skip to content</a>
     <aside className="sidebar" aria-label="Workspace sidebar">
       <div className="brand"><span className="brand-mark" aria-hidden="true">m</span>Mindmax</div>
       <nav aria-label="Main navigation"><p className="current-location" aria-current="page">Getting started</p></nav>
-      <div className="sidebar-note"><p>Your space, taking shape.</p><p>Notes and meetings will follow account setup.</p></div>
+      <div className="sidebar-note"><p>Your space, taking shape.</p><p>Your notes are available after account setup.</p></div>
     </aside>
     <div className="workspace-frame">
       <header className="topbar"><span>Getting started</span><span className="phase-label">{ready === null ? 'Checking server…' : ready ? 'Server connected' : 'Server unavailable'}</span></header>
@@ -121,23 +125,12 @@ export function App() {
           <h1 ref={heading} tabIndex={-1}>Could not connect.</h1>
           <p className="introduction" role="alert">{error}</p>
           <button onClick={() => { focusAfterTransition.current = true; void refresh(); }}>Try again</button>
-        </> : signedIn ? <>
-          <p className="eyebrow">Getting started</p>
-          <h1 ref={heading} tabIndex={-1}>Welcome, {session.user!.name}.</h1>
-          <p className="introduction">Your account and workspace are ready.</p>
-          <section className="account-list" aria-label="Account readiness">
-            <p>✓ &nbsp; Account created · {session.user!.email}</p>
-            <p>✓ &nbsp; Workspace ready · {session.workspace!.name}</p>
-          </section>
-          <p className="upcoming">Notes, imports, meetings and AI features are coming later.</p>
-          {error && <p className="error" role="alert">{error}</p>}
-          <button className="secondary-button" disabled={pending} onClick={() => void signOut()}>{pending ? 'Signing out…' : 'Sign out'}</button>
         </> : session.setupRequired && !setup ? <>
           <p className="eyebrow">Getting started</p>
           <h1 ref={heading} tabIndex={-1}>A quieter place for your work.</h1>
           <p className="introduction">Create your account and workspace to get started with Mindmax.</p>
           <button onClick={() => { focusAfterTransition.current = true; setSetup(true); }}>Create your account</button>
-          <p className="upcoming">Notes, imports, meetings and AI features are coming later.</p>
+          <p className="upcoming">Notes will be ready after account setup.</p>
         </> : <>
           <p className="eyebrow">Getting started{setup ? ' / Account setup' : ''}</p>
           <h1 ref={heading} tabIndex={-1}>{setup ? 'Create your account' : 'Welcome back.'}</h1>
