@@ -46,6 +46,14 @@ not qualify the release or close the P1.1 dependency gate. See the
   [Verification](../docs/evaluations/persistent-notes.md) records database and
   browser checks. Release qualification and upstream Phase 0 gates remain open.
 
+  The 16 November [editor refinement](../docs/evaluations/editor-refinement.md)
+  adds compact spacing, borderless writing, slash commands and a single
+  JSON/Markdown/Text download control. The bounded
+  [Notion UI study](../docs/design/notion-reference-study.md) records observed
+  behavior and limitations. [Later editor tasks](editor-followups.json) cover
+  selection formatting, block reordering and touch insertion separately;
+  P1.5 remains next and Projects remain the first post-release phase.
+
 - [ ] P1.4 — Navigate and organize notes. Acceptance: nested pages, favorites, recent notes, keyboard navigation, moves that reject cycles. Verify: hierarchy integration tests and narrow-screen/keyboard walkthrough. Depends: P1.3. Likely area: internal/notes/tree, web/navigation, tree tests.
 
   Implemented on 16 November: nested personal notes, lazy paginated hierarchy,

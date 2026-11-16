@@ -18,14 +18,14 @@ The generated references establish the composition; the interaction specificatio
 | Secondary text | `#62666A`; verify contrast on every surface |
 | Accent | Muted blue `#41647B`; white text for primary controls |
 | Dividers | `#DDDCD6`, one pixel; no decorative shadows |
-| Focus | Two-pixel accent outline with two-pixel offset |
+| Focus | Two-pixel accent outline with two-pixel offset for controls; title/body use native caret and text selection without a writing-area box |
 | Spacing | 4, 8, 12, 16, 24, 32, 48, 64 pixels |
 | Corners | 6 pixels for controls; content normally unboxed |
-| Desktop navigation | 240 pixels; collapsible |
+| Desktop navigation | 270 pixels; collapsible |
 | Writing column | 720 pixels maximum, centered within available content |
-| Interface/body | System humanist sans stack with a Devanagari-capable fallback; 14/16 pixels |
-| Document title | Optional Georgia/serif display face, 32–40 pixels; editable body stays sans |
-| Body line height | 1.55–1.7, including mixed Hindi/Latin lines |
+| Interface/body | System-first sans stack with a Devanagari-capable fallback; 14px interface and 16px/24px body |
+| Document title | System sans, 40px/48px at weight 700 on desktop; 32px on mobile |
+| Body line height | 24px at 16px body size; verify mixed Hindi/Latin lines |
 | Touch controls | At least 44 × 44 pixels |
 | Motion | Short opacity/transform transitions only; respect reduced motion |
 
@@ -35,7 +35,7 @@ Fonts and icons must be bundled or use local system resources. No third-party fo
 
 ### 01 — Note editor
 
-The sidebar and top status line establish orientation. The writing area has a single visual hierarchy: title, lead, section, body. Checkboxes and the meeting link are useful content blocks. Keep the editor focus visible and save status distinct from privacy/sharing.
+The sidebar and top status line establish orientation. The writing area has a single visual hierarchy: title, lead, section, body. Checkboxes and the meeting link are useful content blocks. Keep text-editing focus visible through the caret/selection and retain focus rings on controls; save status stays distinct from privacy/sharing.
 
 **Normalize before coding:** the generated sidebar is wider than the intended 240 pixels; its editor body uses a serif face in places. Use the token sizes above, sans body text, and a centered readable measure. The sample breadcrumb is a personal note hierarchy, not a project.
 

@@ -1,6 +1,8 @@
+import { SlashMenu } from './SlashMenu';
+import { ExportMenu } from './ExportMenu';
+import { downloadNote } from './export';
 import { SidebarNavigation, NoteNavigationActions } from './navigation';
 import { recordView } from './navigation-api';
-import { plainText } from './plain-text';
 import { prepareSave, acknowledgeSave, retainSaveIntent } from "./save-state";
 import {
   request,
@@ -9,7 +11,7 @@ import {
   type Summary,
   type Payload,
 } from "./api";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import UniqueID from "@tiptap/extension-unique-id";
 import StarterKit from "@tiptap/starter-kit";
@@ -57,19 +59,6 @@ const extensions = [
   TaskItem.configure({ nested: false }),
   UniqueID.configure({ types: blocks, generateID: id }),
 ];
-function download(note: Note, plain = false) {
-  const content = plain
-    ? `${note.title}\n\n${plainText(note.content)}`
-    : JSON.stringify(note, null, 2);
-  const url = URL.createObjectURL(
-    new Blob([content], { type: plain ? "text/plain" : "application/json" }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${note.title || "untitled"}.${plain ? "txt" : "json"}`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 function ReadOnly({ note }: { note: Note }) {
   const editor = useEditor({
     extensions,
@@ -112,6 +101,19 @@ export function Notes({
   const mounted = useRef(true);
   const openGeneration = useRef(0);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const titleField = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const field = titleField.current;
+    if (!field) return;
+    const resize = () => {
+      field.style.height = '0px';
+      field.style.height = `${field.scrollHeight}px`;
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [note?.title, note?.id, conflict]);
   const editor = useEditor({
     extensions,
     content: blank().content,
@@ -338,7 +340,9 @@ export function Notes({
             )}
           </div>
         </header>
-        <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} />
+        <div className="notes-navigation-slot">
+          <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} />
+        </div>
         <main id="workspace" tabIndex={-1} className="notes-page">
           {error && (
             <p role="alert" className="notes-error">
@@ -368,7 +372,7 @@ export function Notes({
                       <ReadOnly note={conflict} />
                     </section>
                   </div>
-                  <button onClick={() => download(note)}>Download copy</button>
+                  <button onClick={() => downloadNote(note)}>Download copy</button>
                   <button
                     onClick={() => {
                       const copy = { ...note, id: id(), revision: 0 };
@@ -392,152 +396,23 @@ export function Notes({
                 </section>
               ) : (
                 <>
-                  <div
-                    className="notes-toolbar"
-                    role="toolbar"
-                    aria-label="Text formatting"
-                  >
-                    {editor && (
-                      <>
-                        <button
-                          onClick={() =>
-                            editor.chain().focus().toggleBold().run()
-                          }
-                          aria-label="Bold"
-                          aria-pressed={editor.isActive("bold")}
-                        >
-                          B
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor.chain().focus().toggleItalic().run()
-                          }
-                          aria-label="Italic"
-                          aria-pressed={editor.isActive("italic")}
-                        >
-                          I
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor.chain().focus().toggleStrike().run()
-                          }
-                          aria-label="Strikethrough"
-                        >
-                          S
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor.chain().focus().toggleCode().run()
-                          }
-                        >
-                          Code
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor
-                              .chain()
-                              .focus()
-                              .toggleHeading({ level: 1 })
-                              .run()
-                          }
-                        >
-                          H1
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor
-                              .chain()
-                              .focus()
-                              .toggleHeading({ level: 2 })
-                              .run()
-                          }
-                        >
-                          H2
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor
-                              .chain()
-                              .focus()
-                              .toggleHeading({ level: 3 })
-                              .run()
-                          }
-                        >
-                          H3
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor.chain().focus().toggleBulletList().run()
-                          }
-                        >
-                          Bullets
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor.chain().focus().toggleOrderedList().run()
-                          }
-                        >
-                          Numbered
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor.chain().focus().toggleTaskList().run()
-                          }
-                        >
-                          Checklist
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor.chain().focus().toggleBlockquote().run()
-                          }
-                        >
-                          Quote
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor.chain().focus().toggleCodeBlock().run()
-                          }
-                        >
-                          Code block
-                        </button>
-                        <button
-                          onClick={() =>
-                            editor.chain().focus().setHorizontalRule().run()
-                          }
-                        >
-                          Divider
-                        </button>
-                        <button
-                          onClick={() => {
-                            const url = window.prompt(
-                              "Link URL (http, https, mailto, tel or relative)",
-                            );
-                            if (url && safeLink(url))
-                              editor
-                                .chain()
-                                .focus()
-                                .setLink({ href: url })
-                                .run();
-                            else if (url)
-                              setError(
-                                "Enter a safe link: http, https, mailto, tel, or a relative address.",
-                              );
-                          }}
-                        >
-                          Link
-                        </button>
-                      </>
-                    )}
-                  </div>
-                  <input
+                  <textarea
+                    ref={titleField}
+                    rows={1}
                     className="notes-title"
                     aria-label="Note title"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && !composing.current) {
+                        e.preventDefault();
+                        editor?.commands.focus('start');
+                      }
+                    }}
                     onCompositionStart={() => {
                       composing.current = true;
                     }}
                     onCompositionEnd={(e) => {
                       composing.current = false;
-                      const title = Array.from(e.currentTarget.value)
+                      const title = Array.from(e.currentTarget.value.replace(/[\r\n]+/g, ' '))
                         .slice(0, 300)
                         .join("");
                       current.current = { ...current.current!, title };
@@ -549,7 +424,7 @@ export function Notes({
                     onChange={(e) => {
                       const title = composing.current
                         ? e.target.value
-                        : Array.from(e.target.value).slice(0, 300).join("");
+                        : Array.from(e.target.value.replace(/[\r\n]+/g, ' ')).slice(0, 300).join("");
                       current.current = { ...current.current!, title };
                       dirty.current = true;
                       setNote({ ...current.current });
@@ -557,14 +432,18 @@ export function Notes({
                       setVersion((v) => v + 1);
                     }}
                   />
-                  <EditorContent editor={editor} />
+                  <EditorContent editor={editor} className="notes-editor" data-empty={editor?.isEmpty ? "true" : "false"} />
+                  <SlashMenu editor={editor} requestLink={() => {
+                    const url = window.prompt("Link URL (http, https, mailto, tel or relative)");
+                    if (!url) return null;
+                    if (safeLink(url)) return url;
+                    setError("Enter a safe link: http, https, mailto, tel, or a relative address.");
+                    return null;
+                  }} />
                 </>
               )}
               <div className="notes-export">
-                <button onClick={() => download(note)}>Download JSON</button>
-                <button onClick={() => download(note, true)}>
-                  Download text
-                </button>
+                <ExportMenu note={note} />
               </div>
             </>
           )}

@@ -93,3 +93,7 @@ keyboard/usability check and private corpus collection require human evidence.
 Projects remain Phase 7, first after the initial release and before Apple native
 clients; their tasks are already linked in the
 [published backlog](../github-issues/README.md).
+
+The [16 November editor refinement](editor-refinement.md) adds compact layout,
+borderless editing, slash commands and JSON/Markdown/Text downloads. Its UI study
+and browser checks do not close the human IME, accessibility or release gates.
