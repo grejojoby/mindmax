@@ -180,7 +180,7 @@
     {
       "id": "P1.4",
       "title": "[P1.4] Navigate and organize notes",
-      "body": "<!-- mindmax-task:P1.4 -->\n\n## Goal\n\nNavigate and organize notes.\n\n## Acceptance criteria\n\n- [ ] nested pages, favorites, recent notes, keyboard navigation, moves that reject cycles.\n\n## Verification\n\n- [ ] hierarchy integration tests and narrow-screen/keyboard walkthrough.\n\n## Dependencies\n\nP1.3\n\n## Likely areas\n\ninternal/notes/tree, web/navigation, tree tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nAll implementation and verification checkboxes remain pending. Record measured evidence before closing this issue.\n",
+      "body": "<!-- mindmax-task:P1.4 -->\n\n## Goal\n\nNavigate and organize notes.\n\n## Acceptance criteria\n\n- [x] nested pages, favorites, recent notes, keyboard navigation, moves that reject cycles.\n\n## Verification\n\n- [x] hierarchy integration tests and narrow-screen/keyboard walkthrough.\n\n## Dependencies\n\nP1.3\n\n## Likely areas\n\ninternal/notes/tree, web/navigation, tree tests\n\n## Sources\n\nRepository sources: `tasks/plan.md`, `tasks/todo.md`.\n\nImplementation and verification evidence is recorded below; upstream qualification remains open.\n\n## Nested navigation evidence — 16 November 2026\n\n<!-- mindmax-evidence:navigation-2026-11-16 -->\n\nImplemented personal nested notes, lazy paginated hierarchy, Favorites and Recent views, ancestor breadcrumbs, destination-picker moves and keyboard navigation. Metadata changes preserve note content, revision and latest save receipt. Existing notes migrate as root, nonfavorite and unvisited.\n\nPassed full Go race/vet, dedicated PostgreSQL navigation integration (migration, two-account boundaries, opposite concurrent moves, cycles/depth32, CAS/replay, pagination and recent50), all22 client tests and four isolated API smoke suites. Browser checks verified moving under a parent, expansion, breadcrumbs, favorites/reselection, recent visits, invalid-move dialog recovery, keyboard ArrowDown/Home, mobile drawer Escape/focus and 320px without overflow. All disposable test databases were removed.\n\nLocal Docker is healthy at port9766 with the existing database volume retained. A private pre-upgrade SQL backup and previous image were saved. The configured npm mirror timed out; public npm audit reported zero known vulnerabilities.\n\n[Full verification](https://github.com/grejojoby/mindmax/blob/5d869f9f370e1a269141898e7e2ff37fbfdc9fd2/docs/evaluations/notes-navigation.md) · [Contract](https://github.com/grejojoby/mindmax/blob/5d869f9f370e1a269141898e7e2ff37fbfdc9fd2/docs/navigation-contract.md) · [Usage](https://github.com/grejojoby/mindmax/blob/5d869f9f370e1a269141898e7e2ff37fbfdc9fd2/docs/getting-started.md).\n\nKeep open for the upstream P1.3 qualification dependency. Projects, sharing/inherited permissions, attachments and offline hierarchy changes remain later work.\n",
       "phase": "P1",
       "scope": "v1",
       "dependencies": [
@@ -189,7 +189,8 @@
       "github": {
         "number": 13,
         "url": "https://github.com/grejojoby/mindmax/issues/13"
-      }
+      },
+      "evidence_source_commit": "5d869f9f370e1a269141898e7e2ff37fbfdc9fd2"
     },
     {
       "id": "P1.5",

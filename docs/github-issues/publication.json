@@ -157,10 +157,11 @@
       "number": 13,
       "url": "https://github.com/grejojoby/mindmax/issues/13",
       "title": "[P1.4] Navigate and organize notes",
-      "body_sha256": "aba7c12d17033378b4bd10324a1adcdc926c89a7b30615199ce82dab0d032b39",
-      "source_body_sha256": "5704b0a5098ab0c3f20e87503bdbc4e9e9da5c784a9fcbbfcdc70ff21653ae0e",
+      "body_sha256": "ae866d3b227305199f4fbb08b25a819d815cabdac88ab4bf70fdee4e0d29c349",
+      "source_body_sha256": "e8ca12cf62f767bf9c2a8f06b74c82bb399b2373bb6d637dc9356497efa6de55",
       "created_at": "2026-11-11T06:48:33Z",
-      "publication_status": "created"
+      "publication_status": "updated",
+      "evidence_source_commit": "5d869f9f370e1a269141898e7e2ff37fbfdc9fd2"
     },
     {
       "id": "P1.5",
