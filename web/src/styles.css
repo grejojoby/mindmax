@@ -190,3 +190,21 @@ footer { padding-top: 64px; }
   .notes-versions { grid-template-columns: 1fr; }
   .notes-workspace .notes-title { font-size: 32px; }
 }
+.notes-workspace .navigation-modes { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 16px; }
+.notes-workspace .navigation-modes button { width: auto; font-size: 12px; padding: 6px; }
+.notes-workspace .navigation-modes button[aria-pressed=true] { background: var(--selection); }
+.navigation-row { display: flex; align-items: center; min-width: 0; }
+.notes-sidebar .navigation-row button:first-child:not([data-note-entry]) { flex: none; width: 32px; padding: 8px; }
+.notes-sidebar .navigation-row button[data-note-entry] { flex: 1; min-width: 0; }
+.navigation-hint { padding: 8px; color: var(--secondary); font-size: 13px; }
+.note-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 32px; border-bottom: 1px solid var(--divider); }
+.navigation-breadcrumb { min-width: 0; overflow-wrap: anywhere; color: var(--secondary); flex: 1 1 200px; }
+.notes-workspace .navigation-breadcrumb button { border: 0; background: transparent; color: var(--accent); padding: 4px; }
+.navigation-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.notes-workspace .navigation-actions button, .notes-workspace .navigation-dialog button { background: var(--canvas); border: 1px solid var(--divider); border-radius: 5px; padding: 8px; }
+.navigation-dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; background: var(--canvas); color: var(--text); border: 1px solid var(--divider); border-radius: 8px; padding: 20px; }
+.navigation-dialog::backdrop { background: #0008; }
+.navigation-destinations { display: grid; gap: 4px; max-height: 45vh; overflow: auto; margin: 16px 0; }
+.notes-workspace .navigation-destinations button { text-align: left; overflow-wrap: anywhere; }
+.navigation-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width:700px) { .note-navigation { padding: 10px 16px; } }
