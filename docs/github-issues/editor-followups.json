@@ -1,6 +1,37 @@
 {
   "version": 1,
   "repository": "https://github.com/grejojoby/mindmax",
-  "state": "draft",
-  "issues": []
+  "default_branch": "main",
+  "source_commit": "27dbb408139b36c182115a2bd27ee10080af3c80",
+  "state": "verified-published",
+  "verified_at": "2026-11-16T17:47:00.751189+00:00",
+  "issues": [
+    {
+      "id": "UI1.1",
+      "number": 119,
+      "url": "https://github.com/grejojoby/mindmax/issues/119",
+      "title": "[UI1.1] Add contextual selection formatting",
+      "body_sha256": "f5d4fdbdf58fddbf390d954b9bcefa065aa90099c15eea668de216b16da6cf4e",
+      "created_at": "2026-11-16T17:46:15Z",
+      "state": "open"
+    },
+    {
+      "id": "UI1.2",
+      "number": 120,
+      "url": "https://github.com/grejojoby/mindmax/issues/120",
+      "title": "[UI1.2] Add block handles and safe reordering",
+      "body_sha256": "2009cbc0eb0dc617f0a1f4044d1c5c53c83bf92a555f2469e1639b930aceebb1",
+      "created_at": "2026-11-16T17:46:25Z",
+      "state": "open"
+    },
+    {
+      "id": "UI1.3",
+      "number": 121,
+      "url": "https://github.com/grejojoby/mindmax/issues/121",
+      "title": "[UI1.3] Add touch-first block insertion",
+      "body_sha256": "386b4ce9c9a552f2d4c42d509ed5e1c20462b0350b3993abb9ea1da9094ed879",
+      "created_at": "2026-11-16T17:46:35Z",
+      "state": "open"
+    }
+  ]
 }

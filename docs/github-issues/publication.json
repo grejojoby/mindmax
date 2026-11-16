@@ -146,11 +146,11 @@
       "number": 12,
       "url": "https://github.com/grejojoby/mindmax/issues/12",
       "title": "[P1.3] Create and save one rich note end to end",
-      "body_sha256": "a4cedb0838e9091b8965db39702fb2e2e09d850367c6c0a66c87c509a78a12b8",
-      "source_body_sha256": "de7505569e0e7accd9e22b521ef019e7237be94470f26adebdb650eee98d2c6f",
+      "body_sha256": "91cf312b93d6fea4f8a04abf41a98ce452ef707123137131e8127c0c55f95ce0",
+      "source_body_sha256": "2f9f7dabcc5f0e9c51f6dfc42732039017518bea28aa8ead9f3d597c509109c1",
       "created_at": "2026-11-11T06:48:31Z",
       "publication_status": "updated",
-      "evidence_source_commit": "83c33402ebf373055ae93be43a50d86f56b9398e"
+      "evidence_source_commit": "27dbb408139b36c182115a2bd27ee10080af3c80"
     },
     {
       "id": "P1.4",

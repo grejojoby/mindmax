@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "state": "draft",
+  "state": "verified-published",
   "issues": [
     {
       "id": "UI1.1",
@@ -9,7 +9,11 @@
       "scope": "later-editor-enhancement",
       "dependencies": [
         "P1.3"
-      ]
+      ],
+      "github": {
+        "number": 119,
+        "url": "https://github.com/grejojoby/mindmax/issues/119"
+      }
     },
     {
       "id": "UI1.2",
@@ -19,7 +23,11 @@
       "dependencies": [
         "P1.3",
         "P1.4"
-      ]
+      ],
+      "github": {
+        "number": 120,
+        "url": "https://github.com/grejojoby/mindmax/issues/120"
+      }
     },
     {
       "id": "UI1.3",
@@ -28,7 +36,11 @@
       "scope": "later-editor-enhancement",
       "dependencies": [
         "P1.3"
-      ]
+      ],
+      "github": {
+        "number": 121,
+        "url": "https://github.com/grejojoby/mindmax/issues/121"
+      }
     }
   ]
 }
