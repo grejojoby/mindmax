@@ -28,7 +28,8 @@ embedded responsive React shell, explicit PostgreSQL migrations, and separate
 liveness/readiness checks. Its clean-checkout build and disposable database tests
 pass. The landing page now provides first-account setup, sign-in and sign-out.
 The first persistent-notes workflow adds rich text and revision-checked server
-saves; see [getting started](docs/getting-started.md). Nested notes, meetings and
+saves plus nested navigation, favorites and recent notes; see
+[getting started](docs/getting-started.md). Meetings and
 in-app AI remain later application phases.
 See the [current implementation status](docs/evaluations/README.md) for
 completed work and remaining gates.

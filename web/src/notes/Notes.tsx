@@ -1,8 +1,9 @@
+import { SidebarNavigation, NoteNavigationActions } from './navigation';
+import { recordView } from './navigation-api';
 import { plainText } from './plain-text';
 import { prepareSave, acknowledgeSave, retainSaveIntent } from "./save-state";
 import {
   request,
-  validList,
   validNote,
   type Note,
   type Summary,
@@ -95,9 +96,7 @@ export function Notes({
   signOutError: string;
   pending: boolean;
 }) {
-  const [list, setList] = useState<Summary[]>([]),
-    [cursor, setCursor] = useState<string | null>(null),
-    [note, setNote] = useState<Note | null>(null),
+  const [note, setNote] = useState<Note | null>(null),
     [status, setStatus] = useState(""),
     [error, setError] = useState(""),
     [conflict, setConflict] = useState<Note | null>(null),
@@ -108,7 +107,7 @@ export function Notes({
     pendingPayload = useRef<Payload | null>(null),
     expired = useRef(false);
   const [version, setVersion] = useState(0);
-  const [listError, setListError] = useState(false);
+  const [navigationRevision, setNavigationRevision] = useState(0);
   const composing = useRef(false);
   const mounted = useRef(true);
   const openGeneration = useRef(0);
@@ -156,33 +155,10 @@ export function Notes({
     },
     [editor],
   );
-  const loadList = useCallback(async (next?: string) => {
-    try {
-      const data = await request(
-        "/api/v1/notes" + (next ? "?cursor=" + encodeURIComponent(next) : ""),
-      );
-      if (!mounted.current) return;
-      if (!validList(data)) throw new Error("Invalid list");
-      setList((old) => (next ? [...old, ...data.notes] : data.notes));
-      setCursor(data.nextCursor);
-      setListError(false);
-      setError(previous => previous === "Could not load notes." ? "" : previous);
-    } catch (e: any) {
-      if (!mounted.current) return;
-      setListError(true);
-      if (e.status === 401) expired.current = true;
-      setError(
-        e.status === 401
-          ? "Your session expired. Download your copy before leaving."
-          : "Could not load notes.",
-      );
-    }
-  }, []);
   useEffect(() => {
     mounted.current = true;
-    void loadList();
     return () => { mounted.current = false; openGeneration.current++; };
-  }, [loadList]);
+  }, []);
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
       if (dirty.current || flight.current || pendingPayload.current) {
@@ -231,11 +207,12 @@ export function Notes({
         setNote({ ...current.current });
         setStatus(dirty.current ? "Unsaved changes" : "Saved to server");
         setVersion((v) => v + 1);
-        setList((old) =>
-          [...old.filter((x) => x.id !== n.id), saved].sort((a, b) =>
-            a.id.localeCompare(b.id),
-          ),
-        );
+        setNavigationRevision(v => v + 1);
+        if (payload.expectedRevision === 0) {
+          void recordView(n.id)
+            .then(() => { if (mounted.current) setNavigationRevision(v => v + 1); })
+            .catch(() => { if (mounted.current && current.current?.id === n.id) setError("Note saved, but could not record the recent visit."); });
+        }
       }
     } catch (e: any) {
       if (
@@ -293,6 +270,7 @@ export function Notes({
       if (!validNote(data.note) || data.note.id !== n.id)
         throw new Error("Invalid note");
       install(data.note);
+      void recordView(n.id).then(() => setNavigationRevision(v => v + 1)).catch(() => { if (mounted.current) setError("Note opened, but could not record the recent visit."); });
       setDrawer(false);
       setError("");
     } catch (e: any) {
@@ -320,22 +298,7 @@ export function Notes({
         <button className="notes-new" onClick={create}>
           ＋ New note
         </button>
-        <nav aria-label="Notes">
-          <p className="notes-label">NOTES</p>
-          {list.map((n) => (
-            <button
-              key={n.id}
-              className={note?.id === n.id ? "selected" : ""}
-              onClick={() => void open(n)}
-            >
-              {n.title || "Untitled"}
-            </button>
-          ))}
-          {listError && <button onClick={() => void loadList(cursor ?? undefined)}>Retry loading notes</button>}
-          {cursor && !listError && (
-            <button onClick={() => void loadList(cursor)}>Load more</button>
-          )}
-        </nav>
+        <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision} />
         <div className="notes-account">
           <strong>{workspace}</strong>
           <span>{user}</span>
@@ -362,7 +325,7 @@ export function Notes({
           >
             ☰
           </button>
-          <span>Notes {note && <> / {note.title || "Untitled"}</>}</span>
+          <span>Notes</span>
           <div className="notes-actions">
             <span role="status">{status}</span>
             {note && (
@@ -375,6 +338,7 @@ export function Notes({
             )}
           </div>
         </header>
+        <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} />
         <main id="workspace" tabIndex={-1} className="notes-page">
           {error && (
             <p role="alert" className="notes-error">
@@ -384,8 +348,8 @@ export function Notes({
           {!note ? (
             <div className="notes-empty">
               <p className="notes-label">YOUR WORKSPACE</p>
-              <h1>{list.length ? "Choose a note." : "Make space for your ideas."}</h1>
-              <p>{list.length ? "Open a note from the sidebar or create a new one." : "Start with a note and make it your own."}</p>
+              <h1>Choose a note.</h1>
+              <p>Open a note from the sidebar or create a new one.</p>
               <button onClick={create}>New note</button>
             </div>
           ) : (

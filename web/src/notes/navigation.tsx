@@ -1,0 +1,508 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  navigationPage,
+  navigationDetail,
+  navigationMutation,
+  type NavigationItem,
+  type NavigationDetail,
+} from "./navigation-api";
+
+type Page = { items: NavigationItem[]; nextCursor: string | null };
+type Open = (item: NavigationItem) => void;
+function TreeLevel({
+  parent,
+  open,
+  selected,
+  refresh,
+  depth = 0,
+}: {
+  parent: string | null;
+  open: Open;
+  selected: string | null;
+  refresh: number;
+  depth?: number;
+}) {
+  const [page, setPage] = useState<Page | null>(null),
+    [error, setError] = useState(false),
+    [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const generation = useRef(0);
+  async function load(cursor?: string) {
+    const token = ++generation.current;
+    try {
+      const result = await navigationPage(
+        "parentId=" + (parent || "root"),
+        cursor,
+      );
+      if (token !== generation.current) return;
+      setPage((old) =>
+        cursor && old
+          ? {
+              items: [...old.items, ...result.items],
+              nextCursor: result.nextCursor,
+            }
+          : result,
+      );
+      setError(false);
+    } catch {
+      if (token === generation.current) setError(true);
+    }
+  }
+  useEffect(() => {
+    const token = ++generation.current;
+    let active = true;
+    navigationPage("parentId=" + (parent || "root"))
+      .then((result) => {
+        if (active && token === generation.current) {
+          setPage(result);
+          setError(false);
+        }
+      })
+      .catch(() => {
+        if (active && token === generation.current) setError(true);
+      });
+    return () => {
+      active = false;
+      generation.current++;
+    };
+  }, [parent, refresh]);
+  return (
+    <div className="navigation-level">
+      {page?.items.map((item) => (
+        <div key={item.id}>
+          <div
+            className="navigation-row"
+            style={{ paddingLeft: Math.min(depth, 6) * 12 }}
+          >
+            <button
+              aria-label={`${expanded.has(item.id) ? "Collapse" : "Expand"} ${item.title || "Untitled"}`}
+              aria-expanded={expanded.has(item.id)}
+              onClick={() =>
+                setExpanded((old) => {
+                  const next = new Set(old);
+                  next.has(item.id) ? next.delete(item.id) : next.add(item.id);
+                  return next;
+                })
+              }
+            >
+              {expanded.has(item.id) ? "▾" : "▸"}
+            </button>
+            <button
+              data-note-entry
+              className={selected === item.id ? "selected" : ""}
+              onClick={() => open(item)}
+            >
+              {item.title || "Untitled"}
+            </button>
+          </div>
+          {expanded.has(item.id) && (
+            <TreeLevel
+              parent={item.id}
+              open={open}
+              selected={selected}
+              refresh={refresh}
+              depth={depth + 1}
+            />
+          )}
+        </div>
+      ))}
+      {error && (
+        <button onClick={() => void load()}>Retry loading notes</button>
+      )}
+      {page?.nextCursor && (
+        <button onClick={() => void load(page.nextCursor!)}>Load more</button>
+      )}
+    </div>
+  );
+}
+export function SidebarNavigation({
+  open,
+  selected,
+  refresh,
+}: {
+  open: Open;
+  selected: string | null;
+  refresh: number;
+}) {
+  const [mode, setMode] = useState<"all" | "favorites" | "recent">("all"),
+    [page, setPage] = useState<Page | null>(null),
+    [error, setError] = useState(false);
+  const generation = useRef(0);
+  useEffect(() => {
+    const token = ++generation.current;
+    if (mode === "all") return;
+    let active = true;
+    navigationPage("view=" + mode)
+      .then((data) => {
+        if (active && token === generation.current) {
+          setPage(data);
+          setError(false);
+        }
+      })
+      .catch(() => {
+        if (active && token === generation.current) setError(true);
+      });
+    return () => {
+      active = false;
+      generation.current++;
+    };
+  }, [mode, refresh]);
+  async function load(cursor?: string) {
+    const token = ++generation.current;
+    try {
+      const data = await navigationPage("view=" + mode, cursor);
+      if (token !== generation.current) return;
+      setPage((old) =>
+        cursor && old
+          ? {
+              items: [...old.items, ...data.items],
+              nextCursor: data.nextCursor,
+            }
+          : data,
+      );
+      setError(false);
+    } catch {
+      if (token === generation.current) setError(true);
+    }
+  }
+  return (
+    <nav
+      aria-label="Notes navigation"
+      onKeyDown={(event) => {
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key))
+          return;
+        const entries = Array.from(
+          event.currentTarget.querySelectorAll<HTMLButtonElement>(
+            "[data-note-entry]",
+          ),
+        );
+        const index = entries.indexOf(
+          document.activeElement as HTMLButtonElement,
+        );
+        if (index < 0 || !entries.length) return;
+        event.preventDefault();
+        const next =
+          event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? entries.length - 1
+              : event.key === "ArrowDown"
+                ? Math.min(index + 1, entries.length - 1)
+                : Math.max(index - 1, 0);
+        entries[next].focus();
+      }}
+    >
+      <div className="navigation-modes">
+        {(["all", "favorites", "recent"] as const).map((value) => (
+          <button
+            key={value}
+            aria-pressed={mode === value}
+            onClick={() => {
+              if (value === mode) return;
+              generation.current++;
+              setMode(value);
+              setPage(null);
+              setError(false);
+            }}
+          >
+            {value === "all"
+              ? "All notes"
+              : value === "favorites"
+                ? "Favorites"
+                : "Recent"}
+          </button>
+        ))}
+      </div>
+      {mode === "all" ? (
+        <TreeLevel
+          parent={null}
+          open={open}
+          selected={selected}
+          refresh={refresh}
+        />
+      ) : (
+        <>
+          {page?.items.map((item) => (
+            <div className="navigation-row" key={item.id}>
+              <button
+                data-note-entry
+                className={selected === item.id ? "selected" : ""}
+                onClick={() => open(item)}
+              >
+                {item.title || "Untitled"}
+              </button>
+            </div>
+          ))}
+          {page && !page.items.length && (
+            <p className="navigation-hint">No {mode} notes yet.</p>
+          )}
+          {error && (
+            <button onClick={() => void load()}>Retry loading notes</button>
+          )}
+          {page?.nextCursor && (
+            <button onClick={() => void load(page.nextCursor!)}>
+              Load more
+            </button>
+          )}
+        </>
+      )}
+    </nav>
+  );
+}
+export function NoteNavigationActions({
+  id,
+  title,
+  refresh,
+  onChanged,
+  onOpen,
+}: {
+  id: string | null;
+  title: string;
+  refresh: number;
+  onChanged: () => void;
+  onOpen: Open;
+}) {
+  const [detail, setDetail] = useState<NavigationDetail | null>(null),
+    [error, setError] = useState(""),
+    [moving, setMoving] = useState(false),
+    [destination, setDestination] = useState<NavigationItem[]>([]),
+    [page, setPage] = useState<Page | null>(null),
+    [busy, setBusy] = useState(false),
+    [reload, setReload] = useState(0);
+  const destinationGeneration = useRef(0);
+  const dialog = useRef<HTMLDialogElement>(null),
+    trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    setDetail(null);
+    setError("");
+    if (!id) return;
+    let active = true;
+    navigationDetail(id)
+      .then((data) => {
+        if (active) setDetail(data);
+      })
+      .catch(() => {
+        if (active) setError("Could not load note navigation.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, refresh]);
+  useEffect(() => {
+    if (!moving) return;
+    dialog.current?.showModal();
+    return () => {
+      dialog.current?.close();
+      trigger.current?.focus();
+    };
+  }, [moving]);
+  useEffect(() => {
+    if (!moving) return;
+    let active = true;
+    const token = ++destinationGeneration.current;
+    setPage(null);
+    const parent = destination.at(-1)?.id || "root";
+    navigationPage("parentId=" + parent)
+      .then((data) => {
+        if (active && token === destinationGeneration.current) {
+          setPage(data);
+          setError("");
+        }
+      })
+      .catch(() => {
+        if (active && token === destinationGeneration.current)
+          setError("Could not load destinations.");
+      });
+    return () => {
+      active = false;
+      destinationGeneration.current++;
+    };
+  }, [moving, destination, refresh, reload]);
+  async function favorite() {
+    if (!id || !detail) return;
+    setBusy(true);
+    try {
+      setDetail(
+        await navigationMutation(id, "/favorite", "PUT", {
+          favorite: !detail.item.favorite,
+        }),
+      );
+      setError("");
+      onChanged();
+    } catch {
+      setError("Could not update favorite.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function move() {
+    if (!id || !detail) return;
+    setBusy(true);
+    try {
+      const result = await navigationMutation(id, "", "PATCH", {
+        expectedParentId: detail.item.parentId,
+        parentId: destination.at(-1)?.id || null,
+      });
+      setDetail(result);
+      setMoving(false);
+      setError("");
+      onChanged();
+    } catch (e: any) {
+      setError(
+        e.status === 422
+          ? "This destination is not valid for this note."
+          : e.status === 409
+            ? "The note moved elsewhere. Close and reopen Move to refresh."
+            : "Could not move this note.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function more() {
+    if (!page?.nextCursor) return;
+    const token = ++destinationGeneration.current;
+    try {
+      const result = await navigationPage(
+        "parentId=" + (destination.at(-1)?.id || "root"),
+        page.nextCursor,
+      );
+      if (token !== destinationGeneration.current) return;
+      setPage({
+        items: [...page.items, ...result.items],
+        nextCursor: result.nextCursor,
+      });
+      setError("");
+    } catch {
+      if (token === destinationGeneration.current)
+        setError("Could not load more destinations.");
+    }
+  }
+  if (!id) return null;
+  return (
+    <div className="note-navigation">
+      <div className="navigation-breadcrumb" aria-label="Note location">
+        {detail?.ancestors.map((item) => (
+          <span key={item.id}>
+            <button onClick={() => onOpen(item)}>
+              {item.title || "Untitled"}
+            </button>{" "}
+            /{" "}
+          </span>
+        ))}
+        <span>{title || "Untitled"}</span>
+      </div>
+      <div className="navigation-actions">
+        <button disabled={!detail || busy} onClick={() => void favorite()}>
+          {detail?.item.favorite ? "Remove favorite" : "Add favorite"}
+        </button>
+        <button
+          ref={trigger}
+          disabled={!detail || busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              const fresh = await navigationDetail(id);
+              setDetail(fresh);
+              setDestination([]);
+              setPage(null);
+              setError("");
+              setMoving(true);
+            } catch {
+              setError("Could not load note navigation.");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Move
+        </button>
+      </div>
+      {error && !moving && <p role="alert">{error}</p>}
+      {moving && (
+        <dialog
+          ref={dialog}
+          className="navigation-dialog"
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!busy) setMoving(false);
+          }}
+        >
+          <h2>Move “{title || "Untitled"}”</h2>
+          <p>Choose where this note belongs.</p>
+          <div className="navigation-breadcrumb">
+            <button
+              onClick={() => {
+                setPage(null);
+                setDestination([]);
+              }}
+            >
+              Root
+            </button>
+            {destination.map((item, index) => (
+              <span key={item.id}>
+                {" "}
+                /{" "}
+                <button
+                  onClick={() => (
+                    setPage(null),
+                    setDestination(destination.slice(0, index + 1))
+                  )}
+                >
+                  {item.title || "Untitled"}
+                </button>
+              </span>
+            ))}
+          </div>
+          {destination.length > 0 && (
+            <button
+              onClick={() => {
+                setPage(null);
+                setDestination(destination.slice(0, -1));
+              }}
+            >
+              ← Back
+            </button>
+          )}
+          <div className="navigation-destinations">
+            {page?.items.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setPage(null);
+                  setError("");
+                  setDestination([...destination, item]);
+                }}
+              >
+                ▸ {item.title || "Untitled"}
+              </button>
+            ))}
+            {page?.nextCursor && (
+              <button onClick={() => void more()}>Load more</button>
+            )}
+          </div>
+          {error && (
+            <>
+              <p role="alert">{error}</p>
+              {!page && (
+                <button onClick={() => setReload((v) => v + 1)}>
+                  Retry loading destinations
+                </button>
+              )}
+            </>
+          )}
+          <div className="navigation-dialog-actions">
+            <button disabled={busy} onClick={() => setMoving(false)}>
+              Cancel
+            </button>
+            <button
+              disabled={busy || !page || !!error}
+              onClick={() => void move()}
+            >
+              Move here
+            </button>
+          </div>
+        </dialog>
+      )}
+    </div>
+  );
+}

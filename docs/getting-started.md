@@ -28,12 +28,22 @@ The app saves after a short pause; **Save** also sends the current changes.
 Wait for **Saved to server** before closing the page. Saved notes appear in the
 sidebar and can be reopened after a browser or server restart.
 
+Use **All notes** to browse the hierarchy. The arrow beside a note expands its
+children; selecting its title opens it. Parent names in the breadcrumb open the
+corresponding note. **Favorites** shows notes you marked, and **Recent** shows the
+last 50 notes you opened.
+
+To organize a saved note, choose **Move**, browse to a destination, then choose
+**Move here**. Choose **Root** to move it back to the top level. Its children move
+with it. A note cannot be moved inside itself or its descendants. Mark a frequently
+used note with **Add favorite**. Organizing a note preserves its content.
+
 If saving fails, keep the page open, retry, or download a copy. Unsaved edits in
 this first version live in the open tab; durable offline recovery is planned.
 If another tab or device saved first, review both versions and keep your work as
 a separate note rather than overwriting the other edit.
 
-Imports, nested-note organization, attachments, meetings, AI search, team
+Imports, attachments, meetings, AI search, team
 invitations, and password recovery remain planned work.
 
 ## Another port or domain

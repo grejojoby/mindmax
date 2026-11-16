@@ -13,7 +13,8 @@ transaction/concurrency checks and database interruption recovery are verified.
 See the [P1.1 record](application-foundation.md). The landing page now provides
 [account setup, sign-in and sign-out](account-onboarding.md). The first
 [persistent notes workflow](persistent-notes.md) adds authenticated rich editing,
-server saves and conflict recovery. The earlier editor remains a separate
+server saves and conflict recovery. [Nested navigation](notes-navigation.md) adds
+favorites, recent notes, breadcrumbs and safe hierarchy moves. The earlier editor remains a separate
 disposable experiment.
 
 The requested [Docker Compose setup](../docker.md) now packages that foundation
@@ -84,9 +85,9 @@ provider-specific approval gates remain open. All owned benchmark containers and
 anonymous volumes were removed. The interrupted/incomplete attempt is preserved
 separately and never presented as a completed benchmark.
 
-P1.2 accounts and P1.3 persistent notes now have implementation evidence; upstream
-qualification dependencies remain open. The next application slice is P1.4 nested
-notes and navigation. Search optimization and real multilingual evaluation can
+P1.2 accounts, P1.3 persistent notes and P1.4 nested navigation now have
+implementation evidence; upstream qualification dependencies remain open. The next
+application slice is P1.5 private attachments. Search optimization and real multilingual evaluation can
 continue independently; their failed/unmeasured gates still apply. The native
 keyboard/usability check and private corpus collection require human evidence.
 Projects remain Phase 7, first after the initial release and before Apple native
