@@ -168,10 +168,11 @@
       "number": 14,
       "url": "https://github.com/grejojoby/mindmax/issues/14",
       "title": "[P1.5] Attach and retrieve a private file",
-      "body_sha256": "b0e9c831d96fbfa56dd59bdd0fa99b92e87cdc44c550a24b260d02eb20809ab9",
-      "source_body_sha256": "ffc818ecfb948a98701b2b87a953de722b0cdb103427dffd0c0c5dd12327ad04",
+      "body_sha256": "bc23240c9daaf490de4713fe9e87c1492d6daace3009d56b134b44776338d036",
+      "source_body_sha256": "47e2062d072dcf6dff621f6b18a40f4135f42f29c639c26e609092404de30fda",
       "created_at": "2026-11-11T06:48:35Z",
-      "publication_status": "created"
+      "publication_status": "updated",
+      "evidence_source_commit": "396b39391377bc8336a7868efaaeb6549212d2a8"
     },
     {
       "id": "P1.6",
