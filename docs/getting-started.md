@@ -22,10 +22,19 @@ For a native build, set `MINDMAX_DATABASE_URL` as described in
 
 ## What you can use now
 
-This build supports first-account setup, sign-in, sign-out, and your account and
-workspace overview. Note editing, imports, meetings, AI search, team invitations,
-and password recovery remain planned work. The landing page identifies those
-features as upcoming.
+After signing in, choose **New note**. Add a title and start writing. Use the
+formatting toolbar for headings, lists, checkboxes, links and text formatting.
+The app saves after a short pause; **Save** also sends the current changes.
+Wait for **Saved to server** before closing the page. Saved notes appear in the
+sidebar and can be reopened after a browser or server restart.
+
+If saving fails, keep the page open, retry, or download a copy. Unsaved edits in
+this first version live in the open tab; durable offline recovery is planned.
+If another tab or device saved first, review both versions and keep your work as
+a separate note rather than overwriting the other edit.
+
+Imports, nested-note organization, attachments, meetings, AI search, team
+invitations, and password recovery remain planned work.
 
 ## Another port or domain
 

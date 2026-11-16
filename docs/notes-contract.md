@@ -66,3 +66,10 @@ collisions cannot claim, overwrite, or reveal an existing note.
 
 This slice protects edits in the open browser tab. Recovery across closing the tab
 or crashes requires the planned durable device-storage and sync phases.
+
+The editor uses Tiptap 3.32.2 with its official React bindings, StarterKit,
+task-list extensions and public UniqueID extension. UniqueID keeps block IDs
+through split, merge, paste and undo operations. References checked during this
+implementation: [React integration](https://tiptap.dev/docs/editor/getting-started/install/react),
+[custom attributes](https://tiptap.dev/docs/editor/extensions/custom-extensions/extend-existing),
+and [UniqueID](https://tiptap.dev/docs/editor/extensions/functionality/uniqueid).
