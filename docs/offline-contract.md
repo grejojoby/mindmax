@@ -1,13 +1,14 @@
 # Local drafts and automatic synchronization
 
-17 November 2026 · P2.1 persistence + incremental P2.2 outbox contract
+17 November 2026 · P2.1 persistence + incremental P2.2 two-way sync contract
 
 This revision supersedes the initial explicit opt-in/manual-reconnect design at
 user request. Notes save locally in the background, synchronize automatically when
 the server becomes available, and use the ordinary note navigation. Do not add a
 separate device-notes section, enable workflow or technical cache controls to the
-sidebar. Projects remain Phase 7 after v1. Full server change cursors, remote
-removal reconciliation and old-device migrations remain later P2.2/P2.3 work.
+sidebar. Projects remain Phase 7 after v1. A scoped, ordered server change feed and incremental browser reconciliation are
+implemented. Feed retention, expired-cursor recovery, permanent deletion and full
+stale-device migrations remain open P2.2/P2.3 work.
 
 ## Interface
 
@@ -104,13 +105,39 @@ increment does not use the OS Background Sync API.
 versions for explicit recovery and does not block independent notes forever. 404
 preserves content for download/separate-copy recovery; suppress automatic retries
 for that missing stable ID rather than recreating it. Malformed acknowledgements
-must never mark a pending intent accepted. Full cursor-based pull and tombstone
-propagation are outside this increment.
+must never mark a pending intent accepted.
 
-Existing history/trash and metadata guards remain. Offline metadata, files and
-recovery are unavailable; clean online notes can be refreshed through server
-navigation. Local dirty/pending/conflicting content takes precedence over GETs.
-Recovery updates only matching clean copies and preserves unsent versions.
+## Incremental server changes
+
+While open and connected, the browser polls the account/workspace-scoped feed at
+15-second intervals, with shorter continuation for pages. The feed uses ordered
+cursors, and authenticated state lookup resolves the latest active note or a
+content-free trash state. Existing notes receive baseline events on upgrade.
+
+Apply a page and advance its cursor in one IndexedDB transaction. Scope and writer
+ownership must remain valid. Selected or dirty records receive a durable, bounded
+per-note marker in that same transaction, so unrelated updates do not stall and a
+reload cannot erase pending reconciliation. An open clean editor updates only after
+checking identity, selection, editor generation and absence of intervening edits,
+composition, pending writes or conflicts. Dirty/pending content remains local and
+uses revision-checked conflict recovery. Remote trash retains unsent drafts and
+provides download/separate-copy recovery; do not resurrect the stable ID.
+
+Navigation refreshes after feed changes. Offline metadata, files and recovery
+remain unavailable. Full remote state, cache eviction, multiple accounts and long
+history are not implied by cached copies. The feed currently grows without a
+retention bound; do not prune it until an expired-cursor/full-resync contract can
+preserve unsent work. Permanent deletion/tombstone expiration remain future work.
+
+Migration 0009 obtains a write-conflicting lock on the notes table and builds a
+temporary distinct feed-ID table and index while identifying pre-feed notes. Its
+time and temporary storage grow with existing notes and feed entries; neither its
+scale nor a 100,000-note upgrade has been measured. Operators should plan for a
+maintenance interval and preserve a paired database/files backup before upgrading.
+
+Existing history/trash and metadata guards remain. Local dirty/pending/conflicting
+content takes precedence over GETs. Recovery updates only matching clean copies and
+preserves unsent versions.
 
 ## Public offline shell
 

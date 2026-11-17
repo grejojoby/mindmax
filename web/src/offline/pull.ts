@@ -1,6 +1,7 @@
 import { request, validID, validNote } from '../notes/api.ts';
 import { requestSession } from '../session.ts';
 import { applyChangePage, listRecords, readChangeCursor, type DeviceRecord, type Profile, type RemoteUpdate } from './device-store.ts';
+import type { DeferredChange } from './deferred.ts';
 
 export type RemoteChange = { cursor: string; noteId: string; kind: 'upsert' | 'trash'; revision: number };
 export type PullPage = { changes: RemoteChange[]; nextCursor: string; hasMore: boolean };
@@ -52,47 +53,50 @@ export async function pullChanges(options: {
   return page.hasMore ? 'more' : 'complete';
 }
 
-class DeferredChange extends Error {}
 // State lookup deliberately resolves both event kinds against the current
 // server state. A page may end before a later trash/restore event.
 export async function resolveChanges(changes: RemoteChange[], records: DeviceRecord[], selectedId: () => string | null, active: () => boolean, getState: (id: string) => Promise<Record<string, unknown>>): Promise<RemoteUpdate[]> {
   const latest = new Map<string, RemoteChange>();
   for (const change of changes) latest.set(change.noteId, change);
-  const affectsSelected = () => { const selected = selectedId(); return !!selected && latest.has(selected); };
-  if (affectsSelected()) throw new DeferredChange();
   const updates: RemoteUpdate[] = [];
   for (const change of latest.values()) {
-    if (!active() || affectsSelected()) throw new DeferredChange();
+    if (!active()) throw new Error('Synchronization was interrupted.');
     const existing = records.find(record => record.note.id === change.noteId);
-    if (!existing || existing.dirty || existing.pending || existing.conflict) { updates.push(change); continue; }
+    if (selectedId() === change.noteId || !existing || existing.dirty || existing.pending || existing.conflict) { updates.push(change); continue; }
     const state = await getState(change.noteId);
-    if (!active() || affectsSelected()) throw new DeferredChange();
-    if (state.kind === 'upsert') {
-      if (!validNote(state.note) || state.note.id !== change.noteId || state.note.revision < change.revision) throw new Error('Cannot refresh changed note.');
-      updates.push({ noteId: change.noteId, kind: 'upsert', revision: state.note.revision, note: state.note });
-    } else if (state.kind === 'trash') {
-      if (state.noteId !== change.noteId || !Number.isSafeInteger(state.revision) || (state.revision as number) < change.revision) throw new Error('Cannot refresh changed note.');
-      updates.push({ noteId: change.noteId, kind: 'trash', revision: state.revision as number });
-    } else throw new Error('Cannot refresh changed note.');
+    if (!active()) throw new Error('Synchronization was interrupted.');
+    updates.push(resolveCurrentState(change, state));
   }
   return updates;
 }
-// A selected note is deferred until it closes; this preserves its in-memory
-// editor and prevents a page checkpoint from hiding a change it hasn't applied.
-export async function pullCachedChanges(profile: Profile, active: () => boolean, selectedId: () => string | null): Promise<'complete' | 'more' | 'stopped' | 'identity' | 'deferred'> {
+export function resolveCurrentState(change: DeferredChange, state: Record<string, unknown>): RemoteUpdate {
+  if (state.kind === 'upsert') {
+    if (!validNote(state.note) || state.note.id !== change.noteId || state.note.revision < change.revision) throw new Error('Cannot refresh changed note.');
+    return { noteId: change.noteId, kind: 'upsert', revision: state.note.revision, note: state.note, cursor: change.cursor };
+  }
+  if (state.kind === 'trash') {
+    if (state.noteId !== change.noteId || !Number.isSafeInteger(state.revision) || (state.revision as number) < change.revision) throw new Error('Cannot refresh changed note.');
+    return { noteId: change.noteId, kind: 'trash', revision: state.revision as number, cursor: change.cursor };
+  }
+  throw new Error('Cannot refresh changed note.');
+}
+export async function fetchDeferredState(profile: Profile, marker: DeferredChange): Promise<RemoteUpdate> {
+  const state = await request('/api/v1/sync/state/' + marker.noteId, { headers: { 'X-Mindmax-User': profile.user.id, 'X-Mindmax-Workspace': profile.workspace.id } });
+  return resolveCurrentState(marker, state);
+}
+// Selected and dirty updates are stored as durable markers in the same
+// transaction as the checkpoint, so they never stall unrelated pages.
+export async function pullCachedChanges(profile: Profile, active: () => boolean, selectedId: () => string | null): Promise<{ status: 'complete' | 'changed' | 'more' | 'stopped' | 'identity'; upserts: string[] }> {
   const after = await readChangeCursor(profile.scope);
-  try {
-    return await pullChanges({ profile, after, active, apply: async (page, expected) => {
-      const latest = new Map<string, RemoteChange>();
-      for (const change of page.changes) latest.set(change.noteId, change);
-      const affectsSelected = () => { const selected = selectedId(); return !!selected && latest.has(selected); };
-      if (affectsSelected()) throw new DeferredChange();
+  let changed = false;
+  let upserts: string[] = [];
+  const result = await pullChanges({ profile, after, active, apply: async (page, expected) => {
+      if (!page.changes.length && expected === page.nextCursor) return;
       const records = await listRecords(profile.scope);
       const updates = await resolveChanges(page.changes, records, selectedId, active, noteID => request('/api/v1/sync/state/' + noteID, { headers: { 'X-Mindmax-User': profile.user.id, 'X-Mindmax-Workspace': profile.workspace.id } }));
-      await applyChangePage(profile.scope, expected, page.nextCursor, updates, () => active() && !affectsSelected());
+      await applyChangePage(profile.scope, expected, page.nextCursor, updates, active, selectedId);
+      changed = page.changes.length > 0;
+      upserts = page.changes.filter(change => change.kind === 'upsert').map(change => change.noteId);
     }});
-  } catch (error) {
-    if (error instanceof DeferredChange) return 'deferred';
-    throw error;
-  }
+  return { status: result === 'complete' && changed ? 'changed' : result, upserts };
 }

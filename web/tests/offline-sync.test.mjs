@@ -118,3 +118,16 @@ test('a pass yields after its batch and signals more eligible work', async () =>
   assert.equal(result.status, 'more');
   assert.equal(result.outcomes.length, 1);
 });
+test('a rejected oversized draft does not starve later notes',async()=>{
+ const first={...note,id:'11111111-1111-4111-8111-111111111111'},second={...note,id:'22222222-2222-4222-8222-222222222222'};
+ const records=[first,second].map(n=>({note:n,dirty:true,pending:null,conflict:null}));
+ let accepted=[];
+ const storage={list:async()=>records,prepare:async(_scope,id)=>({record:records.find(r=>r.note.id===id),payload}),acknowledge:async(_scope,id)=>{accepted.push(id);return records.find(r=>r.note.id===id)},conflict:async()=>{throw Error('unexpected')}};
+ const result=await syncDeviceNotes({profile,storage,session:async()=>session,active:()=>true,send:async path=>{if(path.endsWith(first.id))throw Object.assign(new Error('too large'),{status:413});return {note:{...ack,id:second.id}}}});
+ assert.deepEqual(result.outcomes.map(x=>x.status),['rejected','saved']);assert.deepEqual(accepted,[second.id]);
+});
+test('a non-JSON proxy rejection retains its status without exposing HTML',async()=>{
+ const {request}=await import('../src/notes/api.ts');const original=globalThis.fetch;
+ try {globalThis.fetch=async()=>new Response('<html>private proxy output</html>',{status:413});await assert.rejects(request('/api/v1/notes/'+id),error=>error.status===413&&!error.message.includes('private proxy output'));}
+ finally {globalThis.fetch=original;}
+});

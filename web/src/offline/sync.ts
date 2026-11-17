@@ -3,7 +3,7 @@ import { requestSession, type Session } from '../session.ts';
 import * as device from './device-store.ts';
 import type { DeviceRecord, Profile } from './device-store.ts';
 
-export type SyncOutcome = { id: string; status: 'saved' | 'conflict' | 'missing' | 'retry' };
+export type SyncOutcome = { id: string; status: 'saved' | 'conflict' | 'missing' | 'rejected' | 'retry' };
 type SyncStorage = {
   list(scope: string): Promise<DeviceRecord[]>;
   prepare(scope: string, id: string): Promise<{ record: DeviceRecord; payload: Payload } | null>;
@@ -71,8 +71,9 @@ export async function syncDeviceNotes(options: SyncOptions): Promise<SyncResult>
           continue;
         }
         if (error.status === 404) { outcomes.push({ id, status: 'missing' }); continue; }
+        if (error.status === 400 || error.status === 413 || error.status === 422) { outcomes.push({ id, status: 'rejected' }); continue; }
         outcomes.push({ id, status: 'retry' });
-        return { status: error.status === 401 ? 'identity' : 'retry', outcomes };
+        return { status: error.status === 401 || error.status === 403 ? 'identity' : 'retry', outcomes };
       }
     }
     return { status: 'complete', outcomes };

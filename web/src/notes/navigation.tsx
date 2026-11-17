@@ -4,6 +4,7 @@ import {
   navigationPage,
   navigationDetail,
   navigationMutation,
+  showLocalRecord,
   type NavigationItem,
   type NavigationDetail,
 } from "./navigation-api";
@@ -118,7 +119,7 @@ function TreeLevel({
 export function SidebarNavigation({
   open,
   selected,
-  refresh, localRecords = [], localOnly = false, openLocal, busy = false,
+  refresh, localRecords = [], localOnly = false, openLocal, busy = false, retainedIds = new Set<string>(),
 }: {
   open: Open;
   selected: string | null;
@@ -127,6 +128,7 @@ export function SidebarNavigation({
   localOnly?: boolean;
   openLocal?: (id: string) => void;
   busy?: boolean;
+  retainedIds?: ReadonlySet<string>;
 }) {
   const [mode, setMode] = useState<"all" | "favorites" | "recent">("all"),
     [page, setPage] = useState<Page | null>(null),
@@ -220,9 +222,9 @@ export function SidebarNavigation({
           </button>
         ))}
       </div>
-      {(localOnly || mode === 'all') && localRecords.filter(record => localOnly || record.note.revision === 0).map(record => <div className="navigation-row" key={record.note.id}>
+      {(localOnly || mode === 'all') && localRecords.filter(record => showLocalRecord(record, localOnly, retainedIds)).map(record => <div className="navigation-row" key={record.note.id}>
         <button data-note-entry className={selected === record.note.id ? 'selected' : ''} disabled={busy} onClick={() => openLocal?.(record.note.id)}>
-          {record.note.title || 'Untitled'}{record.conflict ? ' · Conflict' : record.dirty || record.pending ? ' · Pending' : ''}
+          {record.note.title || 'Untitled'}{retainedIds.has(record.note.id) ? ' · Needs attention' : record.conflict ? ' · Conflict' : record.dirty || record.pending ? ' · Pending' : ''}
         </button>
       </div>)}
       {localOnly ? (!localRecords.length && <p className="navigation-hint">No saved notes are available yet.</p>) : mode === "all" ? (

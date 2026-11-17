@@ -30,9 +30,40 @@ Versioned IndexedDB stores notes, dirty state, exact pending content requests an
 conflict copies scoped by server-issued user/workspace IDs. Browser copies remain
 unencrypted, removable and not backups; files and credentials are excluded.
 No browser persistence guarantee is made; the current flow does not request
-persistent-storage permission. Full server change cursors,
-remote deletion propagation and stale-device migrations remain P2.2/P2.3. Only an
-automatic outbox subset is added to this slice.
+persistent-storage permission. Incremental two-way feed reconciliation is now
+implemented; retention, permanent deletion and stale-device migrations remain open.
+
+## Incremental two-way sync evidence
+
+- A scoped, commit-ordered server change feed and current-state endpoint are
+  connected to the browser. The app polls every 15 seconds while open; page
+  continuation may be sooner. A bounded deferred marker and cursor are committed
+  together so selected or dirty notes cannot stall unrelated feed changes.
+- In two isolated browser origins signed into the same synthetic account, a note
+  created on A appeared on B. With the note open on B, A's English/Hindi edits
+  updated B automatically. Simultaneous edits produced a conflict showing both
+  versions, and Save as a separate note was exercised. This is not a full browser
+  or multi-account qualification.
+- A real browser IndexedDB transaction check made 17 assertions covering atomic
+  checkpoint/deferred writes and rollback. Full Go race tests and Go vet passed.
+  PostgreSQL tests covered a populated pre-feed schema upgrade, concurrent writer
+  blocking, scoped cursor ordering, repeat migration without duplicate baselines,
+  and Store.Migrate from migration 0006 through 0009 with notes/files retained.
+- A further final-build two-origin walkthrough covered a conflict followed by trash
+  on the other device. The retained draft remained visible as Needs attention;
+  opening it showed both versions with Download and Save as a separate note. Stale
+  server-discard, navigation and file actions were absent. The disposable fixture
+  database was removed. A redundant duplicate copy button was removed afterward.
+- All 103 web tests and the production web build passed after that final UI change.
+  The previous deployment evidence below does not establish that the new two-way
+  build is running in Docker.
+
+The feed currently retains all events without a bound. Migration 0009 holds a
+write-conflicting notes table lock while it builds a temporary distinct feed-ID
+table and index. Time and temporary storage grow with notes and feed entries; no
+100,000-note or production upgrade measurements are claimed. Expired-cursor/full
+resync, permanent-delete tombstones, retention, complete stale-device recovery,
+crash/power-loss, disk exhaustion and broad accessibility/IME checks remain open.
 
 ## Current automated and browser evidence
 
@@ -203,8 +234,8 @@ Injected failures and typed Hindi text do not replace those checks. Capacity,
 latency and memory targets remain unmeasured.
 
 P2.1 remains unchecked/open. Upstream and human qualification gates remain open;
-the current evidence does not close the human/resource gates. P2.2
-follows with full server change cursors and broader multi-device ordering; the
-verified automatic pending-save retry is the P2.1 outbox subset.
+the current evidence does not close the human/resource gates. P2.2 now has
+incremental server cursors and two-device evidence; retention, cursor expiry and
+broader multi-device ordering remain open.
 P2.3 retains full stale-device/schema migration and deletion propagation. Projects
 remain Phase 7 after the first release; native clients follow later.

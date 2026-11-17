@@ -2,6 +2,9 @@ import { DeviceIdentityChangedError } from '../offline/device-session';
 import { useDeviceNotes } from '../offline/useDeviceNotes';
 import { useDeviceWriter } from '../offline/useDeviceWriter';
 import { registerOfflineShell } from '../offline/shell';
+import { readDeferred, resolveDeferred } from '../offline/device-store';
+import { fetchDeferredState, pullCachedChanges } from '../offline/pull';
+import type { DeferredChange } from '../offline/deferred';
 import { syncDeviceNotes } from '../offline/sync';
 import { lockLastProfile } from '../offline/device-store';
 import type { DeviceRecord, Profile } from '../offline/device-store';
@@ -12,7 +15,7 @@ import type { RecoveryAction } from './recovery-api';
 import { ExportMenu } from './ExportMenu';
 import { downloadNote } from './export';
 import { SidebarNavigation, NoteNavigationActions } from './navigation';
-import { recordView } from './navigation-api';
+import { recordView, retainedDraftIds } from './navigation-api';
 import { prepareSave, acknowledgeSave, retainSaveIntent } from "./save-state";
 import {
   request,
@@ -113,10 +116,13 @@ export function Notes({
   const [syncBusy, setSyncBusy] = useState(false);
   const [signOutBlocked, setSignOutBlocked] = useState(false);
   const [accountLocked, setAccountLocked] = useState(false);
+  const [remoteMarkers, setRemoteMarkers] = useState<DeferredChange[]>([]);
   const identityLocked = useRef(false), identityDurable = useRef(false);
   const syncing = useRef(false);
   const nextBackground = useRef(0), retryDelay = useRef(3000), nextForeground = useRef(0);
+  const nextPull = useRef(0), nextDeferred = useRef(0), opening = useRef(false), pulling = useRef(false);
   const missingIDs = useRef(new Set<string>());
+  const rejectedIDs = useRef(new Set<string>());
   const automaticPump = useRef<() => Promise<void>>(async () => {});
   const [deviceAction, setDeviceAction] = useState(false);
   const manualSave = useRef(false);
@@ -138,7 +144,11 @@ export function Notes({
     if (!value) throw new Error('No note is open.');
     return { note: value, dirty: dirty.current, pending: pendingPayload.current, conflict: conflictRef.current };
   };
-  const scheduleDevice = () => { if (!expired.current && !serverMissing.current) manualSave.current = false; if (profile && current.current) { device.schedule(snapshot()); setStatus('Saving on device…'); } };
+  const scheduleDevice = () => {
+    if (current.current && rejectedIDs.current.delete(current.current.id)) { pendingPayload.current = null; nextForeground.current = 0; setError(''); }
+    if (!expired.current && !serverMissing.current) manualSave.current = false;
+    if (profile && current.current) { device.schedule(snapshot()); setStatus('Saving on device…'); }
+  };
 
   const [recoveryMode, setRecoveryMode] = useState<RecoveryProps['mode'] | null>(null);
   const [reconciling, setReconciling] = useState(false);
@@ -157,11 +167,17 @@ export function Notes({
     else setError(message => message === attachmentWarning ? '' : message);
   }, []);
   useEffect(() => {
-    const changed = () => { setNetworkOffline(!navigator.onLine); nextBackground.current = 0; if (!navigator.onLine) { setSessionPaused(true); live.current.remoteBlocked = true; } };
+    const changed = () => { setNetworkOffline(!navigator.onLine); nextBackground.current = 0; nextPull.current = 0; nextDeferred.current = 0; if (!navigator.onLine) { setSessionPaused(true); live.current.remoteBlocked = true; } };
     window.addEventListener('online', changed); window.addEventListener('offline', changed);
     return () => { window.removeEventListener('online', changed); window.removeEventListener('offline', changed); };
   }, []);
   useEffect(() => { void registerOfflineShell(); }, []);
+  useEffect(() => {
+    let active = true;
+    if (!profile || !writer.ready) { setRemoteMarkers([]); return; }
+    void readDeferred(profile.scope).then(value => { if (active) setRemoteMarkers(value); }).catch(() => { if (active) setError('Could not read pending updates. Your notes are still available here.'); });
+    return () => { active = false; };
+  }, [profile?.scope, writer.ready]);
   useEffect(() => { if (!offline) { expired.current = false; setSessionPaused(false); } }, [offline, userId, workspaceId]);
   useEffect(() => {
     if (profile && !device.busy && !device.error && current.current && !flight.current && !conflictRef.current) {
@@ -333,6 +349,7 @@ export function Notes({
       } else {
         if (e.status === 401) await pauseIdentity();
         if (e.status === 404) { serverMissing.current = true; missingIDs.current.add(n.id); }
+        if (e.status === 400 || e.status === 413 || e.status === 422) rejectedIDs.current.add(n.id);
         manualSave.current = e.status === 401 || e.status === 404 || !retainSaveIntent(e.status);
         nextForeground.current = Date.now() + 5000;
         const retain = retainSaveIntent(e.status);
@@ -376,7 +393,8 @@ export function Notes({
     return () => clearTimeout(timer);
   }, [version, note, save, conflict, remoteBlocked]);
   const allow = () => {
-    if (syncing.current) { setError('Finishing background save. Try opening the note again in a moment.'); return false; }
+    if (opening.current) return false;
+    if (syncing.current && !pulling.current) { setError('Finishing background save. Try opening the note again in a moment.'); return false; }
     if (pending || recoveryOpen.current || writerBlocked || deviceAction || accountLocked) return false;
     if (profile) {
       if (device.busy || device.uncommitted() || flight.current) { setError('Wait for the device save to finish, or download a copy if saving failed.'); return false; }
@@ -388,6 +406,7 @@ export function Notes({
   };
   async function open(n: Summary) {
     if (remoteBlocked || !allow()) return;
+    opening.current = true;
     const generation = ++openGeneration.current;
     const previous = current.current;
     try {
@@ -419,20 +438,22 @@ export function Notes({
         catch { setError('This note is unavailable, and its saved copy could not update. Download your open note and retry after local saving recovers.'); return; }
       }
       setError(e instanceof Error && !('status' in e) ? e.message : "Could not open this note.");
-    }
+    } finally { opening.current = false; }
   }
   function installDevice(record: DeviceRecord) {
     install(record.note, record.dirty, false);
     pendingPayload.current = record.pending;
     updateConflict(record.conflict);
-    manualSave.current = false;
+    serverMissing.current = retainedDraftIds(missingIDs.current, remoteMarkers, device.records).has(record.note.id);
+    manualSave.current = serverMissing.current || rejectedIDs.current.has(record.note.id);
     setSessionPaused(true);
     nextBackground.current = 0;
     setStatus(record.conflict ? 'Conflict · Both versions on device' : record.dirty || record.pending ? 'Saved on device · Unsent' : 'Saved copy on device');
-    setDrawer(false); setError('');
+    setDrawer(false); setError(serverMissing.current ? 'This note is no longer available on the server. Download your draft or save it as a separate note.' : manualSave.current ? 'This note could not sync. Edit it or download a copy, then save again.' : '');
   }
   async function openDevice(noteID: string) {
     if (!allow()) return;
+    opening.current = true;
     const generation = ++openGeneration.current;
     const previous = current.current;
     try {
@@ -442,6 +463,7 @@ export function Notes({
       if (!record) throw new Error('This device copy is no longer available.');
       installDevice(record);
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not read this device note.'); }
+    finally { opening.current = false; }
   }
   function create() {
     if (!allow()) return;
@@ -541,7 +563,7 @@ export function Notes({
     freezeEditing(); setDeviceAction(true);
     try {
       if (profile && current.current && !identityLocked.current) await device.flush(snapshot());
-      await onReconnect(); identityLocked.current = false; setAccountLocked(false); expired.current = false; setSessionPaused(false); manualSave.current = false; setNetworkOffline(!navigator.onLine); setError(''); setStatus('Connected'); nextBackground.current = 0; setVersion(v => v + 1); }
+      await onReconnect(); identityLocked.current = false; setAccountLocked(false); expired.current = false; setSessionPaused(false); manualSave.current = !!current.current && rejectedIDs.current.has(current.current.id); setNetworkOffline(!navigator.onLine); setError(''); setStatus('Connected'); nextBackground.current = 0; setVersion(v => v + 1); }
     catch (reason) { setError(reason instanceof Error && !(reason instanceof TypeError) ? reason.message : 'Could not reconnect. Your device copies remain available. Try again when the server is reachable.'); }
     finally { setDeviceAction(false); }
   }
@@ -561,12 +583,21 @@ export function Notes({
   }
   automaticPump.current = async () => {
     if (!profile || !writer.ready || !mounted.current || identityLocked.current || expired.current ||
-        syncing.current || flight.current || pending || deviceAction || recoveryOpen.current || navigationBusy.current ||
+        syncing.current || flight.current || pending || deviceAction || recoveryOpen.current || navigationBusy.current || opening.current ||
         !navigator.onLine || Date.now() < nextBackground.current) return;
-    if (!offline && !sessionPaused && !device.records.some(record =>
-      record.note.id !== current.current?.id && (record.dirty || record.pending) && !record.conflict && !missingIDs.current.has(record.note.id),
-    )) return;
-    syncing.current = true; setSyncBusy(true);
+    const hasOutbox = device.records.some(record =>
+      record.note.id !== current.current?.id && (record.dirty || record.pending) && !record.conflict && !missingIDs.current.has(record.note.id) && !rejectedIDs.current.has(record.note.id),
+    );
+    const marker = Date.now() >= nextDeferred.current ? remoteMarkers.find(item => {
+      const record = device.records.find(candidate => candidate.note.id === item.noteId);
+      if (record && (record.dirty || record.pending || record.conflict)) return false;
+      if (current.current?.id === item.noteId && (dirty.current || pendingPayload.current || conflictRef.current || composing.current || device.uncommitted())) return false;
+      return true;
+    }) : undefined;
+    const isPull = !offline && !sessionPaused && !hasOutbox && !marker && Date.now() >= nextPull.current;
+    if (!offline && !sessionPaused && !hasOutbox && !marker && !isPull) return;
+    syncing.current = true; pulling.current = isPull;
+    if (!isPull) setSyncBusy(true);
     const scope = profile.scope;
     try {
       if (offline || sessionPaused) {
@@ -576,8 +607,62 @@ export function Notes({
         await onReconnect(true);
         if (!mounted.current || live.current.scope !== scope) return;
         setNetworkOffline(false); setSessionPaused(false); expired.current = false;
-        manualSave.current = false; nextForeground.current = 0;
+        manualSave.current = !!current.current && rejectedIDs.current.has(current.current.id); nextForeground.current = 0;
         nextBackground.current = Date.now() + 3000;
+        retryDelay.current = 3000;
+        return;
+      }
+      if (!hasOutbox && marker) {
+        const before = current.current;
+        const selected = before?.id === marker.noteId;
+        const cached = device.records.find(record => record.note.id === marker.noteId);
+        const update = cached || selected
+          ? await fetchDeferredState(profile, marker)
+          : { noteId: marker.noteId, kind: 'trash' as const, revision: marker.revision };
+        const unchanged = () => mounted.current && live.current.scope === scope && !live.current.remoteBlocked && !flight.current && !identityLocked.current && !opening.current &&
+          (!selected || (current.current === before && !dirty.current && !pendingPayload.current && !conflictRef.current && !composing.current && !device.uncommitted()));
+        if (!unchanged()) { nextDeferred.current = Date.now() + 3000; return; }
+        const refreshEditor = !!selected && (update.kind === 'trash' || (update.note && before && update.note.revision > before.revision));
+        const selection = refreshEditor && editor ? { from: editor.state.selection.from, to: editor.state.selection.to } : null;
+        const scrollY = window.scrollY;
+        if (refreshEditor) { freezeEditing(); setDeviceAction(true); }
+        try {
+          const result = await resolveDeferred(scope, marker, update, unchanged, () => current.current?.id ?? null);
+          if (!mounted.current || live.current.scope !== scope) return;
+          if (selected && refreshEditor && result.status === 'applied' && current.current === before) {
+            if (result.note) {
+              install(result.note, false, false);
+              if (selection && editor) {
+                const end = Math.max(1, editor.state.doc.content.size - 1);
+                editor.commands.setTextSelection({ from: Math.min(selection.from, end), to: Math.min(selection.to, end) });
+                window.scrollTo({ top: scrollY });
+              }
+              setStatus('Saved');
+            }
+            else { clearNote(); setError('This note was moved to Trash on another device.'); }
+          }
+          if (result.status === 'applied') { await device.refresh(); setNavigationRevision(v => v + 1); }
+          setRemoteMarkers(await readDeferred(scope));
+          nextDeferred.current = Date.now() + (result.status === 'applied' ? 0 : 3000);
+        } finally { if (refreshEditor && mounted.current) setDeviceAction(false); }
+        nextBackground.current = Date.now() + 300;
+        retryDelay.current = 3000;
+        return;
+      }
+      if (isPull) {
+        const generation = openGeneration.current;
+        const result = await pullCachedChanges(profile, () => mounted.current && live.current.scope === scope && !live.current.remoteBlocked && !identityLocked.current && !opening.current && openGeneration.current === generation, () => current.current?.id ?? null);
+        if (result.status === 'identity') { if (mounted.current && live.current.scope === scope) await pauseIdentity(); return; }
+        for (const noteID of result.upserts) {
+          missingIDs.current.delete(noteID);
+          if (serverMissing.current && current.current?.id === noteID) { serverMissing.current = false; manualSave.current = false; nextForeground.current = 0; setError(''); }
+        }
+        if (result.status === 'changed' || result.status === 'more') {
+          await device.refresh();
+          if (mounted.current && live.current.scope === scope) { setRemoteMarkers(await readDeferred(scope)); setNavigationRevision(v => v + 1); }
+        }
+        nextPull.current = Date.now() + (result.status === 'more' ? 300 : 15000);
+        nextBackground.current = Date.now() + 300;
         retryDelay.current = 3000;
         return;
       }
@@ -585,25 +670,27 @@ export function Notes({
         profile,
         active: () => mounted.current && live.current.scope === scope && !live.current.remoteBlocked && !flight.current && !identityLocked.current,
         selectedId: () => current.current?.id ?? null,
-        excludeId: noteID => missingIDs.current.has(noteID),
+        excludeId: noteID => missingIDs.current.has(noteID) || rejectedIDs.current.has(noteID),
       });
-      if (result.status === 'identity') { await pauseIdentity(); return; }
+      if (result.status === 'identity') { if (mounted.current && live.current.scope === scope) await pauseIdentity(); return; }
       for (const outcome of result.outcomes) {
         if (outcome.status === 'missing') missingIDs.current.add(outcome.id);
+        if (outcome.status === 'rejected') rejectedIDs.current.add(outcome.id);
       }
       if (result.outcomes.some(outcome => outcome.status === 'saved')) setNavigationRevision(v => v + 1);
       if (result.outcomes.some(outcome => outcome.status === 'missing')) setError('A note is no longer available on the server. Its local copy is kept for download.');
+      if (result.outcomes.some(outcome => outcome.status === 'rejected')) setError('A note could not sync. Open it to correct the content or download a copy.');
       if (mounted.current && live.current.scope === scope) await device.refresh();
       nextBackground.current = Date.now() + (result.status === 'retry' ? retryDelay.current : 3000);
       retryDelay.current = result.status === 'retry' ? Math.min(retryDelay.current * 2, 30000) : 3000;
     } catch (reason) {
-      if (reason instanceof DeviceIdentityChangedError) await pauseIdentity();
+      if ((reason instanceof DeviceIdentityChangedError || (reason && typeof reason === 'object' && 'status' in reason && (reason.status === 401 || reason.status === 403))) && mounted.current && live.current.scope === scope) await pauseIdentity();
       else {
         nextBackground.current = Date.now() + retryDelay.current;
         retryDelay.current = Math.min(retryDelay.current * 2, 30000);
       }
     } finally {
-      syncing.current = false;
+      syncing.current = false; pulling.current = false;
       if (mounted.current) { setSyncBusy(false); setVersion(v => v + 1); }
     }
   };
@@ -641,6 +728,7 @@ export function Notes({
     profile && (device.busy || device.uncommitted()) ? 'Saving locally…' :
     localMode ? (profile && note ? 'Offline · Saved locally' : 'Offline') :
     syncBusy ? 'Syncing…' : flight.current ? 'Saving…' : dirty.current || pendingPayload.current ? 'Waiting to sync' : note ? 'Saved' : status;
+  const retainedIds = retainedDraftIds(missingIDs.current, remoteMarkers, device.records);
   return (
     <div className="notes-workspace" onKeyDown={(event) => { if (event.key === "Escape" && drawer) { setDrawer(false); menuButton.current?.focus(); } }}>
       <aside
@@ -655,7 +743,7 @@ export function Notes({
         </button>
         <fieldset disabled={syncBusy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision}
-            localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} />
+            localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} />
         </fieldset>
         <div className="notes-sidebar-footer">
           {!remoteBlocked && <button type="button" className="recovery-sidebar" onClick={() => showRecovery('trash')}>Trash</button>}
@@ -704,7 +792,7 @@ export function Notes({
             )}
           </div>
         </header>
-        {!remoteBlocked && <div className="notes-navigation-slot">
+        {!remoteBlocked && !serverMissing.current && <div className="notes-navigation-slot">
           <fieldset disabled={!!profile && (device.busy || device.uncommitted() || syncBusy || dirty.current || flight.current || !!pendingPayload.current || !!conflict)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}>
             <button onClick={() => showRecovery('history')}>History</button>
@@ -752,7 +840,7 @@ export function Notes({
                   </div>
                   <button onClick={() => downloadNote(note)}>Download copy</button>
                   <button disabled={deviceAction || device.busy || writerBlocked} onClick={() => void resolveConflict('copy')}>Save as a separate note</button>
-                  <button disabled={deviceAction || device.busy || writerBlocked} onClick={() => void resolveConflict('server')}>Discard edits and load server version</button>
+                  {!serverMissing.current && <button disabled={deviceAction || device.busy || writerBlocked} onClick={() => void resolveConflict('server')}>Discard edits and load server version</button>}
                 </section>
               ) : (
                 <>
@@ -806,8 +894,8 @@ export function Notes({
                   }} />
                 </>
               )}
-              {!remoteBlocked && <Attachments key={`${note.id}:${attachmentRefresh}`} noteId={note.revision > 0 ? note.id : null} onPendingChange={onAttachmentPending} />}
-              {serverMissing.current && <button disabled={device.busy || deviceAction || writerBlocked} onClick={async () => {
+              {!remoteBlocked && !serverMissing.current && <Attachments key={`${note.id}:${attachmentRefresh}`} noteId={note.revision > 0 ? note.id : null} onPendingChange={onAttachmentPending} />}
+              {serverMissing.current && !conflict && <button disabled={device.busy || deviceAction || writerBlocked} onClick={async () => {
                 const copied = { ...current.current!, id: id(), revision: 0, updatedAt: '' };
                 try { if (profile) await device.flush({ note: copied, dirty: true, pending: null, conflict: null }); install(copied, true, false); manualSave.current = false; }
                 catch { setError('The new device copy could not save. Your original draft remains open.'); }

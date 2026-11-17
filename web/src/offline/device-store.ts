@@ -1,4 +1,5 @@
 import { prepareSave, acknowledgeSave } from '../notes/save-state.ts';
+import { mergeDeferred, validateDeferred, validFeedCursor, type DeferredChange } from './deferred.ts';
 import type { Note, Payload } from '../notes/api';
 
 export type Profile = {
@@ -334,6 +335,7 @@ export async function clearProfile(scope: string): Promise<void> {
     for (const record of await records(tx)) if (record.scope === scope) await request(tx.objectStore('records').delete([scope, record.id]));
     await request(tx.objectStore('profiles').delete(scope));
     await request(tx.objectStore('meta').delete(['syncCursor', scope]));
+    await request(tx.objectStore('meta').delete(['syncDeferred', scope]));
     if (await lastScope(tx) === scope) await request(tx.objectStore('meta').delete('lastProfile'));
   });
 }
@@ -350,10 +352,18 @@ export async function readChangeCursor(scope: string): Promise<string | null> {
   });
 }
 
-export type RemoteUpdate = { noteId: string; kind: 'upsert' | 'trash'; revision: number; note?: Note };
+export type RemoteUpdate = { noteId: string; kind: 'upsert' | 'trash'; revision: number; cursor?: string; note?: Note };
+async function deferred(tx: IDBTransaction, scope: string): Promise<DeferredChange[]> {
+  const value: unknown = await request(tx.objectStore('meta').get(['syncDeferred', scope]));
+  return value === undefined ? [] : validateDeferred(value);
+}
+export async function readDeferred(scope: string): Promise<DeferredChange[]> {
+  validateScope(scope);
+  return transaction('readonly', async tx => { await requireProfile(tx, scope); return deferred(tx, scope); });
+}
 // Apply only already-cached, clean records. Dirty copies retain their original
 // base so the existing revision-checked upload and conflict flow stays authoritative.
-export async function applyChangePage(scope: string, expected: string | null, next: string, updates: RemoteUpdate[], active: () => boolean): Promise<void> {
+export async function applyChangePage(scope: string, expected: string | null, next: string, updates: RemoteUpdate[], active: () => boolean, selectedId: () => string | null = () => null): Promise<void> {
   validateScope(scope);
   if ((expected !== null && !validCursor(expected)) || !validCursor(next) || updates.length > 100) throw fail('Invalid synchronization page.');
   const snapshots = structuredClone(updates);
@@ -369,29 +379,89 @@ export async function applyChangePage(scope: string, expected: string | null, ne
     const previous: unknown = await request(tx.objectStore('meta').get(['syncCursor', scope]));
     if ((previous === undefined ? null : previous) !== expected) throw fail('Synchronization cursor changed. Retry.');
     const all = await records(tx);
+    let markers = await deferred(tx, scope);
+    const nextParts = next.split('.');
+    if (!validFeedCursor(next) || markers.some(item => item.cursor.split('.')[0] !== nextParts[0] || BigInt(item.cursor.split('.')[1]) > BigInt(nextParts[1]))) throw fail('Stored pending update cursor is invalid.');
     let total = all.reduce((sum, item) => sum + bytes(item), 0);
     for (const update of snapshots) {
       if (!active()) throw fail('Synchronization was interrupted.');
+      if (update.cursor !== undefined && (!validFeedCursor(update.cursor) || update.cursor.split('.')[0] !== nextParts[0] || BigInt(update.cursor.split('.')[1]) > BigInt(nextParts[1]))) throw fail('Invalid synchronization change cursor.');
       const index = all.findIndex(item => item.scope === scope && item.id === update.noteId);
-      if (index < 0) continue;
-      const existing = all[index];
-      if (existing.dirty || existing.pending || existing.conflict) continue;
+      const existing = index < 0 ? null : all[index];
+      if (selectedId() === update.noteId || (existing && (existing.dirty || existing.pending || existing.conflict))) {
+        if (!validFeedCursor(update.cursor)) throw fail('Invalid pending synchronization change.');
+        if (existing && !existing.dirty && !existing.pending && !existing.conflict && update.kind === 'upsert' && existing.note.revision >= update.revision) {
+          markers = markers.filter(item => item.noteId !== update.noteId || BigInt(item.cursor.split('.')[1]) > BigInt(update.cursor!.split('.')[1]));
+        } else markers = mergeDeferred(markers, { noteId: update.noteId, kind: update.kind, revision: update.revision, cursor: update.cursor });
+        continue;
+      }
+      if (!existing) {
+        if (update.cursor && validFeedCursor(update.cursor)) markers = markers.filter(item => item.noteId !== update.noteId || BigInt(item.cursor.split('.')[1]) > BigInt(update.cursor!.split('.')[1]));
+        continue;
+      }
       if (update.kind === 'trash') {
-        if (existing.note.revision >= update.revision) continue;
+        if (existing.note.revision >= update.revision) {
+          if (update.cursor && validFeedCursor(update.cursor)) markers = markers.filter(item => item.noteId !== update.noteId || BigInt(item.cursor.split('.')[1]) > BigInt(update.cursor!.split('.')[1]));
+          continue;
+        }
         await request(tx.objectStore('records').delete([scope, update.noteId]));
         total -= bytes(existing); all.splice(index, 1);
       } else {
         if (!update.note) throw fail('A cached note could not be refreshed.');
-        if (existing.note.revision >= update.note.revision) continue;
+        if (existing.note.revision >= update.note.revision) {
+          if (update.cursor && validFeedCursor(update.cursor)) markers = markers.filter(item => item.noteId !== update.noteId || BigInt(item.cursor.split('.')[1]) > BigInt(update.cursor!.split('.')[1]));
+          continue;
+        }
         const stored: StoredRecord = { note: update.note, dirty: false, pending: null, conflict: null, schemaVersion: 1, scope, id: update.noteId, storedAt: new Date().toISOString() };
         validateStored(stored);
         checkCapacity(all.length, total, bytes(existing), bytes(stored));
         await request(tx.objectStore('records').put(stored));
         total += bytes(stored) - bytes(existing); all[index] = stored;
       }
+      if (update.cursor && validFeedCursor(update.cursor)) markers = markers.filter(item => item.noteId !== update.noteId || BigInt(item.cursor.split('.')[1]) > BigInt(update.cursor!.split('.')[1]));
     }
     if (!active()) throw fail('Synchronization was interrupted.');
+    await request(tx.objectStore('meta').put(markers, ['syncDeferred', scope]));
     await request(tx.objectStore('meta').put(next, ['syncCursor', scope]));
+  });
+}
+
+export type DeferredResult = { status: 'applied' | 'dirty' | 'stale' | 'missing'; note: Note | null };
+// Compare the persisted marker inside the same transaction as its resolution.
+// A newer event can never be erased by an older in-flight state lookup.
+export async function resolveDeferred(scope: string, marker: DeferredChange, update: RemoteUpdate, active: () => boolean, selectedId: () => string | null = () => null): Promise<DeferredResult> {
+  validateScope(scope); validateDeferred([marker]);
+  const result = structuredClone(update);
+  if (result.noteId !== marker.noteId || !['upsert', 'trash'].includes(result.kind) || !Number.isSafeInteger(result.revision) || result.revision < marker.revision) throw fail('Invalid pending update.');
+  if (result.kind === 'upsert') { note(result.note, true); if (result.note.id !== marker.noteId || result.note.revision !== result.revision) throw fail('Invalid pending update.'); }
+  else if (result.note !== undefined) throw fail('Invalid pending update.');
+  return transaction('readwrite', async tx => {
+    await requireProfile(tx, scope);
+    const markers = await deferred(tx, scope);
+    const current = markers.find(item => item.noteId === marker.noteId);
+    if (!current || current.cursor !== marker.cursor) return { status: 'stale', note: null };
+    if (current.kind !== marker.kind || current.revision !== marker.revision) throw fail('Pending synchronization change does not match.');
+    const all = await records(tx);
+    const existing = all.find(item => item.scope === scope && item.id === marker.noteId);
+    if (!active()) throw fail('Synchronization was interrupted.');
+    if (!existing) {
+      if (selectedId() === marker.noteId) return { status: 'missing', note: null };
+      await request(tx.objectStore('meta').put(markers.filter(item => item.noteId !== marker.noteId), ['syncDeferred', scope]));
+      return { status: 'applied', note: null };
+    }
+    if (existing.dirty || existing.pending || existing.conflict) return { status: 'dirty', note: null };
+    let finalNote: Note | null = existing.note;
+    if (result.kind === 'trash' && existing.note.revision < result.revision) {
+      await request(tx.objectStore('records').delete([scope, marker.noteId])); finalNote = null;
+    } else if (result.kind === 'upsert' && result.note && existing.note.revision < result.note.revision) {
+      const stored: StoredRecord = { note: result.note, dirty: false, pending: null, conflict: null, schemaVersion: 1, scope, id: marker.noteId, storedAt: new Date().toISOString() };
+      validateStored(stored);
+      checkCapacity(all.length, all.reduce((sum, item) => sum + bytes(item), 0), bytes(existing), bytes(stored));
+      await request(tx.objectStore('records').put(stored)); finalNote = result.note;
+    }
+    if (!active()) throw fail('Synchronization was interrupted.');
+    await request(tx.objectStore('meta').put(markers.filter(item => item.noteId !== marker.noteId), ['syncDeferred', scope]));
+    return { status: 'applied', note: finalNote };
   });
 }
 export async function listRecords(scope: string): Promise<DeviceRecord[]> {

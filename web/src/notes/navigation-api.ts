@@ -1,4 +1,17 @@
 import { request, validID, validSummary, type Summary } from "./api.ts";
+import type { DeviceRecord } from '../offline/device-store';
+import type { DeferredChange } from '../offline/deferred';
+export function retainedDraftIds(missing: ReadonlySet<string>, markers: DeferredChange[], records: DeviceRecord[]): Set<string> {
+  const ids = new Set(missing);
+  const unsent = new Set(records.filter(record => record.dirty || record.pending || record.conflict).map(record => record.note.id));
+  for (const marker of markers) {
+    if (marker.kind === 'trash' && unsent.has(marker.noteId)) ids.add(marker.noteId);
+  }
+  return ids;
+}
+export function showLocalRecord(record: DeviceRecord, localOnly: boolean, retainedIds: ReadonlySet<string>): boolean {
+  return localOnly || record.note.revision === 0 || retainedIds.has(record.note.id);
+}
 export type NavigationItem = Summary & {
   parentId: string | null;
   favorite: boolean;

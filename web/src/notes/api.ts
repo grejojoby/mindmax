@@ -44,6 +44,7 @@ export async function request(path: string, init?: RequestInit) {
       credentials: "same-origin",
       signal: controller.signal,
     });
+    const invalidResponse = (message: string) => res.status === 200 ? new Error(message) : Object.assign(new Error('Request failed'), { status: res.status, data: {} });
     const reader = res.body?.getReader();
     let bytes = 0;
     const chunks: Uint8Array[] = [];
@@ -56,7 +57,7 @@ export async function request(path: string, init?: RequestInit) {
         // escapes HTML characters in note text and link attributes.
         if (bytes > (8 << 20)) {
           await reader.cancel();
-          throw new Error("Response too large");
+          throw invalidResponse("Response too large");
         }
         chunks.push(part.value);
       }
@@ -70,9 +71,9 @@ export async function request(path: string, init?: RequestInit) {
     try {
       data = JSON.parse(text);
     } catch {
-      throw new Error("Invalid server response");
+      throw invalidResponse("Invalid server response");
     }
-    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid server response");
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw invalidResponse("Invalid server response");
     const body = data as Record<string, unknown>;
     if (res.status !== 200)
       throw Object.assign(new Error(typeof body.error === "string" ? body.error : "Request failed"), {

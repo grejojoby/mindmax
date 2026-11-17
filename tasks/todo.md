@@ -99,9 +99,21 @@ not qualify the release or close the P1.1 dependency gate. See the
   replay, newer Hindi/title retention and 320 px navigation. All 89 web tests and
   type/build checks passed. This adds an automatic outbox subset only.
   P2.1 stays unchecked; crash/disk-full, human IME/accessibility, resources and
-  upstream qualification remain open. Full cursors/deletion remain P2.2/P2.3.
+  upstream qualification remain open.
 
 - [ ] P2.2 — Synchronize pending changes safely. Acceptance: idempotent outbox, durable acknowledgements, server change cursors, and revision conflicts preserve both versions. Verify: reordered retries, two-device edits, network drops, and server restart. Depends: P2.1. Likely area: internal/sync, web/sync, sync tests.
+  Incremental two-way implementation: scoped ordered change feed, current-state
+  lookup and atomic browser checkpoint/deferred markers are connected to the
+  editor. A two-origin browser test saw an A-created note on B, English/Hindi
+  updates to B, simultaneous-edit conflict and Save as a separate note. Real
+  IndexedDB rollback assertions and populated PostgreSQL baseline/concurrent-writer
+  checks passed; Go race/vet passed. A further two-origin conflict-then-trash
+  walkthrough retained both versions and offered safe copy/download recovery.
+  All 103 web tests and the production build passed after the final UI cleanup. The feed
+  is unbounded and expired-cursor/hard-delete recovery remains P2.3; baseline
+  migration locks note writes and uses temporary storage, with no 100k measurement.
+  P2.2 stays unchecked pending qualification and remaining reconciliation gates.
+
 - [ ] P2.3 — Resolve stale and deleted-device state. Acceptance: recover unsent changes after session expiry, account switch, old tombstones, and app/schema upgrade. Verify: multi-profile browser tests and an old-client compatibility fixture. Depends: P2.2, P1.6. Likely area: web/sync/recovery, internal/sync, recovery tests.
 - [ ] P2.4 — Share a note read-only. Acceptance: explicit recipient grants, clear child/file scope, revocation, read-only API enforcement. Verify: access tests for notes, attachments, revisions, and exports before/after revocation. Depends: P1.5, P1.6. Likely area: internal/sharing, web/sharing, grant migration/tests.
 - [ ] P2.5 — Import Markdown folders. Acceptance: resumable import preserves hierarchy, documented link forms, attachments, and unsupported metadata. Verify: representative vault fixtures plus archive/path/size-limit tests. Depends: P1.4, P1.5. Likely area: internal/portability/markdown, web/import, import fixtures/tests.

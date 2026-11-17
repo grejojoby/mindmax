@@ -36,7 +36,7 @@ test('rejects noncanonical, cross-scope and out-of-order cursors',()=>{
 const cached={note:{id:change.noteId,title:'old',revision:1,updatedAt:'2026-11-17T00:00:00Z',schemaVersion:1,content:{type:'doc',content:[]}},dirty:false,pending:null,conflict:null};
 test('resolves stale upsert to current trash and stale trash to current restore',async()=>{
  const deleted=await resolveChanges([change],[cached],()=>null,()=>true,async()=>({kind:'trash',noteId:change.noteId,revision:2}));
- assert.deepEqual(deleted,[{kind:'trash',noteId:change.noteId,revision:2}]);
+ assert.deepEqual(deleted,[{kind:'trash',noteId:change.noteId,revision:2,cursor:change.cursor}]);
  const current={...cached.note,title:'restored',revision:3};
  const restored=await resolveChanges([{...change,kind:'trash',revision:2}],[cached],()=>null,()=>true,async()=>({kind:'upsert',note:current}));
  assert.equal(restored[0].kind,'upsert');assert.deepEqual(restored[0].note,current);
@@ -50,5 +50,5 @@ test('preserves dirty notes without a state fetch and defers selected notes',asy
  let calls=0;const get=async()=>{calls++;return {kind:'trash',noteId:change.noteId,revision:2}};
  const result=await resolveChanges([change],[{...cached,dirty:true}],()=>null,()=>true,get);
  assert.equal(calls,0);assert.equal(result.length,1);
- await assert.rejects(resolveChanges([change],[cached],()=>change.noteId,()=>true,get));assert.equal(calls,0);
+ const selected=await resolveChanges([change],[cached],()=>change.noteId,()=>true,get);assert.deepEqual(selected,[change]);assert.equal(calls,0);
 });

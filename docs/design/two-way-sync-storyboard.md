@@ -1,6 +1,6 @@
 # Two-way sync storyboard
 
-18 November 2026 · Design review before implementation. Board: `two-way-sync.html`.
+17 November 2026 · Design review before implementation. Board: `two-way-sync.html`.
 
 1. A clean note changes on another device. Its latest content appears automatically when it is safe to refresh. The existing compact status briefly says “Updating…” and then “Saved”. The current selection and scroll position stay stable where feasible.
 2. A remote change arrives while this device has unsent edits. Keep the local draft and the remote revision. Show “Needs attention” and the existing two-version recovery view when the note is opened; never silently replace either version.
@@ -16,9 +16,19 @@ The board uses existing navigation, status and recovery patterns; it adds no per
 
 ## Implementation status
 
-The change feed and client reconciliation helpers are preparatory and are not
-connected to the editor. The scoped current-state endpoint handles an older upsert followed by trash
-or restore without skipping the event. Selected-note pages currently defer until selection changes.
-The server feed currently retains events indefinitely and does not backfill notes;
-retention, stale cursor recovery, real browser transaction tests and full two-device
-verification remain open.
+The editor now consumes the scoped feed while open. Selected and dirty notes use
+bounded deferred markers committed with the cursor instead of stalling a page.
+Clean selected updates use guarded reconciliation; concurrent edits reach the
+existing conflict view, and retained drafts stay accessible after remote trash.
+A two-origin browser walkthrough covered a remote English/Hindi update and
+simultaneous-edit conflict with Save as a separate note. A further two-origin
+walkthrough covered a conflict followed by remote trash: the retained draft remained
+visible, with both versions, Download and Save as a separate note available. Stale
+server-discard, navigation and file actions were absent. The duplicate copy control
+was subsequently removed; final tests/build are being rerun. See
+`../evaluations/device-notes.md` for evidence.
+
+The feed currently has no retention bound. Expired-cursor recovery, hard deletion,
+real scale, native Hindi input, screen-reader and storage-pressure qualification
+remain open. The upgrade baseline uses a write-conflicting notes lock and temporary
+index; its duration and space at scale have not been measured.
