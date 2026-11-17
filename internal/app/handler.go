@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; worker-src 'self'"
 
 // NewHandler requires a built index.html at the root of assets. The readiness
 // callback must honor context cancellation; each check gets at most one second.
@@ -85,7 +85,7 @@ func NewHandler(assets fs.FS, ready func(context.Context) error, api ...http.Han
 			data = asset
 		}
 		w.Header().Set("Content-Type", contentType)
-		if path.Ext(name) == ".html" {
+		if path.Ext(name) == ".html" || name == "sw.js" {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))

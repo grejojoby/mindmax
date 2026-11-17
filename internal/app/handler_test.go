@@ -19,6 +19,7 @@ var embeddedAssets embed.FS
 
 func testAssets() fstest.MapFS {
 	return fstest.MapFS{
+		"sw.js":              {Data: []byte("worker")},
 		"index.html":         {Data: []byte("<!doctype html><title>Mindmax</title>")},
 		"assets/app.js":      {Data: []byte("console.log('built asset')")},
 		"assets/app.css":     {Data: []byte("body { color: black; }")},
@@ -178,6 +179,7 @@ func TestShellAndExactAssets(t *testing.T) {
 	for _, tc := range []struct{ path, contentType, body string }{
 		{"/", "text/html; charset=utf-8", "<!doctype html><title>Mindmax</title>"},
 		{"/index.html", "text/html; charset=utf-8", "<!doctype html><title>Mindmax</title>"},
+		{"/sw.js", "text/javascript; charset=utf-8", "worker"},
 		{"/assets/app.js?v=1", "text/javascript; charset=utf-8", "console.log('built asset')"},
 		{"/assets/app.css", "text/css; charset=utf-8", "body { color: black; }"},
 		{"/assets/icon.svg", "image/svg+xml", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"},
@@ -187,7 +189,7 @@ func TestShellAndExactAssets(t *testing.T) {
 			if w.Code != http.StatusOK || w.Body.String() != tc.body || w.Header().Get("Content-Type") != tc.contentType {
 				t.Fatalf("GET %s = %d %q %q", tc.path, w.Code, w.Header().Get("Content-Type"), w.Body.String())
 			}
-			if strings.HasPrefix(tc.contentType, "text/html") && w.Header().Get("Cache-Control") != "no-store" {
+			if (strings.HasPrefix(tc.contentType, "text/html") || tc.path == "/sw.js") && w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatal("HTML is cacheable")
 			}
 		})
@@ -264,7 +266,7 @@ func TestSecurityHeaders(t *testing.T) {
 			t.Fatalf("%s referrer policy = %q", path, got)
 		}
 		csp := w.Header().Get("Content-Security-Policy")
-		for _, directive := range []string{"default-src 'self'", "script-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'"} {
+		for _, directive := range []string{"default-src 'self'", "script-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'", "worker-src 'self'"} {
 			if !strings.Contains(csp, directive) {
 				t.Fatalf("%s CSP missing %s: %q", path, directive, csp)
 			}

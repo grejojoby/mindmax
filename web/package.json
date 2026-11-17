@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && vite build && node -e \"require('node:fs').writeFileSync('dist/.gitkeep', '')\"",
+    "build": "npm run typecheck && vite build && node scripts/build-offline.mjs && node -e \"require('node:fs').writeFileSync('dist/.gitkeep', '')\"",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
