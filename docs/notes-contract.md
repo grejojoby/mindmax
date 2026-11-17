@@ -2,10 +2,16 @@
 
 16 November 2026 · P1.3 implementation contract
 
+17 November update: P2.1 extension and account-bound request expectations linked below.
+
 The existing note-editor mockup and storyboard are the visual reference. This
 slice adds an authenticated note list, new note, title, rich body, server saving
 and reopen. Use only working navigation/actions. Nested notes, sharing, imports,
-attachments, durable offline storage and AI remain later slices.
+attachments, durable offline storage and AI are outside this original slice.
+Subsequent navigation/files/recovery contracts extend it; the
+[P2.1 device/offline contract](offline-contract.md) now specifies automatic durable copies
+and identity-verified automatic pending-save retry. Full remote change cursors
+and deletion propagation remain later work.
 
 The editor supports paragraphs, headings 1–3, bold, italic, strike, inline code,
 bullet/number lists, checkboxes, block quotes, code blocks, horizontal rules,
@@ -18,7 +24,12 @@ Only supported node-specific attributes and marks are accepted by the server.
 
 All routes require a current session and resolve owner/workspace from that session.
 Mutations enforce the existing Host, Origin, fetch-metadata and JSON checks.
-No client-supplied owner/workspace is accepted. Unknown/other-owner IDs return 404.
+No client-supplied owner/workspace is accepted as authority. Unknown/other-owner
+IDs return 404. Updated browser content PUTs include expected identity headers
+`X-Mindmax-User` and `X-Mindmax-Workspace`; middleware compares both to the live
+session before dispatch. Partial, duplicate or mismatched bindings return 401.
+Clients omitting both keep existing behavior. These headers do not authenticate
+a request or replace session/Host/Origin checks.
 
 - `GET /api/v1/notes?cursor=UUID`: `{notes: NoteSummary[], nextCursor: string|null}`.
   Up to 50 items, ordered by UUID ascending for stable keyset pagination.
@@ -71,8 +82,16 @@ collisions cannot claim, overwrite, or reveal an existing note.
 6. Narrow screen → accessible note-list toggle, wrapping toolbar, readable writing
    surface; keyboard focus and English/Hindi content work throughout.
 
-This slice protects edits in the open browser tab. Recovery across closing the tab
-or crashes requires the planned durable device-storage and sync phases.
+This original slice protects edits in the open browser tab. The revised P2.1
+direction automatically keeps committed device drafts, pending requests and
+conflicts across reload.
+Saved on device is distinct from Saved to server. Storage failure preserves the
+open draft/export and blocks the corresponding PUT. Automatic pending-save retry
+requires a freshly verified matching identity and retains exact request bodies
+before newer edits. This is an automatic outbox
+subset while the app is open; closing defers retry until the next open. It does
+not use OS Background Sync or full server-cursor synchronization. See the [P2.1 verification record](evaluations/device-notes.md) for observed behavior
+and unqualified crash, disk-full, accessibility and resource gates.
 
 The editor uses Tiptap 3.32.2 with its official React bindings, StarterKit,
 task-list extensions and public UniqueID extension. UniqueID keeps block IDs

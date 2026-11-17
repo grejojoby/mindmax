@@ -50,6 +50,9 @@ authentication, and never replace existing session/Host/Origin checks.
 Sign-out blocks while unsent/pending/conflicting records remain and removes clean
 copies only for that account/workspace before completing online logout. Device data
 must never be silently cleared to repair a database or make space.
+After that error, an explicit discard-and-sign-out action may remove local work
+only after an irreversible-loss/export warning and confirmation. Cancel retains it;
+settle/cancel local write queues before clearing the profile. Server notes stay intact.
 
 ## Durable storage
 
@@ -94,6 +97,8 @@ retry timers. Only one pass runs at a time; back off failed connections, avoid h
 loops, and refresh authentication before resuming after disconnection. Do not make
 browser online events equivalent to verified authentication. Fresh local and
 pending work across records should eventually sync without opening each note.
+Retries run while the app is open; closed-tab work resumes on reopening. This
+increment does not use the OS Background Sync API.
 
 401/changed identity pauses transmission and preserves drafts. 409 stores both
 versions for explicit recovery and does not block independent notes forever. 404

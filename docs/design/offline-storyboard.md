@@ -24,7 +24,8 @@ This supersedes the initial opt-in/manual-reconnect mockup. The parent-owned
    server only after each acknowledgement. Retry the original immutable pending
    request before newer typing; do not regenerate IDs after reload/timeouts. Check
    expected principal at PUT time as well as reconnect time. No Save click is
-   needed for normal recovery.
+   needed for normal recovery. Retry runs while the app is open and resumes next
+   open after closing; no OS Background Sync is implied.
 6. Keep notes from a different account locked; pause on 401 and preserve drafts.
    Preserve unavailable/deleted-note drafts for download/copy without resurrecting
    their IDs. A 409 pauses that note and opens existing both-version recovery.
@@ -39,7 +40,7 @@ This supersedes the initial opt-in/manual-reconnect mockup. The parent-owned
    this profile's browser copies. Routine device management is absent. If a future
    path destroys local-only work, retain explicit warning/confirmation.
 9. Explain automatic unencrypted browser copies, exclusions of files/credentials,
-   browser eviction and no-backup limits in getting started/settings. Do not require
+   browser eviction and no-backup limits in getting started. Do not require
    an opt-in decision or permanent technical sidebar copy.
 10. At 320 px, preserve the existing drawer, wrap status/actions/titles, and keep
     controls at least 44 px tall. Status is a polite live region; storage errors
@@ -52,8 +53,9 @@ Reviewed board source for removed device controls/duplicate navigation, automati
 entry and fresh-identity automatic retry, truthful device/server/shell status,
 existing conflict and error attention, bottom Trash placement and a 320 px frame.
 No external assets/dependencies or screenshots. This is design/source review;
-revised runtime behavior and responsive/accessibility checks are pending until the
-implementation is verified. Earlier explicit opt-in/manual-retry evidence does not
-prove these automatic flows. Full server change cursors, deletion propagation and
+runtime results are recorded separately in `docs/evaluations/device-notes.md`.
+Automatic reload/retry and inspected 320 px controls now have browser evidence;
+full accessibility, native IME and resource qualification remain open. Earlier
+explicit opt-in/manual-retry evidence alone does not prove automatic flows. Full server change cursors, deletion propagation and
 stale-device migrations remain P2.2/P2.3; this revision adds an automatic outbox
 subset only. Projects/native-client scope is unchanged.

@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 17 November 2026 · Notes, files, history and trash; no production release qualification
+Updated 17 November 2026 · Notes, files, recovery and automatic device notes; no production release qualification
 
 The design package preceded implementation. Evaluation tools and the preparatory
 application foundation were built in isolated branches with independent review.
@@ -22,6 +22,14 @@ disposable experiment.
 [History and trash](note-recovery.md) retain 20 previous versions and recover
 individual trashed notes without deleting their files. This is reversible trash,
 not permanent erasure or full backup recovery.
+
+[Device notes and the offline shell](device-notes.md) have evidence for scoped
+IndexedDB drafts, exact pending saves, one writer, public shell caching and fault
+recovery. The revised automatic local saving, unlocked-profile entry after network failure
+and fresh-identity automatic retry have browser evidence, including selected and
+unopened drafts and exact lost-ack replay. The interface has no device sidebar
+controls; 89 web tests and type/build checks pass. Crash/disk-full, native IME,
+screen-reader and resource qualification remain open; copies are not backups.
 
 The requested [Docker Compose setup](../docker.md) now packages that foundation
 in one combined application image, with bundled or external PostgreSQL.
@@ -93,7 +101,10 @@ separately and never presented as a completed benchmark.
 
 P1.2 accounts through P1.6 history/trash have
 implementation evidence; upstream qualification dependencies remain open. The next
-application slice is P2.1 durable device storage and an offline app shell.
+application slice is P2.2 server change cursors and broader synchronization.
+P2.1 has [device-storage/offline-shell evidence](device-notes.md) but remains open
+with its upstream and human qualification gates. The automatic outbox subset has browser evidence; full server reconciliation
+remains P2.2/P2.3.
 Search optimization and real multilingual evaluation can
 continue independently; their failed/unmeasured gates still apply. The native
 keyboard/usability check and private corpus collection require human evidence.

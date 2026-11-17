@@ -29,8 +29,9 @@ keys and Enter, or select a command with the pointer. Escape dismisses the menu.
 Ordinary slashes in URLs and code keep their normal behavior. Bold and italic
 keyboard shortcuts also work.
 The app saves after a short pause; **Save** also sends the current changes.
-Wait for **Saved to server** before closing the page. Saved notes appear in the
-sidebar and can be reopened after a browser or server restart.
+Browser saving starts automatically for your authenticated account. Wait for
+**Saved on device** before relying on a reload, or **Saved to server** to confirm
+the server received your changes. Saved notes appear in the normal sidebar.
 
 Hover over **Download** to choose **JSON**, **Markdown**, or **Text**. Click or
 tap also opens the menu; keyboard users can open it with Enter or an arrow key,
@@ -47,8 +48,9 @@ To organize a saved note, choose **Move**, browse to a destination, then choose
 with it. A note cannot be moved inside itself or its descendants. Mark a frequently
 used note with **Add favorite**. Organizing a note preserves its content.
 
-If saving fails, keep the page open, retry, or download a copy. Unsaved edits in
-this first version live in the open tab; durable offline recovery is planned.
+If saving fails, keep the page open, retry, or download a copy. Storage failures
+require keeping the tab open and downloading a copy; the app pauses server saving
+for an edit that could not be safely stored in this browser.
 If another tab or device saved first, review both versions and keep your work as
 a separate note rather than overwriting the other edit.
 
@@ -63,6 +65,44 @@ reuse the selected file safely. Resolve or explicitly discard a pending upload
 before switching notes or signing out. Reloading the page loses the selected
 file; check the attachment list before selecting it again. Files remain attached
 when note text changes. Attachment removal is later work.
+
+## Writing offline
+
+Mindmax automatically keeps opened notes, unsent edits, pending content saves and
+conflict copies **unencrypted in this browser**. Use a trusted browser profile.
+Files and sign-in credentials are excluded. Browser storage can be cleared or
+evicted; local copies are not backups and are not part of a server database backup.
+Export important work using Download.
+
+Once the public app shell is prepared online, a reload can open the app without
+the server. An unavailable account check automatically opens the last unlocked
+local profile. This opens browser copies; it does not sign you in to the server.
+Use the existing notes list and New note. Server folders, favorites, moves,
+history, trash, files and sign-out require a verified connection.
+
+When the server returns, Mindmax checks the same account and workspace and
+synchronizes pending edits automatically while Mindmax is open. If you close the
+app, synchronization resumes when you next open it. A lost response keeps its exact original
+request, including after reload, and newer typing is preserved. A conflict asks
+you to review both versions. An unavailable/deleted note remains recoverable by
+download or copying into a new note; it is not recreated under its old server ID.
+
+One tab at a time can edit local notes. Close the other editing tab and choose
+Retry access if asked. Safety bounds are 200 records and 64 MiB across account
+copies in this browser, and 8 MiB per record including pending/conflicting content.
+The app does not silently evict drafts to make room. These are safety limits,
+not measured browser capacity.
+
+Sign-out is blocked offline or while unsent work remains. Save or download your
+work first. After an unsent-work error, **Discard local changes and sign out**
+is an exceptional recovery choice: its confirmation permanently removes unsent
+drafts, pending saves and conflict copies from this browser. Cancel keeps them.
+Successful online sign-out removes that profile's local copies. A known signed-out or different
+account locks old retained copies; sign in to the same account to recover them.
+This application gate does not encrypt stored bytes. Full remote change/deletion
+tracking and stale-device migration remain later work.
+
+## History and trash
 
 Choose **History** on a saved note to preview up to 20 previous saved versions.
 Choose a version, then **Restore this version…** and confirm. This creates a new

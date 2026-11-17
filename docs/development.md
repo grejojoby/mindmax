@@ -1,13 +1,16 @@
 # Run the application
 
-16 November 2026 · Application foundation, accounts and first persistent notes
+17 November 2026 · Application foundation, accounts, notes and automatic device storage
 
 Mindmax builds one Go binary with the React interface embedded. The landing page
 supports first-account setup, sign-in and sign-out. Authenticated notes support
 rich text, revision-checked server saves, nested navigation, favorites, recent
-visits and private attachments. The earlier
-[editor experiment](../prototypes/server/README.md) remains separate; offline
-recovery and AI are later work. See the [notes API contract](notes-contract.md).
+visits, private attachments and history/trash recovery. The revised offline direction adds automatic scoped device saving and a public
+offline shell; reconnect verifies the matching live account before automatic
+retry of durable pending edits. The earlier
+[editor experiment](../prototypes/server/README.md) remains separate. Full server change cursors, broader
+synchronization and AI are later work. See the [notes API contract](notes-contract.md)
+and [device/offline contract](offline-contract.md).
 
 For a containerized run, follow the [Docker Compose guide](docker.md). It builds
 the same combined application and offers bundled or external PostgreSQL.
@@ -25,8 +28,12 @@ scripts/build.sh
 ```
 
 The script installs the pinned web lockfile with dependency lifecycle scripts
-disabled, type-checks/builds React, and builds `dist/mindmax`. The web bundle and
-binary are ignored by Git. A tracked empty `web/dist/.gitkeep` lets Go packages
+disabled, type-checks/builds React, generates the exact public shell worker/manifest
+after Vite completes, and builds `dist/mindmax`. The web bundle and
+binary are ignored by Git. The web lockfile pins package versions and integrity
+hashes but omits machine-specific registry URLs; `npm ci` resolves those exact
+packages through the configured registry. Project npm settings keep future lockfile
+writes portable and disable install scripts. A tracked empty `web/dist/.gitkeep` lets Go packages
 compile on a clean checkout; an executable compiled before the web build refuses
 to serve rather than presenting a blank page. Rebuild the binary after web edits.
 
@@ -98,6 +105,7 @@ shutdown before forcing close.
 | `POST /api/v1/login` | Local email/password sign-in |
 | `POST /api/v1/logout` | Revoke the current session and clear its cookie |
 | `GET /assets/...` | Exact bundled browser asset; no directory listing or source maps |
+| `GET /sw.js` | Build-specific public shell worker, served with `Cache-Control: no-store` |
 | Unknown `/api/...` or missing asset | 404 JSON error, never a successful HTML fallback |
 | Non-GET/HEAD method outside the auth API | 405 JSON error with `Allow: GET, HEAD` |
 
@@ -106,6 +114,31 @@ JSON and errors use `Cache-Control: no-store`. Responses have a restrictive
 same-origin content security policy, `nosniff` and `no-referrer`; no cross-origin
 API access is enabled. Database details and URLs are not returned or printed by
 the command. A ready server is not a claim that notes or AI features are ready.
+
+## Device notes and shell updates
+
+Use the built Go server on a secure origin (HTTPS or loopback) for service-worker
+checks; Vite development serving is not evidence for the shipped offline shell.
+The revised flow initializes device notes automatically for authenticated users
+and resumes the last unlocked profile after network failure. Automatic reconnect
+verifies the matching identity before retrying durable edits while the app is
+open; closed-tab work resumes on the next open, without OS Background Sync. No device sidebar,
+opt-in or routine reconnect control is required. Automatic offline reload,
+multi-note retry and lost-ack replay have browser evidence. Browser storage is
+unencrypted and removable;
+export important work. Local saving and public shell readiness remain separate.
+
+Device storage uses safety bounds of 200 note records, 64 MiB global estimated
+serialized record bytes and 8 MiB per record. It does not evict unsent drafts.
+These values do not establish browser capacity. See [P2.1 evidence](evaluations/device-notes.md)
+for storage-failure, identity, retry and worker-upgrade checks and remaining gates.
+
+Worker updates activate naturally after old clients close. Old public build caches
+are intentionally retained without an automatic count bound so old open tabs keep
+their lazy assets. To clean them explicitly: close all Mindmax tabs, remove only
+Cache Storage entries named `mindmax-shell-*` in browser developer tools, and
+reopen online. Do not clear IndexedDB or all site storage; offline notes live there.
+The worker never caches authenticated responses, uploads or API destinations.
 
 ## Check the implementation
 

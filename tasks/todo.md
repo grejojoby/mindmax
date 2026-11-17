@@ -1,6 +1,6 @@
 # Implementation backlog
 
-12 November 2026 · Design and evaluation tooling implemented; P1.1 foundation built; qualification gates remain open
+17 November 2026 · Foundation through P2.1 implementation evidence; qualification gates remain open
 
 The confirmed product scope and proposed architecture are in [the plan](plan.md). Tasks below are ordered by dependency. File paths are proposed module locations, not files that already exist. Each item should fit a focused change touching roughly 3–5 implementation/test files; split further if it exceeds that boundary. Scaffolding and broad release checkpoints may require several such changes.
 
@@ -87,6 +87,20 @@ not qualify the release or close the P1.1 dependency gate. See the
 ## Phase 2 — Work offline, share, and migrate
 
 - [ ] P2.1 — Persist notes and pending changes on device. Acceptance: cached app shell opens offline; downloaded notes and new notes survive reload; quota failures are visible. Verify: browser offline/restart tests and storage-failure injection. Depends: P1.3, P0.1. Likely area: web/offline, web/service-worker, browser tests.
+
+  Initial 17 November evidence covers scoped IndexedDB notes/pending requests,
+  one writer, public-only offline shell, exact retries, failure injection, account
+  isolation and natural worker updates. The user then requested automatic local
+  saving, automatic unlocked-profile entry on network failure and automatic retry
+  after fresh matching-identity verification, removing device sidebar controls.
+  The revised [mockup/storyboard](../docs/design/offline-storyboard.md) precedes
+  implementation. [Runtime evidence](../docs/evaluations/device-notes.md) now covers
+  automatic offline reload, selected/unopened draft drain, exact background lost-ack
+  replay, newer Hindi/title retention and 320 px navigation. All 89 web tests and
+  type/build checks passed. This adds an automatic outbox subset only.
+  P2.1 stays unchecked; crash/disk-full, human IME/accessibility, resources and
+  upstream qualification remain open. Full cursors/deletion remain P2.2/P2.3.
+
 - [ ] P2.2 — Synchronize pending changes safely. Acceptance: idempotent outbox, durable acknowledgements, server change cursors, and revision conflicts preserve both versions. Verify: reordered retries, two-device edits, network drops, and server restart. Depends: P2.1. Likely area: internal/sync, web/sync, sync tests.
 - [ ] P2.3 — Resolve stale and deleted-device state. Acceptance: recover unsent changes after session expiry, account switch, old tombstones, and app/schema upgrade. Verify: multi-profile browser tests and an old-client compatibility fixture. Depends: P2.2, P1.6. Likely area: web/sync/recovery, internal/sync, recovery tests.
 - [ ] P2.4 — Share a note read-only. Acceptance: explicit recipient grants, clear child/file scope, revocation, read-only API enforcement. Verify: access tests for notes, attachments, revisions, and exports before/after revocation. Depends: P1.5, P1.6. Likely area: internal/sharing, web/sharing, grant migration/tests.
