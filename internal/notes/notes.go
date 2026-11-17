@@ -143,7 +143,7 @@ func scanNote(row pgx.Row) (Note, error) {
 	return n, err
 }
 func (h *Handler) get(w http.ResponseWriter, r *http.Request, p identity.Principal, id string) {
-	n, err := scanNote(h.pool.QueryRow(r.Context(), `SELECT `+noteColumns+` FROM public.mindmax_notes n WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)`, id, p.UserID, p.WorkspaceID))
+	n, err := scanNote(h.pool.QueryRow(r.Context(), `SELECT `+noteColumns+` FROM public.mindmax_notes n WHERE deleted_at IS NULL AND id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)`, id, p.UserID, p.WorkspaceID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		failure(w, 404, "Note not found.")
 		return
@@ -159,7 +159,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 	if cursor != "" {
 		after = cursor
 	}
-	rows, err := h.pool.Query(r.Context(), `SELECT id::text,title,revision,updated_at FROM public.mindmax_notes n WHERE owner_id=$1 AND workspace_id=$2 AND ($3::uuid IS NULL OR id>$3::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY id LIMIT 51`, p.UserID, p.WorkspaceID, after)
+	rows, err := h.pool.Query(r.Context(), `SELECT id::text,title,revision,updated_at FROM public.mindmax_notes n WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2 AND ($3::uuid IS NULL OR id>$3::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY id LIMIT 51`, p.UserID, p.WorkspaceID, after)
 	if err != nil {
 		unavailable(w)
 		return
@@ -211,7 +211,8 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 	var n Note
 	var owner, workspace, mutation string
 	var receipt []byte
-	err = tx.QueryRow(ctx, `SELECT `+noteColumns+`,owner_id,workspace_id,latest_mutation_id::text,latest_payload_hash FROM public.mindmax_notes WHERE id=$1 FOR UPDATE`, id).Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content, &owner, &workspace, &mutation, &receipt)
+	var deleted *time.Time
+	err = tx.QueryRow(ctx, `SELECT `+noteColumns+`,owner_id,workspace_id,latest_mutation_id::text,latest_payload_hash,deleted_at FROM public.mindmax_notes WHERE id=$1 FOR UPDATE`, id).Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content, &owner, &workspace, &mutation, &receipt, &deleted)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		unavailable(w)
 		return
@@ -219,6 +220,10 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 	if err == nil {
 		n.UpdatedAt = n.UpdatedAt.UTC()
 		if owner != p.UserID || workspace != p.WorkspaceID {
+			failure(w, 404, "Note not found.")
+			return
+		}
+		if deleted != nil {
 			failure(w, 404, "Note not found.")
 			return
 		}
@@ -232,6 +237,10 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 		}
 		if n.Revision != in.ExpectedRevision {
 			reply(w, 409, map[string]any{"error": "The server has a newer version of this note.", "note": n})
+			return
+		}
+		if SnapshotPrevious(ctx, tx, id) != nil {
+			unavailable(w)
 			return
 		}
 		n, err = scanNote(tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET title=$2,schema_version=$3,content=$4,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$5,latest_payload_hash=$6 WHERE id=$1 RETURNING `+noteColumns, id, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash))

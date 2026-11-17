@@ -42,7 +42,7 @@ func TestNavigationIntegration(t *testing.T) {
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP TABLE IF EXISTS public.mindmax_attachments,public.mindmax_notes,public.mindmax_sessions,public.mindmax_auth_limits,public.mindmax_memberships,public.mindmax_workspaces,public.mindmax_users,public.mindmax_installation,public.mindmax_metadata,public.mindmax_schema_migrations`); err != nil {
+		if _, err := pool.Exec(cleanup, `DROP TABLE IF EXISTS public.mindmax_note_versions,public.mindmax_attachments,public.mindmax_notes,public.mindmax_sessions,public.mindmax_auth_limits,public.mindmax_memberships,public.mindmax_workspaces,public.mindmax_users,public.mindmax_installation,public.mindmax_metadata,public.mindmax_schema_migrations`); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -278,6 +278,26 @@ func TestNavigationIntegration(t *testing.T) {
 	}
 	if snapshot() != before {
 		t.Fatal("moves or recents changed saved content/revision/receipt")
+	}
+	// Trashed notes cannot appear in any mode or act as move destinations.
+	trashed := "77777777-7777-4777-8777-777777777777"
+	create(trashed, 0, nil)
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=clock_timestamp(),favorite=true,last_viewed_at=clock_timestamp() WHERE id=$1`, trashed); err != nil {
+		t.Fatal(err)
+	}
+	assert(request("GET", "/"+trashed, "", 0), 404)
+	assert(request("GET", "?parentId="+trashed, "", 0), 404)
+	assert(request("PUT", "/"+trashed+"/favorite", `{"favorite":true}`, 0), 404)
+	assert(request("POST", "/"+trashed+"/view", `{}`, 0), 404)
+	assert(move(trashed, nil, nil), 404)
+	assert(move(branchRoot, nil, ptr(trashed)), 404)
+	for _, query := range []string{"?parentId=root&cursor=77777777-7777-4777-8777-777777777776", "?view=favorites", "?view=recent"} {
+		visible, _ := readItems(request("GET", query, "", 0))
+		for _, item := range visible {
+			if item.ID == trashed {
+				t.Fatal("navigation exposed trashed note")
+			}
+		}
 	}
 	if _, err = pool.Exec(ctx, `DELETE FROM public.mindmax_sessions WHERE user_id='user0';DELETE FROM public.mindmax_memberships WHERE user_id='user0'`); err != nil {
 		t.Fatal(err)

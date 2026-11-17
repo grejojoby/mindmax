@@ -204,9 +204,9 @@ func scanItem(rows pgx.Rows, tail ...any) (Item, error) {
 func loadDetail(ctx context.Context, q querier, p identity.Principal, id string) (detail, error) {
 	rows, err := q.Query(ctx, `WITH RECURSIVE chain AS (
  SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,0 AS depth FROM public.mindmax_notes n
- WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)
+ WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)
  UNION ALL SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,c.depth+1 FROM public.mindmax_notes n JOIN chain c ON n.id=c.parent_id
- WHERE n.owner_id=$2 AND n.workspace_id=$3 AND c.depth<32
+ WHERE n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND c.depth<32
  ) SELECT `+columns+`,n.depth FROM chain n ORDER BY n.depth DESC`, id, p.UserID, p.WorkspaceID)
 	if err != nil {
 		return detail{}, err
@@ -260,7 +260,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 		order = `n.last_viewed_at DESC,n.id`
 		limit = 50
 	}
-	rows, err := h.pool.Query(ctx, `SELECT `+columns+` FROM public.mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND `+where+` AND ($4::uuid IS NULL OR n.id>$4::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY `+order+` LIMIT $5`, p.UserID, p.WorkspaceID, query.ParentID, query.Cursor, limit)
+	rows, err := h.pool.Query(ctx, `SELECT `+columns+` FROM public.mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND `+where+` AND ($4::uuid IS NULL OR n.id>$4::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY `+order+` LIMIT $5`, p.UserID, p.WorkspaceID, query.ParentID, query.Cursor, limit)
 	if err != nil {
 		unavailable(w)
 		return
@@ -351,7 +351,7 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 			destinationDepth = len(destination.Ancestors) + 1
 		}
 		var height int
-		err = tx.QueryRow(ctx, `WITH RECURSIVE subtree AS (SELECT id,1 AS depth FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 UNION ALL SELECT n.id,s.depth+1 FROM public.mindmax_notes n JOIN subtree s ON n.parent_id=s.id WHERE n.owner_id=$2 AND n.workspace_id=$3 AND s.depth<=32) SELECT max(depth) FROM subtree`, id, p.UserID, p.WorkspaceID).Scan(&height)
+		err = tx.QueryRow(ctx, `WITH RECURSIVE subtree AS (SELECT id,1 AS depth FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL UNION ALL SELECT n.id,s.depth+1 FROM public.mindmax_notes n JOIN subtree s ON n.parent_id=s.id WHERE n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND s.depth<=32) SELECT max(depth) FROM subtree`, id, p.UserID, p.WorkspaceID).Scan(&height)
 		if err != nil {
 			unavailable(w)
 			return

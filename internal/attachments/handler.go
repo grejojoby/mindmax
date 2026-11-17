@@ -129,7 +129,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 func (h *Handler) authorized(ctx context.Context, p identity.Principal, note string) (bool, error) {
 	var yes bool
-	err := h.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_notes n JOIN public.mindmax_memberships m ON m.user_id=n.owner_id AND m.workspace_id=n.workspace_id WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3)`, note, p.UserID, p.WorkspaceID).Scan(&yes)
+	err := h.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_notes n JOIN public.mindmax_memberships m ON m.user_id=n.owner_id AND m.workspace_id=n.workspace_id WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL)`, note, p.UserID, p.WorkspaceID).Scan(&yes)
 	return yes, err
 }
 func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Principal, note string) {
@@ -143,7 +143,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 		return
 	}
 	result := ListResponse{Attachments: make([]Attachment, 0), Limits: Limits{MaxFileBytes, MaxNoteFiles, MaxAccountFiles, MaxAccountBytes}}
-	rows, err := h.pool.Query(r.Context(), `SELECT `+columns+` FROM public.mindmax_attachments a WHERE owner_id=$1 AND workspace_id=$2 AND note_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY id LIMIT 100`, p.UserID, p.WorkspaceID, note)
+	rows, err := h.pool.Query(r.Context(), `SELECT `+columns+` FROM public.mindmax_attachments a WHERE owner_id=$1 AND workspace_id=$2 AND note_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) AND EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.id=a.note_id AND n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL) ORDER BY id LIMIT 100`, p.UserID, p.WorkspaceID, note)
 	if err != nil {
 		fail(w, 503)
 		return
@@ -285,7 +285,7 @@ func (h *Handler) finalize(ctx context.Context, p identity.Principal, id, note, 
 		return empty, 503
 	}
 	var authorized string
-	err = tx.QueryRow(ctx, `SELECT id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 FOR SHARE`, note, p.UserID, p.WorkspaceID).Scan(&authorized)
+	err = tx.QueryRow(ctx, `SELECT id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL FOR SHARE`, note, p.UserID, p.WorkspaceID).Scan(&authorized)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return empty, 404
 	}
@@ -346,7 +346,7 @@ func (h *Handler) finalize(ctx context.Context, p identity.Principal, id, note, 
 	return accepted.Attachment, 200
 }
 func (h *Handler) download(w http.ResponseWriter, r *http.Request, p identity.Principal, id string) {
-	item, err := scan(h.pool.QueryRow(r.Context(), `SELECT `+columns+` FROM public.mindmax_attachments a WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3) AND EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.id=a.note_id AND n.owner_id=$2 AND n.workspace_id=$3)`, id, p.UserID, p.WorkspaceID))
+	item, err := scan(h.pool.QueryRow(r.Context(), `SELECT `+columns+` FROM public.mindmax_attachments a WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3) AND EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.id=a.note_id AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL)`, id, p.UserID, p.WorkspaceID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404)
 		return

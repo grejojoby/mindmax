@@ -43,7 +43,7 @@ func TestAttachmentsIntegration(t *testing.T) {
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP FUNCTION IF EXISTS public.reject_attachment_commit() CASCADE;DROP TABLE IF EXISTS public.mindmax_attachments,public.mindmax_notes,public.mindmax_sessions,public.mindmax_auth_limits,public.mindmax_memberships,public.mindmax_workspaces,public.mindmax_users,public.mindmax_installation,public.mindmax_metadata,public.mindmax_schema_migrations`); err != nil {
+		if _, err := pool.Exec(cleanup, `DROP FUNCTION IF EXISTS public.reject_attachment_commit() CASCADE;DROP TABLE IF EXISTS public.mindmax_note_versions,public.mindmax_attachments,public.mindmax_notes,public.mindmax_sessions,public.mindmax_auth_limits,public.mindmax_memberships,public.mindmax_workspaces,public.mindmax_users,public.mindmax_installation,public.mindmax_metadata,public.mindmax_schema_migrations`); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -282,4 +282,32 @@ func TestAttachmentsIntegration(t *testing.T) {
 		t.Fatal("GC ignored active finalizer lock")
 	}
 	lockTx.Rollback(ctx)
+	// A body may finish transferring after the note has been moved to trash.
+	// Finalization, including receipt replay, must recheck the active state.
+	pending, err := store.receive(strings.NewReader("pending"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.remove(pending.key)
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=clock_timestamp() WHERE id=$1`, note); err != nil {
+		t.Fatal(err)
+	}
+	assert(request("GET", "?noteId="+note, "", 0), 404)
+	assert(request("GET", "/"+id, "", 0), 404)
+	assert(request("HEAD", "/"+id, "", 0), 404)
+	assert(request("PUT", path, "hello", 0), 404)
+	_, status := New(pool, store).finalize(ctx, identity.Principal{UserID: "user0", WorkspaceID: "workspace0"}, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", note, "pending.txt", "text/plain; charset=utf-8", pending)
+	if status != 404 {
+		t.Fatalf("late finalization status %d, want 404", status)
+	}
+	if _, err = CollectGarbage(ctx, pool, store); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join(dir, "attachments", referenced)); err != nil {
+		t.Fatal("GC removed trashed note's referenced original")
+	}
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=NULL WHERE id=$1`, note); err != nil {
+		t.Fatal(err)
+	}
+	assert(request("GET", "/"+id, "", 0), 200)
 }
