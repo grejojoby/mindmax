@@ -15,6 +15,7 @@ Start with [the visual gallery and storyboard](index.html). It is a local review
 - [Notion editing reference study and its limits](notion-reference-study.md)
 - [Private attachment mockup](attachments.html) and [storyboard](attachments-storyboard.md)
 - [History and trash mockup](recovery.html) and [storyboard](recovery-storyboard.md)
+- [Device notes and offline mockup](offline.html) and [storyboard](offline-storyboard.md)
 
 The five images are separate full-size references. Generated navigation/type variations are corrected in the design system. The storyboard covers first-release journeys and a separate future Projects flow: project → nested notes and meetings → scoped search.
 
