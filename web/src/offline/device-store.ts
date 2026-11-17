@@ -1,3 +1,4 @@
+import { prepareSave, acknowledgeSave } from '../notes/save-state.ts';
 import type { Note, Payload } from '../notes/api';
 
 export type Profile = {
@@ -376,4 +377,63 @@ export async function removeRecord(scope: string, noteID: string): Promise<void>
     await requireProfile(tx, scope);
     await request(tx.objectStore('records').delete([scope, noteID]));
   });
+}
+
+
+// These transitions are shared by foreground/background writers. A late response
+// can settle only its original durable receipt and always reads the latest draft.
+export function prepareRecordState(record: DeviceRecord): DeviceRecord | null {
+  validateRecord(record);
+  if (record.conflict || (!record.dirty && !record.pending)) return null;
+  return { ...record, dirty: true, pending: prepareSave(record.note, record.pending) };
+}
+function matchingReceipt(record: DeviceRecord, payload: Payload): boolean {
+  if (record.pending?.mutationId !== payload.mutationId) return false;
+  if (JSON.stringify(record.pending) !== JSON.stringify(payload)) throw fail('The saved device receipt does not match this response.');
+  return true;
+}
+export function acknowledgeRecordState(record: DeviceRecord, payload: Payload, saved: Note): DeviceRecord {
+  validateRecord(record); note(saved, true);
+  if (!matchingReceipt(record, payload)) return record;
+  const acknowledged = acknowledgeSave(record.note, payload, saved);
+  return validateRecord({ ...record, note: acknowledged.note, dirty: acknowledged.dirty, pending: null, conflict: null });
+}
+export function conflictRecordState(record: DeviceRecord, payload: Payload, server: Note): DeviceRecord {
+  validateRecord(record); note(server, true);
+  if (!matchingReceipt(record, payload)) return record;
+  if (server.id !== record.note.id) throw fail('The conflict response belongs to another device note.');
+  return validateRecord({ ...record, dirty: true, pending: null, conflict: server });
+}
+function updateRecord(scope: string, noteID: string, change: (record: DeviceRecord) => DeviceRecord | null): Promise<DeviceRecord | null> {
+  validateScope(scope);
+  if (!uuid(noteID)) return Promise.reject(fail('Device note identity is invalid.'));
+  return transaction('readwrite', async tx => {
+    await requireProfile(tx, scope);
+    const all = await records(tx);
+    const previous = all.find(record => record.scope === scope && record.id === noteID);
+    if (!previous) throw fail('This device draft is no longer available.');
+    const changed = change(publicRecord(previous));
+    if (!changed) return null;
+    const stored: StoredRecord = { ...changed, schemaVersion: 1, scope, id: noteID, storedAt: new Date().toISOString() };
+    validateStored(stored);
+    checkCapacity(all.length, all.reduce((sum, item) => sum + bytes(item), 0), bytes(previous), bytes(stored));
+    await request(tx.objectStore('records').put(stored));
+    return publicRecord(stored);
+  });
+}
+export async function prepareRecordSave(scope: string, noteID: string): Promise<{record: DeviceRecord; payload: Payload} | null> {
+  const record = await updateRecord(scope, noteID, prepareRecordState);
+  return record?.pending ? { record, payload: record.pending } : null;
+}
+export async function acknowledgeRecordSave(scope: string, noteID: string, payload: Payload, saved: Note): Promise<DeviceRecord> {
+  const receipt = structuredClone(payload), accepted = structuredClone(saved);
+  const record = await updateRecord(scope, noteID, current => acknowledgeRecordState(current, receipt, accepted));
+  if (!record) throw fail();
+  return record;
+}
+export async function conflictRecordSave(scope: string, noteID: string, payload: Payload, server: Note): Promise<DeviceRecord> {
+  const receipt = structuredClone(payload), conflict = structuredClone(server);
+  const record = await updateRecord(scope, noteID, current => conflictRecordState(current, receipt, conflict));
+  if (!record) throw fail();
+  return record;
 }

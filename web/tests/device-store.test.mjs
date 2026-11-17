@@ -140,3 +140,26 @@ test('JSON traversal budget accommodates 5000 supported nodes with all editor ma
   }))}];
   assert.doesNotThrow(() => validateRecord(value));
 });
+
+test('atomic save states preserve the exact receipt and merge newer draft typing', async () => {
+  const { prepareRecordState, acknowledgeRecordState, conflictRecordState } = await import('../src/offline/device-store.ts');
+  const original = draft();
+  const prepared = prepareRecordState(original);
+  assert.equal(original.pending, null);
+  assert.ok(prepared.pending);
+  const pending = structuredClone(prepared.pending);
+  const latest = {...prepared, note: {...prepared.note, title: 'New typing'}};
+  const saved = {...prepared.note, revision: 1, updatedAt: '2026-11-17T00:00:00Z'};
+  const acked = acknowledgeRecordState(latest, pending, saved);
+  assert.equal(acked.note.title, 'New typing');
+  assert.equal(acked.note.revision, 1);
+  assert.equal(acked.dirty, true);
+  assert.equal(acked.pending, null);
+  assert.deepEqual(prepareRecordState(latest).pending, pending);
+  assert.equal(acknowledgeRecordState(acked, pending, saved), acked, 'an old acknowledgement cannot settle a later intent');
+  const conflicted = conflictRecordState(latest, pending, saved);
+  assert.equal(conflicted.note.title, 'New typing');
+  assert.deepEqual(conflicted.conflict, saved);
+  assert.equal(conflicted.pending, null);
+  assert.equal(prepareRecordState(conflicted), null);
+});
