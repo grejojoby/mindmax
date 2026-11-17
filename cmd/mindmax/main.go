@@ -23,6 +23,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/navigation"
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/recovery"
+	"github.com/grejojoby/mindmax/internal/syncfeed"
 	"github.com/grejojoby/mindmax/web"
 )
 
@@ -118,6 +119,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		return 1
 	}
 	apiRoutes := http.NewServeMux()
+	apiRoutes.Handle("/api/v1/sync/changes", api.RequireSession(syncfeed.New(store.IdentityPool())))
 	apiRoutes.Handle("/api/v1/notes", api.RequireSession(notes.New(store.IdentityPool())))
 	apiRoutes.Handle("/api/v1/notes/", api.RequireSession(notes.New(store.IdentityPool())))
 	apiRoutes.Handle("/api/v1/navigation", api.RequireSession(navigation.New(store.IdentityPool())))

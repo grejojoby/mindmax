@@ -333,7 +333,65 @@ export async function clearProfile(scope: string): Promise<void> {
     // Clearing is explicit and scoped; it is also available for locked copies.
     for (const record of await records(tx)) if (record.scope === scope) await request(tx.objectStore('records').delete([scope, record.id]));
     await request(tx.objectStore('profiles').delete(scope));
+    await request(tx.objectStore('meta').delete(['syncCursor', scope]));
     if (await lastScope(tx) === scope) await request(tx.objectStore('meta').delete('lastProfile'));
+  });
+}
+
+const validCursor = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 256 && /^[A-Za-z0-9._-]+$/.test(value);
+export async function readChangeCursor(scope: string): Promise<string | null> {
+  validateScope(scope);
+  return transaction('readonly', async tx => {
+    await requireProfile(tx, scope);
+    const value: unknown = await request(tx.objectStore('meta').get(['syncCursor', scope]));
+    if (value === undefined) return null;
+    if (!validCursor(value)) throw fail('Stored synchronization cursor is invalid.');
+    return value;
+  });
+}
+
+export type RemoteUpdate = { noteId: string; kind: 'upsert' | 'trash'; revision: number; note?: Note };
+// Apply only already-cached, clean records. Dirty copies retain their original
+// base so the existing revision-checked upload and conflict flow stays authoritative.
+export async function applyChangePage(scope: string, expected: string | null, next: string, updates: RemoteUpdate[], active: () => boolean): Promise<void> {
+  validateScope(scope);
+  if ((expected !== null && !validCursor(expected)) || !validCursor(next) || updates.length > 100) throw fail('Invalid synchronization page.');
+  const snapshots = structuredClone(updates);
+  for (const update of snapshots) {
+    if (!uuid(update.noteId) || !Number.isSafeInteger(update.revision) || update.revision < 1 || !['upsert', 'trash'].includes(update.kind)) throw fail('Invalid synchronization change.');
+    if (update.kind === 'upsert' && update.note !== undefined) {
+      note(update.note, true);
+      if (update.note.id !== update.noteId || update.note.revision < update.revision) throw fail('Invalid synchronization note.');
+    } else if (update.kind === 'trash' && update.note !== undefined) throw fail('Invalid synchronization change.');
+  }
+  return transaction('readwrite', async tx => {
+    await requireProfile(tx, scope);
+    const previous: unknown = await request(tx.objectStore('meta').get(['syncCursor', scope]));
+    if ((previous === undefined ? null : previous) !== expected) throw fail('Synchronization cursor changed. Retry.');
+    const all = await records(tx);
+    let total = all.reduce((sum, item) => sum + bytes(item), 0);
+    for (const update of snapshots) {
+      if (!active()) throw fail('Synchronization was interrupted.');
+      const index = all.findIndex(item => item.scope === scope && item.id === update.noteId);
+      if (index < 0) continue;
+      const existing = all[index];
+      if (existing.dirty || existing.pending || existing.conflict) continue;
+      if (update.kind === 'trash') {
+        if (existing.note.revision >= update.revision) continue;
+        await request(tx.objectStore('records').delete([scope, update.noteId]));
+        total -= bytes(existing); all.splice(index, 1);
+      } else {
+        if (!update.note) throw fail('A cached note could not be refreshed.');
+        if (existing.note.revision >= update.note.revision) continue;
+        const stored: StoredRecord = { note: update.note, dirty: false, pending: null, conflict: null, schemaVersion: 1, scope, id: update.noteId, storedAt: new Date().toISOString() };
+        validateStored(stored);
+        checkCapacity(all.length, total, bytes(existing), bytes(stored));
+        await request(tx.objectStore('records').put(stored));
+        total += bytes(stored) - bytes(existing); all[index] = stored;
+      }
+    }
+    if (!active()) throw fail('Synchronization was interrupted.');
+    await request(tx.objectStore('meta').put(next, ['syncCursor', scope]));
   });
 }
 export async function listRecords(scope: string): Promise<DeviceRecord[]> {
