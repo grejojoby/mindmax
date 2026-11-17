@@ -22,6 +22,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/navigation"
 	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/grejojoby/mindmax/internal/recovery"
 	"github.com/grejojoby/mindmax/web"
 )
 
@@ -121,6 +122,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	apiRoutes.Handle("/api/v1/notes/", api.RequireSession(notes.New(store.IdentityPool())))
 	apiRoutes.Handle("/api/v1/navigation", api.RequireSession(navigation.New(store.IdentityPool())))
 	apiRoutes.Handle("/api/v1/navigation/", api.RequireSession(navigation.New(store.IdentityPool())))
+	recoveryHandler := api.RequireSession(recovery.New(store.IdentityPool()))
+	apiRoutes.Handle("/api/v1/recovery", recoveryHandler)
+	apiRoutes.Handle("/api/v1/recovery/", recoveryHandler)
 	fileHandler := attachments.New(store.IdentityPool(), files)
 	apiRoutes.Handle("/api/v1/attachments", api.RequireSession(fileHandler))
 	apiRoutes.Handle("/api/v1/attachments/", api.RequireFileSession(fileHandler))

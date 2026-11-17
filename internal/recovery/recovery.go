@@ -1,0 +1,328 @@
+// Package recovery provides bounded previous content versions and reversible trash.
+package recovery
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Handler struct{ pool *pgxpool.Pool }
+
+func New(pool *pgxpool.Pool) *Handler { return &Handler{pool} }
+func reply(w http.ResponseWriter, status int, v any) {
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+func fail(w http.ResponseWriter, status int) {
+	message := "Recovery is unavailable. Try again shortly."
+	switch status {
+	case 400:
+		message = "Invalid recovery path or query."
+	case 401:
+		message = "Sign in to continue."
+	case 404:
+		message = "Note or version not found."
+	case 409:
+		message = "This note changed or the request identifier was already used."
+	case 422:
+		message = "Invalid or unsupported recovery request."
+	case 405:
+		message = "Method not allowed."
+	}
+	reply(w, status, map[string]string{"error": message})
+}
+
+const columns = `id::text,title,revision,updated_at,schema_version,content`
+
+func scan(row pgx.Row) (notes.Note, error) {
+	var n notes.Note
+	err := row.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content)
+	n.UpdatedAt = n.UpdatedAt.UTC()
+	return n, err
+}
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	p, ok := identity.PrincipalFromContext(r.Context())
+	if !ok {
+		fail(w, 401)
+		return
+	}
+	if !strings.HasPrefix(r.URL.Path, "/api/v1/recovery/") {
+		fail(w, 400)
+		return
+	}
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/recovery/"), "/")
+	action, id := "", ""
+	var revision int64
+	if len(parts) == 1 && parts[0] == "trash" {
+		action = "list-trash"
+	} else if len(parts) >= 2 && validUUID(parts[0]) {
+		id = strings.ToLower(parts[0])
+		action = parts[1]
+		if action == "history" && len(parts) == 3 {
+			var err error
+			revision, err = strconv.ParseInt(parts[2], 10, 64)
+			if err != nil || !positive(revision) {
+				fail(w, 400)
+				return
+			}
+		} else if len(parts) != 2 {
+			fail(w, 400)
+			return
+		}
+	} else {
+		fail(w, 400)
+		return
+	}
+	get := action == "history" || action == "list-trash"
+	if !get && action != "trash" && action != "restore-trash" && action != "restore-version" {
+		fail(w, 400)
+		return
+	}
+	method := "POST"
+	if get {
+		method = "GET"
+	}
+	if r.Method != method {
+		w.Header().Set("Allow", method)
+		fail(w, 405)
+		return
+	}
+	q, err := parseQuery(r, action)
+	if err != nil {
+		fail(w, 400)
+		return
+	}
+	var in mutationInput
+	if !get {
+		raw, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+		if e != nil {
+			fail(w, 422)
+			return
+		}
+		in, e = parseInput(raw, action)
+		if e != nil {
+			fail(w, 422)
+			return
+		}
+	}
+	if h.pool == nil {
+		fail(w, 503)
+		return
+	}
+	if get {
+		h.read(w, r, p, id, action, revision, q)
+		return
+	}
+	h.mutate(w, r, p, id, action, in)
+}
+func parseQuery(r *http.Request, action string) (string, error) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return "", err
+	}
+	if action == "list-trash" {
+		if len(query) == 0 {
+			return "", nil
+		}
+		if len(query) != 1 || len(query["cursor"]) != 1 || !validUUID(query.Get("cursor")) {
+			return "", errors.New("query")
+		}
+		return strings.ToLower(query.Get("cursor")), nil
+	}
+	if len(query) != 0 {
+		return "", errors.New("query")
+	}
+	return "", nil
+}
+func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Principal, id, action string, revision int64, cursor string) {
+	ctx := r.Context()
+	if action == "list-trash" {
+		var after any
+		if cursor != "" {
+			after = cursor
+		}
+		rows, err := h.pool.Query(ctx, `SELECT id::text,title,revision,updated_at,deleted_at FROM public.mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NOT NULL AND ($3::uuid IS NULL OR id>$3) AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2) ORDER BY id LIMIT 51`, p.UserID, p.WorkspaceID, after)
+		if err != nil {
+			fail(w, 503)
+			return
+		}
+		defer rows.Close()
+		type summary struct {
+			notes.Summary
+			DeletedAt time.Time `json:"deletedAt"`
+		}
+		list := make([]summary, 0)
+		for rows.Next() {
+			var n summary
+			if rows.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.DeletedAt) != nil {
+				fail(w, 503)
+				return
+			}
+			n.UpdatedAt = n.UpdatedAt.UTC()
+			n.DeletedAt = n.DeletedAt.UTC()
+			list = append(list, n)
+		}
+		if rows.Err() != nil {
+			fail(w, 503)
+			return
+		}
+		var next *string
+		if len(list) > 50 {
+			list = list[:50]
+			next = &list[49].ID
+		}
+		reply(w, 200, map[string]any{"notes": list, "nextCursor": next})
+		return
+	}
+	// Authorize within each history query so state/ownership never comes from IDs supplied by clients.
+	auth := ` EXISTS(SELECT 1 FROM public.mindmax_notes n JOIN public.mindmax_memberships m ON m.user_id=n.owner_id AND m.workspace_id=n.workspace_id WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL)`
+	if revision > 0 {
+		n, err := scan(h.pool.QueryRow(ctx, `SELECT note_id::text,title,revision,updated_at,schema_version,content FROM public.mindmax_note_versions WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 AND revision=$4 AND`+auth, id, p.UserID, p.WorkspaceID, revision))
+		if errors.Is(err, pgx.ErrNoRows) {
+			fail(w, 404)
+			return
+		}
+		if err != nil {
+			fail(w, 503)
+			return
+		}
+		reply(w, 200, map[string]any{"note": n})
+		return
+	}
+	var exists bool
+	if err := h.pool.QueryRow(ctx, `SELECT`+auth, id, p.UserID, p.WorkspaceID).Scan(&exists); err != nil {
+		fail(w, 503)
+		return
+	}
+	if !exists {
+		fail(w, 404)
+		return
+	}
+	rows, err := h.pool.Query(ctx, `SELECT note_id::text,title,revision,updated_at FROM public.mindmax_note_versions WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 AND`+auth+` ORDER BY revision DESC LIMIT 20`, id, p.UserID, p.WorkspaceID)
+	if err != nil {
+		fail(w, 503)
+		return
+	}
+	defer rows.Close()
+	list := make([]notes.Summary, 0)
+	for rows.Next() {
+		var n notes.Summary
+		if rows.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt) != nil {
+			fail(w, 503)
+			return
+		}
+		n.UpdatedAt = n.UpdatedAt.UTC()
+		list = append(list, n)
+	}
+	if rows.Err() != nil {
+		fail(w, 503)
+		return
+	}
+	reply(w, 200, map[string]any{"versions": list, "limit": 20})
+}
+func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Principal, id, action string, in mutationInput) {
+	ctx := r.Context()
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		fail(w, 503)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var member string
+	err = tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, p.UserID, p.WorkspaceID).Scan(&member)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(w, 401)
+		return
+	}
+	if err != nil {
+		fail(w, 503)
+		return
+	}
+	var n notes.Note
+	var owner, workspace, mutation string
+	var receipt []byte
+	var deleted *time.Time
+	err = tx.QueryRow(ctx, `SELECT `+columns+`,owner_id,workspace_id,latest_mutation_id::text,latest_payload_hash,deleted_at FROM public.mindmax_notes WHERE id=$1 FOR UPDATE`, id).Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content, &owner, &workspace, &mutation, &receipt, &deleted)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (owner != p.UserID || workspace != p.WorkspaceID)) {
+		fail(w, 404)
+		return
+	}
+	if err != nil {
+		fail(w, 503)
+		return
+	}
+	n.UpdatedAt = n.UpdatedAt.UTC()
+	hash := mutationHash(action, in)
+	respond := func() {
+		out := map[string]any{"note": n}
+		if action == "trash" && deleted != nil {
+			out["deletedAt"] = deleted.UTC()
+		}
+		reply(w, 200, out)
+	}
+	if mutation == in.MutationID {
+		if !bytes.Equal(receipt, hash[:]) {
+			fail(w, 409)
+			return
+		}
+		respond()
+		return
+	}
+	if n.Revision != in.ExpectedRevision {
+		fail(w, 409)
+		return
+	}
+	if (action == "restore-trash") != (deleted != nil) {
+		fail(w, 404)
+		return
+	}
+	switch action {
+	case "restore-version":
+		old, e := scan(tx.QueryRow(ctx, `SELECT note_id::text,title,revision,updated_at,schema_version,content FROM public.mindmax_note_versions WHERE owner_id=$1 AND workspace_id=$2 AND note_id=$3 AND revision=$4`, p.UserID, p.WorkspaceID, id, in.Revision))
+		if errors.Is(e, pgx.ErrNoRows) {
+			fail(w, 404)
+			return
+		}
+		if e != nil {
+			fail(w, 503)
+			return
+		}
+		if notes.ValidateContent(old.Title, old.SchemaVersion, old.Content) != nil {
+			fail(w, 422)
+			return
+		}
+		if notes.SnapshotPrevious(ctx, tx, id) != nil {
+			fail(w, 503)
+			return
+		}
+		n, err = scan(tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET title=$2,schema_version=$3,content=$4,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$5,latest_payload_hash=$6 WHERE id=$1 RETURNING `+columns, id, old.Title, old.SchemaVersion, old.Content, in.MutationID, hash[:]))
+	case "trash":
+		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=NULL WHERE parent_id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID); err != nil {
+			fail(w, 503)
+			return
+		}
+		err = tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET deleted_at=clock_timestamp(),parent_id=NULL,favorite=false,last_viewed_at=NULL,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$2,latest_payload_hash=$3 WHERE id=$1 RETURNING `+columns+`,deleted_at`, id, in.MutationID, hash[:]).Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content, &deleted)
+	case "restore-trash":
+		n, err = scan(tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET deleted_at=NULL,parent_id=NULL,favorite=false,last_viewed_at=NULL,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$2,latest_payload_hash=$3 WHERE id=$1 RETURNING `+columns, id, in.MutationID, hash[:]))
+	}
+	if err != nil || tx.Commit(ctx) != nil {
+		fail(w, 503)
+		return
+	}
+	n.UpdatedAt = n.UpdatedAt.UTC()
+	respond()
+}
