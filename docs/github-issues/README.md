@@ -174,8 +174,16 @@ Publication correction: [#40](https://github.com/grejojoby/mindmax/issues/40) wa
 
 ## Later editor enhancements
 
-These three follow-ups are separate from the 117 canonical roadmap issues. P1.5 attachments remain the next application slice, and P7 Projects remains the first post-release phase. See the [follow-up manifest](../../tasks/editor-followups.json) and [publication receipt](editor-followups.json).
+These three follow-ups are separate from the 117 canonical roadmap issues. Core notes, files and recovery have implementation evidence; P2.1 offline storage is next, and P7 Projects remains the first post-release phase. See the [follow-up manifest](../../tasks/editor-followups.json) and [publication receipt](editor-followups.json).
 
 - [[UI1.1] Add contextual selection formatting](https://github.com/grejojoby/mindmax/issues/119)
 - [[UI1.2] Add block handles and safe reordering](https://github.com/grejojoby/mindmax/issues/120)
 - [[UI1.3] Add touch-first block insertion](https://github.com/grejojoby/mindmax/issues/121)
+
+## Recovery follow-up
+
+This task is separate from the117 canonical roadmap issues. Reversible Trash
+keeps notes/files until restored; it does not claim permanent erasure.
+[Follow-up manifest](../../tasks/recovery-followups.json) · [Publication receipt](recovery-followups.json).
+
+- [[R1.1] Remove notes and files permanently with reference-safe cleanup](https://github.com/grejojoby/mindmax/issues/122)

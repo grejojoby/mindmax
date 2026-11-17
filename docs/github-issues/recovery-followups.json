@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "source": "tasks/recovery-followups.json",
+  "state": "verified-published",
+  "issues": [
+    {
+      "id": "R1.1",
+      "number": 122,
+      "url": "https://github.com/grejojoby/mindmax/issues/122",
+      "body_sha256": "d636626fdd6df297f22b2a1fddfc1ba7a195c2161dd49148e9d228596187c779",
+      "state": "OPEN"
+    }
+  ]
+}

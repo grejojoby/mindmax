@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "state": "draft",
+  "state": "verified-published",
   "issues": [
     {
       "id": "R1.1",
@@ -9,7 +9,11 @@
       "scope": "recovery-follow-up",
       "dependencies": [
         "P1.6"
-      ]
+      ],
+      "github": {
+        "number": 122,
+        "url": "https://github.com/grejojoby/mindmax/issues/122"
+      }
     }
   ]
 }
