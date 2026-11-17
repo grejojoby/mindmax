@@ -1,5 +1,7 @@
 import { SlashMenu } from './SlashMenu';
 import { Attachments } from './Attachments';
+import { Recovery, type RecoveryProps } from './Recovery';
+import type { RecoveryAction } from './recovery-api';
 import { ExportMenu } from './ExportMenu';
 import { downloadNote } from './export';
 import { SidebarNavigation, NoteNavigationActions } from './navigation';
@@ -98,6 +100,12 @@ export function Notes({
     pendingPayload = useRef<Payload | null>(null),
     expired = useRef(false);
   const [version, setVersion] = useState(0);
+  const [recoveryMode, setRecoveryMode] = useState<RecoveryProps['mode'] | null>(null);
+  const [reconciling, setReconciling] = useState(false);
+  const [attachmentRefresh, setAttachmentRefresh] = useState(0);
+  const recoveryOpen = useRef(false);
+  const navigationBusy = useRef(false);
+  const onNavigationActivity = useCallback((active: boolean) => { navigationBusy.current = active; }, []);
   const [navigationRevision, setNavigationRevision] = useState(0);
   const composing = useRef(false);
   const mounted = useRef(true);
@@ -144,7 +152,7 @@ export function Notes({
       },
     },
     onUpdate: ({ editor }) => {
-      if (!current.current) return;
+      if (!current.current || recoveryOpen.current) return;
       current.current = { ...current.current, content: editor.getJSON() };
       dirty.current = true;
       setNote({ ...current.current });
@@ -152,6 +160,7 @@ export function Notes({
       setVersion((v) => v + 1);
     },
   });
+  useEffect(() => { editor?.setEditable(!recoveryMode && !reconciling, false); }, [editor, recoveryMode, reconciling]);
   const install = useCallback(
     (n: Note, isDirty = false) => {
       if (attachmentPending.current) { setError(attachmentWarning); return; }
@@ -188,6 +197,7 @@ export function Notes({
       conflict ||
       expired.current ||
       composing.current ||
+      recoveryOpen.current ||
       (!dirty.current && !pendingPayload.current)
     )
       return;
@@ -266,6 +276,7 @@ export function Notes({
     return () => clearTimeout(timer);
   }, [version, note, save, conflict]);
   const allow = () => {
+    if (recoveryOpen.current) return false;
     if (attachmentPending.current) { setError(attachmentWarning); return false; }
     return !(dirty.current || flight.current || pendingPayload.current) ||
       (!flight.current && window.confirm("Discard unsaved changes? This cannot be undone."));
@@ -298,6 +309,64 @@ export function Notes({
     setDrawer(false);
     setError("");
   }
+  function showRecovery(mode: RecoveryProps['mode']) {
+    if (recoveryOpen.current) return;
+    if (pending || navigationBusy.current || dirty.current || flight.current || pendingPayload.current || conflict || composing.current || attachmentPending.current) {
+      setError('Finish the current action and save your edits before opening history or trash.');
+      setDrawer(false);
+      return;
+    }
+    if (mode !== 'trash' && (!current.current || current.current.revision === 0)) return;
+    recoveryOpen.current = true;
+    openGeneration.current++;
+    setError('');
+    setRecoveryMode(mode);
+  }
+  function closeRecovery() {
+    recoveryOpen.current = false;
+    setRecoveryMode(null);
+  }
+  function clearNote() {
+    current.current = null;
+    dirty.current = false;
+    pendingPayload.current = null;
+    setNote(null);
+    setConflict(null);
+    setStatus('');
+    editor?.commands.setContent(blank().content, { emitUpdate: false });
+  }
+  function appliedRecovery(action: RecoveryAction, restored: Note) {
+    closeRecovery();
+    setDrawer(false);
+    setError('');
+    if (action === 'trash') { clearNote(); setStatus('Note moved to trash.'); }
+    else { install(restored); setStatus(action === 'restore-trash' ? 'Note restored at top level.' : 'Previous version restored.'); }
+    setNavigationRevision(v => v + 1);
+    setAttachmentRefresh(v => v + 1);
+  }
+  async function discardRecovery() {
+    const previous = current.current;
+    setRecoveryMode(null);
+    setReconciling(true);
+    try {
+      if (previous) {
+        const data = await request('/api/v1/notes/' + previous.id);
+        if (!validNote(data.note) || data.note.id !== previous.id) throw new Error('Invalid note');
+        install(data.note);
+      }
+      setError('Pending request discarded. Current state refreshed; this did not undo a server change.');
+    } catch (error: unknown) {
+      if (error && typeof error === 'object' && 'status' in error && error.status === 404) {
+        clearNote();
+        setError('This note is unavailable. Check Trash for its current state.');
+      } else setError('Could not refresh the current state. Reopen the note before editing.');
+    } finally {
+      recoveryOpen.current = false;
+      setReconciling(false);
+      setNavigationRevision(v => v + 1);
+      setAttachmentRefresh(v => v + 1);
+    }
+  }
   return (
     <div className="notes-workspace" onKeyDown={(event) => { if (event.key === "Escape" && drawer) { setDrawer(false); menuButton.current?.focus(); } }}>
       <aside
@@ -311,6 +380,7 @@ export function Notes({
           ＋ New note
         </button>
         <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision} />
+        <button className="recovery-sidebar" onClick={() => showRecovery('trash')}>Trash</button>
         <div className="notes-account">
           <strong>{workspace}</strong>
           <span>{user}</span>
@@ -343,7 +413,7 @@ export function Notes({
             {note && (
               <button
                 onClick={() => void save()}
-                disabled={flight.current || !!conflict}
+                disabled={flight.current || !!conflict || !!recoveryMode || reconciling}
               >
                 {pendingPayload.current ? "Retry save" : "Save"}
               </button>
@@ -351,9 +421,13 @@ export function Notes({
           </div>
         </header>
         <div className="notes-navigation-slot">
-          <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} />
+          <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}>
+            <button onClick={() => showRecovery('history')}>History</button>
+            <button onClick={() => showRecovery('trash-note')}>Move to trash</button>
+          </NoteNavigationActions>
         </div>
         <main id="workspace" tabIndex={-1} className="notes-page">
+          {reconciling && <p role="status">Refreshing current state…</p>}
           {error && (
             <p role="alert" className="notes-error">
               {error}
@@ -430,6 +504,7 @@ export function Notes({
                       setVersion((v) => v + 1);
                     }}
                     placeholder="Untitled"
+                    readOnly={!!recoveryMode || reconciling}
                     value={note.title}
                     onChange={(e) => {
                       const title = composing.current
@@ -452,7 +527,7 @@ export function Notes({
                   }} />
                 </>
               )}
-              <Attachments key={note.id} noteId={note.revision > 0 ? note.id : null} onPendingChange={onAttachmentPending} />
+              <Attachments key={`${note.id}:${attachmentRefresh}`} noteId={note.revision > 0 ? note.id : null} onPendingChange={onAttachmentPending} />
               <div className="notes-export">
                 <ExportMenu note={note} />
               </div>
@@ -460,6 +535,7 @@ export function Notes({
           )}
         </main>
       </section>
+      {recoveryMode && <Recovery mode={recoveryMode} note={note} renderPreview={n => <ReadOnly note={n} />} onApplied={appliedRecovery} onClose={closeRecovery} onDiscard={() => void discardRecovery()} />}
     </div>
   );
 }

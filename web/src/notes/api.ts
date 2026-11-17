@@ -52,7 +52,9 @@ export async function request(path: string, init?: RequestInit) {
         const part = await reader.read();
         if (part.done) break;
         bytes += part.value.byteLength;
-        if (bytes > 1200000) {
+        // Accepted 1 MiB JSON can expand up to sixfold when the server safely
+        // escapes HTML characters in note text and link attributes.
+        if (bytes > (8 << 20)) {
           await reader.cancel();
           throw new Error("Response too large");
         }

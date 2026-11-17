@@ -1,0 +1,26 @@
+.recovery-dialog { width: min(800px, calc(100% - 24px)); max-height: calc(100svh - 24px); overflow: auto; background: var(--canvas); color: var(--text); border: 1px solid var(--divider); border-radius: 8px; padding: 20px; }
+.recovery-dialog::backdrop { background: #0008; }
+.recovery-dialog > p, .recovery-preview > p { color: var(--secondary); margin: 8px 0 16px; font-size: 14px; }
+.notes-workspace .recovery-dialog button { min-height: 44px; border: 1px solid var(--divider); background: var(--canvas); border-radius: 5px; padding: 8px 12px; overflow-wrap: anywhere; white-space: normal; }
+.recovery-history { display: grid; grid-template-columns: minmax(160px, 240px) minmax(0, 1fr); gap: 20px; margin-top: 20px; }
+.recovery-list { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.notes-workspace .recovery-list > button { text-align: left; }
+.notes-workspace .recovery-list button[aria-pressed=true] { background: var(--selection); }
+.recovery-dialog small { display: block; color: var(--secondary); font-size: 12px; }
+.recovery-preview { border-left: 1px solid var(--divider); padding-left: 20px; min-width: 0; overflow-wrap: anywhere; }
+.recovery-meta { font-size: 12px; }
+.notes-workspace .recovery-preview .notes-page { padding: 0; margin: 0; width: 100%; }
+.recovery-preview .tiptap { min-height: 0; }
+.recovery-preview h3 { margin: 12px 0; }
+.recovery-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.recovery-row { display: flex; gap: 16px; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--divider); }
+.recovery-row > div { min-width: 0; overflow-wrap: anywhere; }
+.recovery-row button { flex-shrink: 0; }
+.recovery-confirm { padding-top: 12px; border-top: 1px solid var(--divider); }
+.recovery-error { border-left: 3px solid currentColor; padding-left: 12px; }
+@media (max-width: 600px) {
+  .recovery-dialog { padding: 16px; }
+  .recovery-history { grid-template-columns: minmax(0, 1fr); }
+  .recovery-preview { border-left: 0; border-top: 1px solid var(--divider); padding: 16px 0 0; }
+  .recovery-row { align-items: flex-start; flex-direction: column; gap: 8px; }
+}

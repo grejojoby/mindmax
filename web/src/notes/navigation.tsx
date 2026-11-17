@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   navigationPage,
   navigationDetail,
@@ -254,20 +254,25 @@ export function NoteNavigationActions({
   refresh,
   onChanged,
   onOpen,
+  children,
+  onActivityChange,
 }: {
   id: string | null;
   title: string;
   refresh: number;
   onChanged: () => void;
   onOpen: Open;
+  children?: ReactNode;
+  onActivityChange?: (active: boolean) => void;
 }) {
   const [detail, setDetail] = useState<NavigationDetail | null>(null),
     [error, setError] = useState(""),
     [moving, setMoving] = useState(false),
     [destination, setDestination] = useState<NavigationItem[]>([]),
     [page, setPage] = useState<Page | null>(null),
-    [busy, setBusy] = useState(false),
+    [busy, setBusyState] = useState(false),
     [reload, setReload] = useState(0);
+  const setBusy = (active: boolean) => { onActivityChange?.(active); setBusyState(active); };
   const destinationGeneration = useRef(0);
   const dialog = useRef<HTMLDialogElement>(null),
     trigger = useRef<HTMLButtonElement>(null);
@@ -416,6 +421,7 @@ export function NoteNavigationActions({
         >
           Move
         </button>
+        {children}
       </div>
       {error && !moving && <p role="alert">{error}</p>}
       {moving && (
