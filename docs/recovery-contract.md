@@ -1,0 +1,104 @@
+# Note history and trash
+
+17 November 2026 · P1.6 contract
+
+Scope: bounded previous content versions, explicit version restore, reversible
+single-note trash and restore. No permanent deletion, automatic trash expiry,
+file removal, offline mutations or Projects. Existing files remain associated
+with their stable note ID. Trashed notes and files are inaccessible through normal
+note/navigation/attachment routes until the note is restored. Quota counts and GC
+references continue including their files. History never rewinds the file list.
+
+## State and retention
+
+Add `deleted_at` to notes and an owner/workspace/note/revision-scoped snapshot
+table. Keep at most 20 previous content snapshots per note, newest first. Capture
+the previous accepted note in the same transaction as every new content save or
+history restore; creation has no previous version. Exact retries add no snapshot.
+Prune older snapshots transactionally. This is a fixed safety bound, not measured
+storage capacity. Existing content becomes available as a previous version on its
+next save; unavailable pre-upgrade history cannot be reconstructed.
+
+Trash changes only the selected note: promote its direct children to root, clear
+its parent/favorite/recent metadata, set deleted_at and increment its revision.
+Descendants stay with those children. Restore from trash clears deleted_at and
+increments revision; the restored note is at root and not favorited. Child
+promotion does not edit content revisions. No silent subtree deletion. Keep trash
+until explicitly restored; space is not reclaimed by trash. No erasure claim.
+
+Serialize mutations with the existing membership row lock, then note lock. Check
+ownership, membership, state and expected revision inside that transaction. Trash
+and restore increment revision so stale editors cannot resurrect or overwrite.
+Normal note saves reject trashed notes before replaying old save receipts.
+Normal navigation excludes trash and rejects trashed move destinations. File
+upload must recheck active note state at finalization, including replay; GET/HEAD
+also require active note state. Already-authorized transfers may finish if trash
+occurs after their authorization.
+
+Recovery mutations use the note's bounded latest mutation receipt with a canonical
+hash containing action and full input; do not collide with ordinary save payloads.
+An exact latest retry replays the accepted current result before expected-state
+checks. Same ID/different payload is 409. Older retries after another mutation
+return 409/404 and never reapply. Unknown commit outcomes retain the original
+client intent until acknowledged or explicitly discarded. No durable outbox claim.
+
+## API
+
+All routes require existing session, Host/Origin/fetch metadata and JSON guards.
+IDs/revisions validated; other owners return 404. Browser note responses remain bounded at 8 MiB to accommodate JSON escaping of
+accepted 1 MiB documents. GETs reject unknown/duplicate
+queries. Recovery mutation bodies are strict JSON, <=4 KiB. Errors `{error:string}`:
+400 invalid path/query, 401 no session, 404 missing/forbidden/state unavailable,
+409 stale revision or receipt mismatch, 422 invalid body, 503 unavailable.
+
+- `GET /api/v1/recovery/trash?cursor=UUID`: `{notes:TrashSummary[],nextCursor:null|UUID}`,
+  at most 50 sorted UUID ascending; TrashSummary is NoteSummary plus deletedAt.
+- `GET /api/v1/recovery/{noteID}/history`: `{versions:NoteSummary[],limit:20}`,
+  newest revision first, <=20; active owned note required. Each summary ID is noteID.
+- `GET /api/v1/recovery/{noteID}/history/{revision}`: `{note:Note}` for retained
+  previous version, active owned note required; same schema as ordinary notes.
+- `POST /api/v1/recovery/{noteID}/restore-version`:
+  `{mutationId:UUID,expectedRevision:positiveInteger,revision:positiveInteger}`.
+  Active owned note and retained snapshot required. Return `{note:Note}` of new
+  revision; title/schema/content restored, IDs preserved, location/files unchanged.
+- `POST /api/v1/recovery/{noteID}/trash`:
+  `{mutationId:UUID,expectedRevision:positiveInteger}`. Return
+  `{note:Note,deletedAt:RFC3339}`. Active note required except exact latest replay.
+- `POST /api/v1/recovery/{noteID}/restore-trash`: same input; return `{note:Note}`
+  for active new revision at root. Trashed note required except exact latest replay.
+
+Note/NoteSummary retain the existing notes contract. GET trash contains no note
+bodies. No cross-owner conflict content is returned. Commit failures return 503
+without claiming rollback or success. History restores validate the stored content
+against today's document schema before applying it; malformed/unsupported content
+returns 422 and leaves current content unchanged.
+
+## Reviewed UI contract
+
+Use existing compact system typography, tokens and flat controls. Add History and
+Move to trash to saved-note actions, and a separate Trash button in the sidebar.
+Native modal dialogs with focus restoration, Escape, accessible labels, 44 px
+targets and 320 px layouts. History lists timestamps/revision/title, loads one
+read-only preview, and explicitly confirms restoring. Show that files do not rewind.
+Trash lists titles/deletion times, paginates, and restores at root. State empty,
+loading, errors and success. Explain child promotion before moving to trash.
+
+Block recovery entry while unsaved edits, pending save/conflict, composition or
+upload exist; ask users to save/resolve first rather than silently discard. While
+a recovery dialog is open, editor mutations and navigation/sign-out are blocked.
+Recovery mutation retries retain exact immutable input. During unknown outcomes
+keep the dialog open with Retry and explicit Discard pending request; warn it may
+already have applied. Reload warns on pending mutations. Acknowledged history
+restore installs the returned note and refreshes navigation/files; trash clears
+the editor, restore-trash opens the returned note. No optimistic success.
+
+## Ordered implementation
+
+1. Review mockup/storyboard and contract; write failing ownership/state tests.
+2. Snapshot/tombstone schema plus save, lifecycle and history APIs; verify real PG.
+3. Active-state filtering across navigation and files; verify stale/racing requests.
+4. UI/API validation, exact retries, integration with editor pending guards.
+5. Full Go/web checks, isolated migration/recovery/API smoke, browser and Docker
+   persistence checks; document evidence and update existing GitHub issue #15.
+
+Projects stay Phase 7, first after v1; parent notes remain directory-style groups.
