@@ -1,0 +1,379 @@
+import type { Note, Payload } from '../notes/api';
+
+export type Profile = {
+  scope: string;
+  user: { id: string; name: string };
+  workspace: { id: string; name: string };
+  enabled: boolean;
+  locked: boolean;
+};
+export type DeviceRecord = {
+  note: Note;
+  dirty: boolean;
+  pending: Payload | null;
+  conflict: Note | null;
+  storedAt?: string;
+};
+type StoredRecord = DeviceRecord & { schemaVersion: 1; scope: string; id: string; storedAt: string };
+export const DEVICE_LIMITS = { records: 200, totalBytes: 64 * 1024 * 1024, recordBytes: 8 * 1024 * 1024 } as const;
+const DATABASE = 'mindmax-device-notes';
+const stores = ['profiles', 'records', 'meta'];
+const fail = (message = 'Device storage is unavailable. Keep this note open and download a copy.') => new Error(message);
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+const id = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= 512;
+const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const title = (v: unknown): v is string => typeof v === 'string' && Array.from(v).length <= 300;
+const date = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v));
+const revision = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+function exact(value: Record<string, unknown>, keys: string[]) {
+  if (Object.keys(value).some(key => !keys.includes(key))) throw fail('Device data has an unsupported shape. Download your open note.');
+}
+export function profileScope(userID: string, workspaceID: string): string {
+  if (!id(userID) || !id(workspaceID)) throw fail('Device profile identity is invalid.');
+  return JSON.stringify([userID, workspaceID]);
+}
+function validateScope(scope: string) {
+  try {
+    const parts: unknown = JSON.parse(scope);
+    if (!Array.isArray(parts) || parts.length !== 2 || !id(parts[0]) || !id(parts[1]) || profileScope(parts[0], parts[1]) !== scope) throw fail();
+  } catch { throw fail('Device profile identity is invalid.'); }
+}
+// Reject values JSON would silently drop or change, including cycles. Bound depth
+// independently of bytes. The visit budget also bounds shared-graph expansion
+// before editor validation and avoids allocating a complete object-values array.
+function json(value: unknown, ancestors = new Set<object>(), depth = 0, budget = { remaining: 250000 }): void {
+  if (--budget.remaining < 0) throw fail('Device note exceeds the JSON validation limit. Download a copy.');
+  if (depth > 128) throw fail('Device note content is too deeply nested. Download a copy.');
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
+  if (typeof value === 'number' && Number.isFinite(value)) return;
+  if (typeof value !== 'object' || !value || ancestors.has(value) || (!Array.isArray(value) && !object(value))) throw fail('Device note contains invalid JSON content.');
+  ancestors.add(value);
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index++) json(value[index], ancestors, depth + 1, budget);
+  } else {
+    for (const key in value) {
+      if (Object.hasOwn(value, key)) json((value as Record<string, unknown>)[key], ancestors, depth + 1, budget);
+    }
+  }
+  ancestors.delete(value);
+}
+const nodeAttrs: Record<string, string[]> = {
+  doc: [], text: [], hardBreak: [], paragraph: ['id'], heading: ['id', 'level'],
+  blockquote: ['id'], listItem: ['id'], bulletList: ['id'], orderedList: ['id', 'start', 'type'],
+  codeBlock: ['id', 'language'], horizontalRule: ['id'], taskList: ['id'], taskItem: ['id', 'checked'],
+};
+const editorMarks = new Set(['bold', 'italic', 'strike', 'code', 'link']);
+function content(value: unknown) {
+  if (!object(value) || value.type !== 'doc' || !Array.isArray(value.content)) throw fail('Device note content is invalid.');
+  json(value);
+  let nodes = 0, text = 0;
+  const blockIDs = new Set<string>();
+  const invalid = () => fail('Device note contains unsupported or invalid editor content. Download a copy.');
+  function walk(node: unknown, depth: number, parent: string) {
+    if (++nodes > 5000 || depth > 32) throw fail('Device note exceeds the editor node or depth limit. Download a copy.');
+    if (!object(node) || typeof node.type !== 'string' || !Object.hasOwn(nodeAttrs, node.type)) throw invalid();
+    exact(node, ['type', 'attrs', 'content', 'text', 'marks']);
+    const type = node.type;
+    const inline = type === 'text' || type === 'hardBreak';
+    if ((parent === '' && type !== 'doc') ||
+        (['doc', 'blockquote', 'listItem', 'taskItem'].includes(parent) && (inline || ['doc', 'listItem', 'taskItem'].includes(type))) ||
+        (['paragraph', 'heading'].includes(parent) && !inline) ||
+        (parent === 'codeBlock' && type !== 'text') ||
+        (['bulletList', 'orderedList'].includes(parent) && type !== 'listItem') ||
+        (parent === 'taskList' && type !== 'taskItem')) throw invalid();
+    const attrs = node.attrs === undefined ? {} : node.attrs;
+    if (!object(attrs)) throw invalid();
+    exact(attrs, nodeAttrs[type]);
+    if ('id' in attrs && !uuid(attrs.id)) throw invalid();
+    if (nodeAttrs[type].includes('id')) {
+      if (!uuid(attrs.id) || blockIDs.has(attrs.id)) throw invalid();
+      blockIDs.add(attrs.id);
+    }
+    if ('level' in attrs && (!Number.isInteger(attrs.level) || (attrs.level as number) < 1 || (attrs.level as number) > 3)) throw invalid();
+    if ('start' in attrs && (!Number.isInteger(attrs.start) || (attrs.start as number) < 1 || (attrs.start as number) > 2147483647)) throw invalid();
+    if ('type' in attrs && attrs.type !== null) throw invalid();
+    if ('language' in attrs && attrs.language !== null && (typeof attrs.language !== 'string' || new TextEncoder().encode(attrs.language).byteLength > 100 || /[\p{Cc}]/u.test(attrs.language))) throw invalid();
+    if ('checked' in attrs && typeof attrs.checked !== 'boolean') throw invalid();
+    if (node.content !== undefined && !Array.isArray(node.content)) throw invalid();
+    const children = (node.content ?? []) as unknown[];
+    if (type === 'text') {
+      if (typeof node.text !== 'string' || !node.text || node.text.includes('\0') || children.length) throw invalid();
+      text += Array.from(node.text).length;
+      if (text > 200000) throw fail('Device note exceeds the 200,000 character editor text limit. Download a copy.');
+    } else if (node.text !== undefined) throw invalid();
+    if (['hardBreak', 'horizontalRule'].includes(type) && children.length) throw invalid();
+    if (node.marks !== undefined && !Array.isArray(node.marks)) throw invalid();
+    const marks = (node.marks ?? []) as unknown[];
+    if ((type !== 'text' || parent === 'codeBlock') && marks.length) throw invalid();
+    const seenMarks = new Set<string>();
+    for (const mark of marks) {
+      if (!object(mark) || typeof mark.type !== 'string' || !editorMarks.has(mark.type) || seenMarks.has(mark.type)) throw invalid();
+      seenMarks.add(mark.type);
+      exact(mark, ['type', 'attrs']);
+      const attributes = mark.attrs === undefined ? {} : mark.attrs;
+      if (!object(attributes)) throw invalid();
+      exact(attributes, mark.type === 'link' ? ['href', 'target', 'rel', 'class'] : []);
+      if (mark.type === 'link') {
+        if (typeof attributes.href !== 'string' || !attributes.href || new TextEncoder().encode(attributes.href).byteLength > 4096 ||
+            /[\u0000-\u0020\u007f\\]/.test(attributes.href) ||
+            (/^(?:\/\/|[a-z][a-z0-9+.-]*:)/i.test(attributes.href) && !/^(?:https?:|mailto:|tel:)/i.test(attributes.href))) throw invalid();
+        if (attributes.target !== undefined && attributes.target !== null && !['_blank', '_self'].includes(attributes.target as string)) throw invalid();
+        if (attributes.rel !== undefined && attributes.rel !== null && (typeof attributes.rel !== 'string' || attributes.rel.split(/\s+/).filter(Boolean).some(part => !['noopener', 'noreferrer', 'nofollow'].includes(part)))) throw invalid();
+        if (attributes.class !== undefined && attributes.class !== null && attributes.class !== '') throw invalid();
+      }
+    }
+    for (const child of children) walk(child, depth + 1, type);
+  }
+  walk(value, 1, '');
+}
+function note(value: unknown, accepted = false): asserts value is Note {
+  if (!object(value) || !uuid(value.id) || !title(value.title) || !revision(value.revision) || value.schemaVersion !== 1 ||
+      (value.revision === 0 ? accepted || value.updatedAt !== '' : !date(value.updatedAt))) throw fail('Device note identity or revision is invalid.');
+  exact(value, ['id', 'title', 'revision', 'updatedAt', 'schemaVersion', 'content']);
+  content(value.content);
+}
+function bytes(value: unknown): number { return new TextEncoder().encode(JSON.stringify(value)).byteLength; }
+export function validateRecord(value: unknown): DeviceRecord {
+  if (!object(value) || typeof value.dirty !== 'boolean') throw fail('Device record is invalid.');
+  exact(value, ['note', 'dirty', 'pending', 'conflict', 'storedAt']);
+  note(value.note);
+  if (value.storedAt !== undefined && !date(value.storedAt)) throw fail('Device record timestamp is invalid.');
+  if (value.pending !== null) {
+    const pending = value.pending;
+    if (!object(pending) || !uuid(pending.mutationId) || !revision(pending.expectedRevision) || pending.expectedRevision !== value.note.revision ||
+        !title(pending.title) || pending.schemaVersion !== 1 || !value.dirty) throw fail('Device pending save is invalid.');
+    exact(pending, ['mutationId', 'expectedRevision', 'title', 'schemaVersion', 'content']);
+    content(pending.content);
+  }
+  if (value.conflict !== null) {
+    note(value.conflict, true);
+    if (value.conflict.id !== value.note.id || !value.dirty) throw fail('Device conflict belongs to another note or has no local draft.');
+  }
+  if (value.note.revision === 0 && !value.dirty) throw fail('A new device note must retain its unsent state.');
+  if (bytes(value) > DEVICE_LIMITS.recordBytes) throw fail('Device note exceeds the 8 MiB record limit. Download a copy.');
+  return value as DeviceRecord;
+}
+export function checkCapacity(count: number, totalBytes: number, oldBytes: number, newBytes: number): void {
+  if (![count, totalBytes, oldBytes, newBytes].every(v => Number.isSafeInteger(v) && v >= 0) ||
+      count + (oldBytes ? 0 : 1) > DEVICE_LIMITS.records || totalBytes - oldBytes + newBytes > DEVICE_LIMITS.totalBytes || newBytes > DEVICE_LIMITS.recordBytes) {
+    throw fail('Device storage limit reached (200 notes, 64 MiB total, 8 MiB per note). Download a copy or explicitly clear device data.');
+  }
+}
+function validateProfile(value: unknown): Profile {
+  if (!object(value) || !object(value.user) || !object(value.workspace) || !id(value.user.id) || !id(value.workspace.id) ||
+      !title(value.user.name) || !title(value.workspace.name) || value.scope !== profileScope(value.user.id, value.workspace.id) ||
+      typeof value.enabled !== 'boolean' || typeof value.locked !== 'boolean') throw fail('Stored device profile is invalid.');
+  exact(value, ['scope', 'user', 'workspace', 'enabled', 'locked']);
+  exact(value.user, ['id', 'name']); exact(value.workspace, ['id', 'name']);
+  return value as Profile;
+}
+function validateStored(value: unknown): StoredRecord {
+  if (!object(value) || value.schemaVersion !== 1 || typeof value.scope !== 'string' || !uuid(value.id) || !date(value.storedAt)) throw fail('Stored device record is invalid.');
+  validateScope(value.scope);
+  const { schemaVersion: _version, scope: _scope, id: storedID, ...record } = value;
+  const valid = validateRecord(record);
+  if (storedID !== valid.note.id || bytes(value) > DEVICE_LIMITS.recordBytes) throw fail('Stored device record identity or size is invalid.');
+  return value as StoredRecord;
+}
+function publicRecord(value: StoredRecord): DeviceRecord {
+  return { note: value.note, dirty: value.dirty, pending: value.pending, conflict: value.conflict, storedAt: value.storedAt };
+}
+function request<T>(r: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(fail()); });
+}
+function open(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!globalThis.indexedDB) { reject(fail('This browser cannot save device notes. Keep this note open and download a copy.')); return; }
+    let settled = false;
+    const r = indexedDB.open(DATABASE, 1);
+    r.onupgradeneeded = event => {
+      if (event.oldVersion !== 0) { r.transaction?.abort(); return; }
+      const db = r.result;
+      db.createObjectStore('profiles', { keyPath: 'scope' });
+      db.createObjectStore('records', { keyPath: ['scope', 'id'] });
+      db.createObjectStore('meta');
+    };
+    r.onblocked = () => { settled = true; reject(fail('Device storage is blocked by another tab. Close other Mindmax tabs and retry.')); };
+    r.onerror = () => { settled = true; reject(fail('Device storage could not open. It may be disabled or use an unsupported version. Download a copy.')); };
+    r.onsuccess = () => {
+      if (settled) { r.result.close(); return; }
+      const db = r.result;
+      if (db.version !== 1 || stores.some(name => !db.objectStoreNames.contains(name)) || db.objectStoreNames.length !== stores.length) {
+        db.close(); reject(fail('Device storage uses an unsupported schema.')); return;
+      }
+      try {
+        const tx = db.transaction(stores, 'readonly');
+        if (tx.objectStore('profiles').keyPath !== 'scope' ||
+            JSON.stringify(tx.objectStore('records').keyPath) !== JSON.stringify(['scope', 'id']) ||
+            tx.objectStore('meta').keyPath !== null || stores.some(name => tx.objectStore(name).autoIncrement)) throw fail();
+      } catch { db.close(); reject(fail('Device storage uses an unsupported schema.')); return; }
+      resolve(db);
+    };
+  });
+}
+let queue: Promise<unknown> = Promise.resolve();
+function transaction<T>(mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+  const run = async () => {
+    const db = await open();
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        const tx = db.transaction(stores, mode);
+        let result: T, workDone = false, invalidated = false;
+        db.onversionchange = () => { invalidated = true; db.close(); try { tx.abort(); } catch { /* already finished */ } };
+        tx.oncomplete = () => workDone && !invalidated ? resolve(result) : reject(fail());
+        tx.onerror = tx.onabort = () => reject(fail('Device save did not complete. Keep this note open and download a copy.'));
+        work(tx).then(value => { result = value; workDone = true; }, error => {
+          try { tx.abort(); } catch { /* transaction already failed */ }
+          reject(error instanceof Error ? error : fail());
+        });
+      });
+    } finally { db.close(); }
+  };
+  const next = queue.then(run);
+  queue = next.catch(() => {});
+  return next;
+}
+async function profiles(tx: IDBTransaction): Promise<Profile[]> {
+  return scan(tx.objectStore('profiles'), value => validateProfile(value), 200);
+}
+function scan<T>(store: IDBObjectStore, validate: (value: unknown) => T, limit: number): Promise<T[]> {
+  return new Promise((resolve, reject) => {
+    const result: T[] = [];
+    const r = store.openCursor();
+    r.onerror = () => reject(fail());
+    r.onsuccess = () => {
+      const cursor = r.result;
+      if (!cursor) { resolve(result); return; }
+      try {
+        if (result.length >= limit) throw fail('Device storage exceeds its supported limit.');
+        const value = validate(cursor.value);
+        if (store.name === 'records') {
+          const record = value as StoredRecord;
+          if (JSON.stringify(cursor.primaryKey) !== JSON.stringify([record.scope, record.id])) throw fail('Stored device key does not match its note.');
+        } else if ((value as Profile).scope !== cursor.primaryKey) throw fail('Stored profile key does not match its identity.');
+        result.push(value); cursor.continue();
+      } catch (error) { reject(error); }
+    };
+  });
+}
+async function records(tx: IDBTransaction): Promise<StoredRecord[]> {
+  let total = 0;
+  return scan(tx.objectStore('records'), value => {
+    const record = validateStored(value);
+    total += bytes(record);
+    if (total > DEVICE_LIMITS.totalBytes) throw fail('Device storage exceeds its 64 MiB limit.');
+    return record;
+  }, DEVICE_LIMITS.records);
+}
+async function requireProfile(tx: IDBTransaction, scope: string): Promise<Profile> {
+  validateScope(scope);
+  const value = await request(tx.objectStore('profiles').get(scope));
+  if (value === undefined) throw fail('Enable device notes for this account first.');
+  const profile = validateProfile(value);
+  if (profile.scope !== scope || !profile.enabled || profile.locked) throw fail('This device profile is locked. Sign in to the matching account.');
+  return profile;
+}
+async function lastScope(tx: IDBTransaction): Promise<string | null> {
+  const scope: unknown = await request(tx.objectStore('meta').get('lastProfile'));
+  if (scope === undefined) return null;
+  if (typeof scope !== 'string') throw fail('Stored device entry is invalid.');
+  validateScope(scope); return scope;
+}
+export async function profileFor(userID: string, workspaceID: string): Promise<Profile | null> {
+  const scope = profileScope(userID, workspaceID);
+  return transaction('readonly', async tx => {
+    const value: unknown = await request(tx.objectStore('profiles').get(scope));
+    return value === undefined ? null : validateProfile(value);
+  });
+}
+export async function lastProfile(): Promise<Profile | null> {
+  return transaction('readonly', async tx => {
+    const scope = await lastScope(tx);
+    if (scope === null) return null;
+    const value: unknown = await request(tx.objectStore('profiles').get(scope));
+    if (value === undefined) throw fail('Stored device entry has no matching profile.');
+    return validateProfile(value);
+  });
+}
+export async function enableProfile(user: Profile['user'], workspace: Profile['workspace']): Promise<Profile> {
+  const profile = validateProfile({ scope: profileScope(user.id, workspace.id), user: { id: user.id, name: user.name }, workspace: { id: workspace.id, name: workspace.name }, enabled: true, locked: false });
+  return transaction('readwrite', async tx => {
+    const previous = await profiles(tx);
+    if (!previous.some(p => p.scope === profile.scope) && previous.length >= 200) throw fail('Device profile limit reached. Explicitly clear an unused profile.');
+    for (const item of previous) if (item.scope !== profile.scope) await request(tx.objectStore('profiles').put({ ...item, locked: true }));
+    await request(tx.objectStore('profiles').put(profile));
+    await request(tx.objectStore('meta').put(profile.scope, 'lastProfile'));
+    return profile;
+  });
+}
+export async function verifyProfile(userID: string, workspaceID: string): Promise<Profile | null> {
+  const scope = profileScope(userID, workspaceID);
+  return transaction('readwrite', async tx => {
+    let matching: Profile | null = null;
+    for (const item of await profiles(tx)) {
+      const next = { ...item, locked: item.scope !== scope };
+      await request(tx.objectStore('profiles').put(next));
+      if (next.scope === scope && next.enabled) matching = next;
+    }
+    if (matching) await request(tx.objectStore('meta').put(scope, 'lastProfile'));
+    return matching;
+  });
+}
+export async function lockLastProfile(): Promise<void> {
+  return transaction('readwrite', async tx => {
+    // A known signed-out session locks every retained entry, including an older
+    // enabled profile that might otherwise be reachable through a stale view.
+    for (const profile of await profiles(tx)) await request(tx.objectStore('profiles').put({ ...profile, locked: true }));
+  });
+}
+export async function clearProfile(scope: string): Promise<void> {
+  validateScope(scope);
+  return transaction('readwrite', async tx => {
+    // Clearing is explicit and scoped; it is also available for locked copies.
+    for (const record of await records(tx)) if (record.scope === scope) await request(tx.objectStore('records').delete([scope, record.id]));
+    await request(tx.objectStore('profiles').delete(scope));
+    if (await lastScope(tx) === scope) await request(tx.objectStore('meta').delete('lastProfile'));
+  });
+}
+export async function listRecords(scope: string): Promise<DeviceRecord[]> {
+  validateScope(scope);
+  return transaction('readonly', async tx => {
+    await requireProfile(tx, scope);
+    return (await records(tx)).filter(record => record.scope === scope).map(publicRecord);
+  });
+}
+export async function readRecord(scope: string, noteID: string): Promise<DeviceRecord | null> {
+  validateScope(scope);
+  if (!uuid(noteID)) throw fail('Device note identity is invalid.');
+  return transaction('readonly', async tx => {
+    await requireProfile(tx, scope);
+    const value = await request(tx.objectStore('records').get([scope, noteID]));
+    if (value === undefined) return null;
+    const record = validateStored(value);
+    if (record.scope !== scope || record.id !== noteID) throw fail('Stored device note belongs to another profile.');
+    return publicRecord(record);
+  });
+}
+export async function putRecord(scope: string, value: DeviceRecord): Promise<DeviceRecord> {
+  validateScope(scope);
+  const record = structuredClone(validateRecord(value));
+  const stored: StoredRecord = { ...record, schemaVersion: 1, scope, id: record.note.id, storedAt: new Date().toISOString() };
+  validateStored(stored);
+  return transaction('readwrite', async tx => {
+    await requireProfile(tx, scope);
+    const all = await records(tx);
+    const previous = all.find(item => item.scope === scope && item.id === stored.id);
+    if (previous && previous.note.revision > stored.note.revision) throw fail('A newer device revision is already saved. Reopen the note before retrying.');
+    checkCapacity(all.length, all.reduce((sum, item) => sum + bytes(item), 0), previous ? bytes(previous) : 0, bytes(stored));
+    await request(tx.objectStore('records').put(stored));
+    return publicRecord(stored);
+  });
+}
+export async function removeRecord(scope: string, noteID: string): Promise<void> {
+  validateScope(scope);
+  if (!uuid(noteID)) throw fail('Device note identity is invalid.');
+  return transaction('readwrite', async tx => {
+    await requireProfile(tx, scope);
+    await request(tx.objectStore('records').delete([scope, noteID]));
+  });
+}
