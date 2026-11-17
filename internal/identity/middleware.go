@@ -93,6 +93,15 @@ func (h *Handler) requireSession(next http.Handler, transfer bool) http.Handler 
 			return
 		}
 		principal := Principal{state.User.ID, state.Workspace.ID}
+		// Device saves bind their stored scope to the live cookie. Account changes
+		// between an online check and a PUT cannot upload a new draft as that user.
+		users, workspaces := r.Header.Values("X-Mindmax-User"), r.Header.Values("X-Mindmax-Workspace")
+		if len(users) > 0 || len(workspaces) > 0 {
+			if len(users) != 1 || len(workspaces) != 1 || users[0] != principal.UserID || workspaces[0] != principal.WorkspaceID {
+				fail(w, 401, "Your account changed. Reconnect to the same account before saving device notes.")
+				return
+			}
+		}
 		if transfer {
 			deadline, _ := ctx.Deadline()
 			controller := http.NewResponseController(w)

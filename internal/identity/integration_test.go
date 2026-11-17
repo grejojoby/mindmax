@@ -257,6 +257,40 @@ func TestBrowserSetupMigrationPreservesExistingAccountIntegration(t *testing.T) 
 			t.Error("ordinary request deadlines changed")
 		}
 	}
+	// Device requests bind their cached scope to the live cookie. A cookie change
+	// between verification and PUT must not create an offline draft for a new owner.
+	for _, test := range []struct {
+		user, workspace string
+		duplicate       bool
+		status          int
+	}{
+		{"", "", false, 204},
+		{"existing-user", "existing-workspace", false, 204},
+		{"another-user", "existing-workspace", false, 401},
+		{"existing-user", "another-workspace", false, 401},
+		{"existing-user", "", false, 401},
+		{"", "existing-workspace", false, 401},
+		{"existing-user", "existing-workspace", true, 401},
+	} {
+		req := httptest.NewRequest("PUT", "http://127.0.0.1:9766/api/v1/notes/test", nil)
+		req.Header.Set("Origin", "http://127.0.0.1:9766")
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+		if test.user != "" {
+			req.Header.Set("X-Mindmax-User", test.user)
+		}
+		if test.workspace != "" {
+			req.Header.Set("X-Mindmax-Workspace", test.workspace)
+		}
+		if test.duplicate {
+			req.Header.Add("X-Mindmax-User", test.user)
+		}
+		w := httptest.NewRecorder()
+		h.RequireSession(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })).ServeHTTP(w, req)
+		if w.Code != test.status {
+			t.Fatalf("bound device request status %d want %d", w.Code, test.status)
+		}
+	}
 	loggedIn, _, err := h.login(ctx, credentials{Email: "existing@example.invalid", Password: "existing account password"})
 	if err != nil || !reflect.DeepEqual(loggedIn, expected) {
 		t.Fatal("existing account cannot sign in after upgrade")
