@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { checkReadiness } from './readiness';
 import { setupPasswordFeedback } from './password';
 import { logout, requestSession, SessionError, type Session } from './session';
-import { clearProfile, lastProfile, lockLastProfile, profileScope, type Profile } from './offline/device-store';
-import { canOfferOffline, clearForSignOut, enableForSession, verifyDeviceSession } from './offline/device-session';
+import { clearProfile, enableProfile, lastProfile, lockLastProfile, profileScope, type Profile } from './offline/device-store';
+import { canOfferOffline, clearForSignOut, DeviceIdentityChangedError, verifyDeviceSession } from './offline/device-session';
 
 type Fields = { name: string; email: string; password: string; workspaceName: string };
 const empty: Fields = { name: '', email: '', password: '', workspaceName: '' };
@@ -22,7 +22,6 @@ export function App() {
   const [configuredElsewhere, setConfiguredElsewhere] = useState(false);
   const [ready, setReady] = useState<boolean | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [offlineCandidate, setOfflineCandidate] = useState<Profile | null>(null);
   const [offline, setOffline] = useState(false);
   const [deviceUnavailable, setDeviceUnavailable] = useState(false);
   const [continueOnline, setContinueOnline] = useState(false);
@@ -36,8 +35,11 @@ export function App() {
   const passwordError = setup && passwordAttempted ? passwordFeedback.error : '';
 
   const acceptSession = useCallback(async (state: Session, current: () => boolean = () => true) => {
+    if (!current()) return;
     try {
-      const verified = await verifyDeviceSession(state);
+      let verified = await verifyDeviceSession(state);
+      if (!current()) return;
+      if (!verified && state.user && state.workspace) verified = await enableProfile(state.user, state.workspace);
       if (!current()) return;
       setProfile(verified);
       setDeviceUnavailable(false);
@@ -50,7 +52,6 @@ export function App() {
     }
     setSession(state);
     setOffline(false); offlineRef.current = false;
-    setOfflineCandidate(null);
     setContinueOnline(false);
   }, []);
 
@@ -75,18 +76,22 @@ export function App() {
       throw new DOMException('Account check was superseded.', 'AbortError');
     } catch (err) {
       if (!controller.signal.aborted) {
-        if (!offlineRef.current) setSession(null);
+        let resumedLocally = false;
         try {
           if (canOfferOffline(err)) {
             const candidate = await lastProfile();
-            if (!controller.signal.aborted) setOfflineCandidate(candidate?.enabled && !candidate.locked ? candidate : null);
+            if (!controller.signal.aborted && candidate?.enabled && !candidate.locked) {
+              const live = sessionRef.current;
+              if (!live?.user || !live.workspace || profileScope(live.user.id, live.workspace.id) !== candidate.scope) setSession(null);
+              setProfile(candidate); setOffline(true); offlineRef.current = true;
+              resumedLocally = true;
+            } else if (!offlineRef.current) setSession(null);
           } else {
             await lockLastProfile();
-            setOfflineCandidate(null);
             setProfile(null); setSession(null); setOffline(false); offlineRef.current = false;
           }
-        } catch { setOfflineCandidate(null); }
-        setError('Could not check your account. Please check your connection and try again.');
+        } catch { if (!offlineRef.current) setSession(null); }
+        setError(resumedLocally ? '' : 'Could not check your account. Please check your connection and try again.');
       }
       throw err;
     } finally {
@@ -135,13 +140,14 @@ export function App() {
     } finally { setPending(false); }
   }
 
-  async function signOut() {
+  async function signOut(discardLocalChanges = false) {
     setPending(true);
     setError('');
     try {
       const state = sessionRef.current;
       if (!state?.user || !state.workspace || offlineRef.current) throw new Error('Reconnect before signing out.');
-      await clearForSignOut(state.user.id, state.workspace.id);
+      if (discardLocalChanges) await clearProfile(profileScope(state.user.id, state.workspace.id));
+      else await clearForSignOut(state.user.id, state.workspace.id);
       setProfile(null);
       await logout();
       setSession(null); sessionRef.current = null;
@@ -157,23 +163,21 @@ export function App() {
   const signedIn = session?.user && session.workspace;
   const identity = signedIn ? { user: session.user!, workspace: session.workspace! } : offline && profile ? profile : null;
 
-  async function enableOffline() {
-    const state = sessionRef.current;
-    if (offlineRef.current || !state?.user || !state.workspace) throw new Error('Sign in online before enabling device notes.');
-    const enabled = await enableForSession(state.user.id, state.workspace.id);
-    setProfile(enabled); setDeviceUnavailable(false);
-    void navigator.storage?.persist?.().catch(() => false);
-    return enabled;
-  }
-  async function clearDevice() {
-    const active = profileRef.current;
-    if (!active) return;
-    await clearProfile(active.scope);
-    setProfile(null); setOfflineCandidate(null);
-    if (offlineRef.current) { setOffline(false); offlineRef.current = false; }
-  }
-  async function reconnect() {
+  async function reconnect(quiet = false) {
     const expected = profileRef.current?.scope || (sessionRef.current?.user && sessionRef.current.workspace ? profileScope(sessionRef.current.user.id, sessionRef.current.workspace.id) : null);
+    if (quiet) {
+      let state: Session;
+      try { state = await requestSession('/api/v1/session'); }
+      catch (reason) {
+        if (reason instanceof SessionError && (reason.status === 401 || reason.status === 403)) throw new DeviceIdentityChangedError();
+        throw reason;
+      }
+      if (!expected || !state.user || !state.workspace || profileScope(state.user.id, state.workspace.id) !== expected) throw new DeviceIdentityChangedError();
+      if (profileRef.current?.scope !== expected) throw new DOMException('Account check was superseded.', 'AbortError');
+      await acceptSession(state, () => profileRef.current?.scope === expected);
+      setError('');
+      return;
+    }
     setPending(true);
     try {
       const state = await refresh();
@@ -189,7 +193,7 @@ export function App() {
     <p>Your browser could not open device storage. Existing device copies have not been removed.</p>
     <button onClick={() => setContinueOnline(true)}>Continue online without device saving</button>
   </main>;
-  if (identity) return <Suspense fallback={<p role="status">Loading notes…</p>}><Notes key={profileScope(identity.user.id, identity.workspace.id)} user={identity.user.name} workspace={identity.workspace.name} userId={identity.user.id} workspaceId={identity.workspace.id} profile={profile} offline={offline} onEnableOffline={enableOffline} onClearDevice={clearDevice} onReconnect={reconnect} onSignOut={() => void signOut()} signOutError={error} pending={pending} /></Suspense>;
+  if (identity) return <Suspense fallback={<p role="status">Loading notes…</p>}><Notes key={profileScope(identity.user.id, identity.workspace.id)} user={identity.user.name} workspace={identity.workspace.name} userId={identity.user.id} workspaceId={identity.workspace.id} profile={profile} offline={offline} onReconnect={reconnect} onSignOut={discard => void signOut(discard)} signOutError={error} pending={pending} /></Suspense>;
 
   return <div className="app-shell">
     <a className="skip-link" href="#workspace">Skip to content</a>
@@ -205,11 +209,6 @@ export function App() {
           <h1 ref={heading} tabIndex={-1}>Could not connect.</h1>
           <p className="introduction" role="alert">{error}</p>
           <button onClick={() => { focusAfterTransition.current = true; void refresh().catch(() => {}); }}>Try again</button>
-          {offlineCandidate && <section className="offline-entry" aria-label="Device notes">
-            <h2>Notes on this device</h2>
-            <p>Last connected as {offlineCandidate.user.name} in {offlineCandidate.workspace.name}. These are browser copies; opening them does not sign you in to the server.</p>
-            <button onClick={() => { setProfile(offlineCandidate); setOffline(true); offlineRef.current = true; setError(''); }}>Open offline notes</button>
-          </section>}
         </> : session.setupRequired && !setup ? <>
           <p className="eyebrow">Getting started</p>
           <h1 ref={heading} tabIndex={-1}>A quieter place for your work.</h1>

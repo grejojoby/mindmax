@@ -1,3 +1,4 @@
+import type { DeviceRecord } from '../offline/device-store';
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   navigationPage,
@@ -117,11 +118,15 @@ function TreeLevel({
 export function SidebarNavigation({
   open,
   selected,
-  refresh,
+  refresh, localRecords = [], localOnly = false, openLocal, busy = false,
 }: {
   open: Open;
   selected: string | null;
   refresh: number;
+  localRecords?: DeviceRecord[];
+  localOnly?: boolean;
+  openLocal?: (id: string) => void;
+  busy?: boolean;
 }) {
   const [mode, setMode] = useState<"all" | "favorites" | "recent">("all"),
     [page, setPage] = useState<Page | null>(null),
@@ -129,7 +134,7 @@ export function SidebarNavigation({
   const generation = useRef(0);
   useEffect(() => {
     const token = ++generation.current;
-    if (mode === "all") return;
+    if (mode === "all" || localOnly) return;
     let active = true;
     navigationPage("view=" + mode)
       .then((data) => {
@@ -145,8 +150,10 @@ export function SidebarNavigation({
       active = false;
       generation.current++;
     };
-  }, [mode, refresh]);
+  }, [mode, refresh, localOnly]);
+  useEffect(() => { if (localOnly) { setMode('all'); setPage(null); } }, [localOnly]);
   async function load(cursor?: string) {
+    if (localOnly || busy) return;
     const token = ++generation.current;
     try {
       const data = await navigationPage("view=" + mode, cursor);
@@ -196,6 +203,7 @@ export function SidebarNavigation({
           <button
             key={value}
             aria-pressed={mode === value}
+            disabled={busy || (localOnly && value !== 'all')}
             onClick={() => {
               if (value === mode) return;
               generation.current++;
@@ -212,7 +220,12 @@ export function SidebarNavigation({
           </button>
         ))}
       </div>
-      {mode === "all" ? (
+      {(localOnly || mode === 'all') && localRecords.filter(record => localOnly || record.note.revision === 0).map(record => <div className="navigation-row" key={record.note.id}>
+        <button data-note-entry className={selected === record.note.id ? 'selected' : ''} disabled={busy} onClick={() => openLocal?.(record.note.id)}>
+          {record.note.title || 'Untitled'}{record.conflict ? ' · Conflict' : record.dirty || record.pending ? ' · Pending' : ''}
+        </button>
+      </div>)}
+      {localOnly ? (!localRecords.length && <p className="navigation-hint">No saved notes are available yet.</p>) : mode === "all" ? (
         <TreeLevel
           parent={null}
           open={open}

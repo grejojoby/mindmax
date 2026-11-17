@@ -90,7 +90,22 @@ export function useDeviceNotes(profile: Profile | null, writerReady: boolean) {
       throw reason;
     }
   }, []);
-  return { records, error, busy, persist, flush, schedule, read, removeClean,
+  const refresh = useCallback(async () => {
+    const target = active.current;
+    if (!target) return [];
+    const copies = await listRecords(target.scope);
+    if (mounted.current && active.current?.scope === target.scope) setRecords(copies);
+    return copies;
+  }, []);
+  const discardPending = useCallback(async () => {
+    // Called only after explicit destructive confirmation. Cancel the debounce
+    // before clearing the profile so it cannot enqueue another write afterward.
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    pending.current = null;
+    await stream.current.catch(() => {});
+    if (mounted.current && count.current === 0) setBusy(false);
+  }, []);
+  return { records, error, busy, persist, flush, schedule, read, removeClean, refresh, discardPending,
     uncommitted: () => !!pending.current || count.current > 0 || failed.current,
     hasFailure: () => failed.current,
     wait: () => stream.current,

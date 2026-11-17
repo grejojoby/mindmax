@@ -1,8 +1,9 @@
 import { DeviceIdentityChangedError } from '../offline/device-session';
-import { DevicePanel } from '../offline/DevicePanel';
 import { useDeviceNotes } from '../offline/useDeviceNotes';
 import { useDeviceWriter } from '../offline/useDeviceWriter';
 import { registerOfflineShell } from '../offline/shell';
+import { syncDeviceNotes } from '../offline/sync';
+import { lockLastProfile } from '../offline/device-store';
 import type { DeviceRecord, Profile } from '../offline/device-store';
 import { SlashMenu } from './SlashMenu';
 import { Attachments } from './Attachments';
@@ -87,20 +88,18 @@ export function Notes({
   workspace,
   onSignOut,
   signOutError,
-  pending, profile, offline, userId, workspaceId, onEnableOffline, onClearDevice, onReconnect,
+  pending, profile, offline, userId, workspaceId, onReconnect,
 }: {
   user: string;
   workspace: string;
-  onSignOut: () => void;
+  onSignOut: (discard?: boolean) => void | Promise<void>;
   signOutError: string;
   pending: boolean;
   profile: Profile | null;
   offline: boolean;
   userId: string;
   workspaceId: string;
-  onEnableOffline: () => Promise<Profile>;
-  onClearDevice: () => Promise<void>;
-  onReconnect: () => Promise<void>;
+  onReconnect: (quiet?: boolean) => Promise<void>;
 }) {
   const [note, setNote] = useState<Note | null>(null),
     [status, setStatus] = useState(""),
@@ -111,14 +110,21 @@ export function Notes({
   const device = useDeviceNotes(profile, writer.ready);
   const [networkOffline, setNetworkOffline] = useState(!navigator.onLine);
   const [sessionPaused, setSessionPaused] = useState(false);
-  const [shellStatus, setShellStatus] = useState<'checking' | 'ready' | 'not-ready'>('checking');
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [signOutBlocked, setSignOutBlocked] = useState(false);
+  const [accountLocked, setAccountLocked] = useState(false);
+  const identityLocked = useRef(false), identityDurable = useRef(false);
+  const syncing = useRef(false);
+  const nextBackground = useRef(0), retryDelay = useRef(3000), nextForeground = useRef(0);
+  const missingIDs = useRef(new Set<string>());
+  const automaticPump = useRef<() => Promise<void>>(async () => {});
   const [deviceAction, setDeviceAction] = useState(false);
-  const manualSave = useRef(!!profile || offline);
+  const manualSave = useRef(false);
   const serverMissing = useRef(false);
   const conflictRef = useRef<Note | null>(null);
   const localMode = offline || networkOffline;
   const writerBlocked = !!profile && !writer.ready;
-  const remoteBlocked = localMode || sessionPaused || writerBlocked || pending;
+  const remoteBlocked = localMode || sessionPaused || writerBlocked || pending || accountLocked;
   const live = useRef({ remoteBlocked, scope: profile?.scope, userId, workspaceId });
   live.current = { remoteBlocked, scope: profile?.scope, userId, workspaceId };
   const current = useRef<Note | null>(null),
@@ -132,12 +138,7 @@ export function Notes({
     if (!value) throw new Error('No note is open.');
     return { note: value, dirty: dirty.current, pending: pendingPayload.current, conflict: conflictRef.current };
   };
-  const scheduleDevice = () => { if (profile && current.current) { device.schedule(snapshot()); setStatus('Saving on device…'); } };
-  async function checkShell() {
-    setShellStatus('checking');
-    const result = await registerOfflineShell();
-    if (mounted.current) setShellStatus(result.ready ? 'ready' : 'not-ready');
-  }
+  const scheduleDevice = () => { if (!expired.current && !serverMissing.current) manualSave.current = false; if (profile && current.current) { device.schedule(snapshot()); setStatus('Saving on device…'); } };
 
   const [recoveryMode, setRecoveryMode] = useState<RecoveryProps['mode'] | null>(null);
   const [reconciling, setReconciling] = useState(false);
@@ -156,16 +157,12 @@ export function Notes({
     else setError(message => message === attachmentWarning ? '' : message);
   }, []);
   useEffect(() => {
-    const changed = () => { setNetworkOffline(!navigator.onLine); if (!navigator.onLine) { manualSave.current = true; setSessionPaused(true); live.current.remoteBlocked = true; } };
+    const changed = () => { setNetworkOffline(!navigator.onLine); nextBackground.current = 0; if (!navigator.onLine) { setSessionPaused(true); live.current.remoteBlocked = true; } };
     window.addEventListener('online', changed); window.addEventListener('offline', changed);
     return () => { window.removeEventListener('online', changed); window.removeEventListener('offline', changed); };
   }, []);
-  useEffect(() => {
-    const changed = () => { void checkShell(); };
-    void checkShell(); navigator.serviceWorker?.addEventListener('controllerchange', changed);
-    return () => navigator.serviceWorker?.removeEventListener('controllerchange', changed);
-  }, []);
-  useEffect(() => { if (!offline) { expired.current = false; setSessionPaused(false); } else manualSave.current = true; }, [offline, userId, workspaceId]);
+  useEffect(() => { void registerOfflineShell(); }, []);
+  useEffect(() => { if (!offline) { expired.current = false; setSessionPaused(false); } }, [offline, userId, workspaceId]);
   useEffect(() => {
     if (profile && !device.busy && !device.error && current.current && !flight.current && !conflictRef.current) {
       setStatus(dirty.current || pendingPayload.current ? 'Saved on device · Unsent' : 'Saved to server · On device');
@@ -217,8 +214,8 @@ export function Notes({
     },
   });
   useLayoutEffect(() => {
-    editor?.setEditable(!recoveryMode && !reconciling && !writerBlocked && !pending && !deviceAction, false);
-    if (titleField.current) titleField.current.readOnly = !!recoveryMode || reconciling || writerBlocked || pending || deviceAction;
+    editor?.setEditable(!recoveryMode && !reconciling && !writerBlocked && !pending && !deviceAction && !accountLocked, false);
+    if (titleField.current) titleField.current.readOnly = !!recoveryMode || reconciling || writerBlocked || pending || deviceAction || accountLocked;
   });
   const install = useCallback(
     (n: Note, isDirty = false, cache = true) => {
@@ -259,6 +256,7 @@ export function Notes({
       !n ||
       remoteBlocked ||
       deviceAction ||
+      syncing.current ||
       serverMissing.current ||
       (!explicit && manualSave.current) ||
       flight.current ||
@@ -308,6 +306,7 @@ export function Notes({
         dirty.current = acknowledged.dirty;
         if (profile) await device.flush(snapshot());
         manualSave.current = false;
+        nextForeground.current = 0;
         setNote({ ...current.current });
         setStatus(profile ? (dirty.current ? "Saved on device · Unsent" : "Saved to server · On device") : dirty.current ? "Unsaved changes" : "Saved to server");
         setVersion((v) => v + 1);
@@ -332,13 +331,15 @@ export function Notes({
         }
         setStatus("Conflict");
       } else {
-        if (e.status === 401) { expired.current = true; setSessionPaused(true); }
-        if (e.status === 404) serverMissing.current = true;
-        manualSave.current = true;
+        if (e.status === 401) await pauseIdentity();
+        if (e.status === 404) { serverMissing.current = true; missingIDs.current.add(n.id); }
+        manualSave.current = e.status === 401 || e.status === 404 || !retainSaveIntent(e.status);
+        nextForeground.current = Date.now() + 5000;
         const retain = retainSaveIntent(e.status);
+        if (retain && e.status !== 401 && !device.hasFailure()) setSessionPaused(true);
         if (!retain) {
           pendingPayload.current = null;
-          if (profile) { try { await device.flush(snapshot()); } catch { /* failure stays visible in the device panel */ } }
+          if (profile) { try { await device.flush(snapshot()); } catch { /* local save failure remains visible */ } }
         }
         setStatus("Failed to save");
         const reason = typeof e.data?.error === "string" ? e.data.error.slice(0, 300) : "The server rejected this note.";
@@ -349,7 +350,9 @@ export function Notes({
             ? "Your session changed or expired. Your edits remain here. Reconnect to verify your account, or download a copy."
             : !retain
               ? `${reason} Correct the note and save again, or download your copy.`
-              : "Save failed. Retry the same save or download your copy.",
+              : profile && !device.hasFailure()
+                ? "Connection interrupted. Your unchanged save request will retry automatically when the account can be verified."
+                : "Save failed. Retry the same save or download your copy.",
         );
       }
     } finally {
@@ -363,18 +366,18 @@ export function Notes({
       remoteBlocked ||
       manualSave.current ||
       device.hasFailure() ||
-      !dirty.current ||
-      pendingPayload.current ||
+      (!dirty.current && !pendingPayload.current) ||
       conflict ||
       expired.current ||
       composing.current
     )
       return;
-    const timer = setTimeout(() => void save(), 800);
+    const timer = setTimeout(() => void save(), Math.max(800, nextForeground.current - Date.now()));
     return () => clearTimeout(timer);
   }, [version, note, save, conflict, remoteBlocked]);
   const allow = () => {
-    if (pending || recoveryOpen.current || writerBlocked || deviceAction) return false;
+    if (syncing.current) { setError('Finishing background save. Try opening the note again in a moment.'); return false; }
+    if (pending || recoveryOpen.current || writerBlocked || deviceAction || accountLocked) return false;
     if (profile) {
       if (device.busy || device.uncommitted() || flight.current) { setError('Wait for the device save to finish, or download a copy if saving failed.'); return false; }
       return !attachmentPending.current;
@@ -410,10 +413,10 @@ export function Notes({
       setError("");
     } catch (e: any) {
       if (!mounted.current || generation !== openGeneration.current) return;
-      if (e.status === 401) { expired.current = true; setSessionPaused(true); }
+      if (e.status === 401) await pauseIdentity();
       if (profile && e.status === 404) {
         try { await device.removeClean(n.id); }
-        catch { setError('This note is unavailable, and its device copy could not be invalidated. Export and clear device copies before using them.'); return; }
+        catch { setError('This note is unavailable, and its saved copy could not update. Download your open note and retry after local saving recovers.'); return; }
       }
       setError(e instanceof Error && !('status' in e) ? e.message : "Could not open this note.");
     }
@@ -422,8 +425,9 @@ export function Notes({
     install(record.note, record.dirty, false);
     pendingPayload.current = record.pending;
     updateConflict(record.conflict);
-    manualSave.current = true;
+    manualSave.current = false;
     setSessionPaused(true);
+    nextBackground.current = 0;
     setStatus(record.conflict ? 'Conflict · Both versions on device' : record.dirty || record.pending ? 'Saved on device · Unsent' : 'Saved copy on device');
     setDrawer(false); setError('');
   }
@@ -442,13 +446,13 @@ export function Notes({
   function create() {
     if (!allow()) return;
     openGeneration.current++;
-    manualSave.current = localMode;
+    manualSave.current = false;
     install(blank(), true);
     setDrawer(false);
     setError("");
   }
   function showRecovery(mode: RecoveryProps['mode']) {
-    if (remoteBlocked || device.busy || device.uncommitted() || recoveryOpen.current) return;
+    if (remoteBlocked || syncing.current || device.busy || device.uncommitted() || recoveryOpen.current) return;
     if (pending || navigationBusy.current || dirty.current || flight.current || pendingPayload.current || conflict || composing.current || attachmentPending.current) {
       setError('Finish the current action and save your edits before opening history or trash.');
       setDrawer(false);
@@ -486,7 +490,7 @@ export function Notes({
     } catch (reason) {
       closeRecovery();
       setSessionPaused(true);
-      setError('The server action succeeded, but device copies could not update. Export your open note and clear device copies before using them again.');
+      setError('The server action succeeded, but device copies could not update. Download your open note and retry after local saving recovers.');
       return;
     } finally { setReconciling(false); }
 
@@ -528,43 +532,85 @@ export function Notes({
     editor?.setEditable(false, false);
     if (titleField.current) titleField.current.readOnly = true;
   }
-  async function enableDevice() {
-    if (!writer.ready || deviceAction || flight.current || recoveryOpen.current) return;
-    freezeEditing(); setDeviceAction(true); setError('');
-    try {
-      const enabled = await onEnableOffline();
-      if (current.current) await device.flush(snapshot(), enabled);
-      void navigator.storage?.persist?.().catch(() => false);
-    } catch (reason) {
-      if (reason instanceof DeviceIdentityChangedError) {
-        live.current.remoteBlocked = true;
-        expired.current = true;
-        manualSave.current = true;
-        setSessionPaused(true);
-      }
-      setError(reason instanceof Error ? reason.message : 'Could not enable device saving.');
-    }
-    finally { setDeviceAction(false); }
-  }
-  async function clearDevice() {
-    if (flight.current || recoveryOpen.current || device.busy || deviceAction) return;
-    freezeEditing(); setDeviceAction(true);
-    try { await device.wait().catch(() => {}); await onClearDevice(); setStatus(dirty.current ? 'Unsaved changes' : 'Saved to server'); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Device copies could not be cleared.'); }
-    finally { setDeviceAction(false); }
-  }
   async function reconnect() {
-    if (flight.current || device.busy || deviceAction || recoveryOpen.current) return;
+    if (syncing.current || flight.current || device.busy || deviceAction || recoveryOpen.current) return;
+    if (identityLocked.current && !identityDurable.current && !window.confirm('Download your open draft before continuing. Device saving failed, and checking another account may close this unsaved draft. Continue?')) return;
     if (!profile && (dirty.current || pendingPayload.current || conflictRef.current) && !window.confirm(
       'Download your open draft before continuing. It is not saved on this device. If a different account is signed in, checking the account will close this draft and discard these unsaved edits. Continue with the account check?',
     )) return;
     freezeEditing(); setDeviceAction(true);
     try {
-      if (profile && current.current) await device.flush(snapshot());
-      await onReconnect(); expired.current = false; setSessionPaused(false); manualSave.current = true; setNetworkOffline(!navigator.onLine); setError(''); setStatus('Account verified'); }
+      if (profile && current.current && !identityLocked.current) await device.flush(snapshot());
+      await onReconnect(); identityLocked.current = false; setAccountLocked(false); expired.current = false; setSessionPaused(false); manualSave.current = false; setNetworkOffline(!navigator.onLine); setError(''); setStatus('Connected'); nextBackground.current = 0; setVersion(v => v + 1); }
     catch (reason) { setError(reason instanceof Error && !(reason instanceof TypeError) ? reason.message : 'Could not reconnect. Your device copies remain available. Try again when the server is reachable.'); }
     finally { setDeviceAction(false); }
   }
+  async function pauseIdentity() {
+    live.current.remoteBlocked = true;
+    identityLocked.current = true;
+    expired.current = true;
+    setAccountLocked(true); setSessionPaused(true);
+    freezeEditing();
+    identityDurable.current = !current.current;
+    try {
+      if (profile && current.current) await device.flush(snapshot());
+      identityDurable.current = true;
+    } catch { /* keep the current draft and its export available */ }
+    try { await lockLastProfile(); } catch { /* in-memory account gate remains closed */ }
+    setError('Your account changed or expired. Your draft is kept here. Sign in to the matching account to continue, or download your copy.');
+  }
+  automaticPump.current = async () => {
+    if (!profile || !writer.ready || !mounted.current || identityLocked.current || expired.current ||
+        syncing.current || flight.current || pending || deviceAction || recoveryOpen.current || navigationBusy.current ||
+        !navigator.onLine || Date.now() < nextBackground.current) return;
+    if (!offline && !sessionPaused && !device.records.some(record =>
+      record.note.id !== current.current?.id && (record.dirty || record.pending) && !record.conflict && !missingIDs.current.has(record.note.id),
+    )) return;
+    syncing.current = true; setSyncBusy(true);
+    const scope = profile.scope;
+    try {
+      if (offline || sessionPaused) {
+        // A quiet matching check keeps typing available. A mismatched account is
+        // rejected by App before changing identity, then we durably pause here.
+        if (current.current) await device.flush(snapshot());
+        await onReconnect(true);
+        if (!mounted.current || live.current.scope !== scope) return;
+        setNetworkOffline(false); setSessionPaused(false); expired.current = false;
+        manualSave.current = false; nextForeground.current = 0;
+        nextBackground.current = Date.now() + 3000;
+        retryDelay.current = 3000;
+        return;
+      }
+      const result = await syncDeviceNotes({
+        profile,
+        active: () => mounted.current && live.current.scope === scope && !live.current.remoteBlocked && !flight.current && !identityLocked.current,
+        selectedId: () => current.current?.id ?? null,
+        excludeId: noteID => missingIDs.current.has(noteID),
+      });
+      if (result.status === 'identity') { await pauseIdentity(); return; }
+      for (const outcome of result.outcomes) {
+        if (outcome.status === 'missing') missingIDs.current.add(outcome.id);
+      }
+      if (result.outcomes.some(outcome => outcome.status === 'saved')) setNavigationRevision(v => v + 1);
+      if (result.outcomes.some(outcome => outcome.status === 'missing')) setError('A note is no longer available on the server. Its local copy is kept for download.');
+      if (mounted.current && live.current.scope === scope) await device.refresh();
+      nextBackground.current = Date.now() + (result.status === 'retry' ? retryDelay.current : 3000);
+      retryDelay.current = result.status === 'retry' ? Math.min(retryDelay.current * 2, 30000) : 3000;
+    } catch (reason) {
+      if (reason instanceof DeviceIdentityChangedError) await pauseIdentity();
+      else {
+        nextBackground.current = Date.now() + retryDelay.current;
+        retryDelay.current = Math.min(retryDelay.current * 2, 30000);
+      }
+    } finally {
+      syncing.current = false;
+      if (mounted.current) { setSyncBusy(false); setVersion(v => v + 1); }
+    }
+  };
+  useEffect(() => {
+    const timer = setInterval(() => void automaticPump.current(), 1000);
+    return () => clearInterval(timer);
+  }, []);
   async function resolveConflict(choice: 'copy' | 'server') {
     if (!current.current || !conflictRef.current || deviceAction || device.busy || writerBlocked) return;
     if (choice === 'server' && !window.confirm('Discard your edits and load the server version?')) return;
@@ -579,11 +625,22 @@ export function Notes({
           await device.flush({ note: conflictRef.current, dirty: false, pending: null, conflict: null });
         } else await device.flush({ note: resolved, dirty: false, pending: null, conflict: null });
       }
-      install(resolved, choice === 'copy', false); manualSave.current = true;
+      install(resolved, choice === 'copy', false); manualSave.current = false; nextBackground.current = 0;
       setStatus(profile ? 'Saved on device' : choice === 'copy' ? 'Unsaved changes' : 'Saved to server');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Conflict choice could not save on device. Both versions remain open.'); }
     finally { setDeviceAction(false); }
   }
+  async function discardAndSignOut() {
+    if (pending || flight.current || syncing.current || recoveryOpen.current || attachmentPending.current || navigationBusy.current || deviceAction) return;
+    if (!window.confirm('Permanently discard all unsynced local changes and sign out? Download anything you want to keep first. This removes the open draft, pending saves, conflict copies and all saved copies for this account and workspace from this browser. Unsynced work cannot be recovered. Server notes are unchanged.')) return;
+    freezeEditing(); setDeviceAction(true);
+    try { await device.discardPending(); await onSignOut(true); }
+    finally { if (mounted.current) setDeviceAction(false); }
+  }
+  const displayStatus = accountLocked ? 'Attention needed' : conflict ? 'Conflict' : device.error ? 'Save failed' :
+    profile && (device.busy || device.uncommitted()) ? 'Saving locally…' :
+    localMode ? (profile && note ? 'Offline · Saved locally' : 'Offline') :
+    syncBusy ? 'Syncing…' : flight.current ? 'Saving…' : dirty.current || pendingPayload.current ? 'Waiting to sync' : note ? 'Saved' : status;
   return (
     <div className="notes-workspace" onKeyDown={(event) => { if (event.key === "Escape" && drawer) { setDrawer(false); menuButton.current?.focus(); } }}>
       <aside
@@ -593,31 +650,33 @@ export function Notes({
         <div className="notes-brand">
           <span>m</span> Mindmax
         </div>
-        <button className="notes-new" onClick={create} disabled={writerBlocked || deviceAction || pending}>
+        <button className="notes-new" onClick={create} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>
           ＋ New note
         </button>
-        {!remoteBlocked && <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision} />}
-        {!remoteBlocked && <button className="recovery-sidebar" onClick={() => showRecovery('trash')}>Trash</button>}
-        <DevicePanel enabled={!!profile} records={device.records} selectedId={note?.id || null}
-          busy={pending || device.busy || deviceAction || writerBlocked || (!profile && !writer.ready) || flight.current || !!recoveryMode}
-          shellStatus={shellStatus} offline={localMode} needsVerification={sessionPaused} uncommitted={device.uncommitted()} error={device.error}
-          onEnable={() => void enableDevice()} onClear={() => void clearDevice()} onOpen={noteID => void openDevice(noteID)}
-          onReconnect={() => void reconnect()} onCheckShell={() => void checkShell()} />
-        <div className="notes-account">
+        <fieldset disabled={syncBusy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision}
+            localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} />
+        </fieldset>
+        <div className="notes-sidebar-footer">
+          {!remoteBlocked && <button type="button" className="recovery-sidebar" onClick={() => showRecovery('trash')}>Trash</button>}
+          <div className="notes-account">
           <strong>{workspace}</strong>
           <span>{user}</span>
           <button
-            disabled={pending || remoteBlocked || device.busy || deviceAction}
+            disabled={pending || remoteBlocked || device.busy || deviceAction || syncBusy}
             onClick={() => {
-              if (profile && device.records.some(record => record.dirty || record.pending || record.conflict)) {
-                setError('Save or export your unsent device notes, or explicitly clear device copies before signing out.'); return;
+              if (dirty.current || pendingPayload.current || conflictRef.current || (profile && (device.uncommitted() || device.records.some(record => record.dirty || record.pending || record.conflict)))) {
+                setSignOutBlocked(true);
+                setError('Some changes have not synced. Resolve them or download your copies. You can explicitly discard local changes and sign out when you are ready.'); return;
               }
               if (allow()) { openGeneration.current++; onSignOut(); }
             }}
           >
             Sign out
           </button>
+          {signOutBlocked && <button disabled={pending || syncBusy || flight.current || deviceAction || !!recoveryMode || attachmentPending.current || navigationBusy.current} onClick={() => void discardAndSignOut()}>Discard local changes and sign out…</button>}
           {signOutError && <p role="alert">{signOutError}</p>}
+          </div>
         </div>
       </aside>
       <section className="notes-main">
@@ -634,11 +693,11 @@ export function Notes({
           </button>
           <span>Notes</span>
           <div className="notes-actions">
-            <span role="status">{status}</span>
+            <span role="status">{displayStatus}</span>
             {note && (
               <button
                 onClick={() => void save(true)}
-                disabled={remoteBlocked || flight.current || !!conflict || !!recoveryMode || reconciling || deviceAction || serverMissing.current}
+                disabled={remoteBlocked || syncBusy || flight.current || !!conflict || !!recoveryMode || reconciling || deviceAction || serverMissing.current}
               >
                 {pendingPayload.current ? "Retry save" : "Save"}
               </button>
@@ -646,7 +705,7 @@ export function Notes({
           </div>
         </header>
         {!remoteBlocked && <div className="notes-navigation-slot">
-          <fieldset disabled={!!profile && (device.busy || device.uncommitted() || dirty.current || flight.current || !!pendingPayload.current || !!conflict)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          <fieldset disabled={!!profile && (device.busy || device.uncommitted() || syncBusy || dirty.current || flight.current || !!pendingPayload.current || !!conflict)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}>
             <button onClick={() => showRecovery('history')}>History</button>
             <button onClick={() => showRecovery('trash-note')}>Move to trash</button>
@@ -656,7 +715,8 @@ export function Notes({
         <main id="workspace" tabIndex={-1} className="notes-page">
           {writerBlocked && <div role="alert"><p>{writer.unsupported ? 'This browser cannot coordinate device saving. Device editing is unavailable. Download your open note.' : writer.checking ? 'Checking device writer…' : 'This workspace is open elsewhere. Close the other tab before editing device notes.'}</p><button onClick={writer.retry} disabled={writer.checking}>Retry device access</button></div>}
           {!profile && writer.unsupported && <p role="status">Device saving is unavailable in this browser. Online editing remains available.</p>}
-          {sessionPaused && !localMode && <button onClick={() => void reconnect()} disabled={deviceAction}>Verify account to reconnect</button>}
+          {(accountLocked || (sessionPaused && expired.current)) && !localMode && <button onClick={() => void reconnect()} disabled={deviceAction || syncBusy}>{accountLocked ? 'Sign in to continue' : 'Retry connection'}</button>}
+          {device.error && <p role="alert">{device.error}</p>}
           {device.error && note && <button disabled={!writer.ready || device.busy || deviceAction || pending} onClick={async () => {
             try { await device.flush(snapshot()); if (current.current) setNote({ ...current.current }); setStatus('Saved on device'); }
             catch { setError('Device saving failed again. Download your copy.'); }
@@ -672,7 +732,7 @@ export function Notes({
               <p className="notes-label">YOUR WORKSPACE</p>
               <h1>Choose a note.</h1>
               <p>Open a note from the sidebar or create a new one.</p>
-              <button onClick={create} disabled={writerBlocked || deviceAction || pending}>New note</button>
+              <button onClick={create} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>New note</button>
             </div>
           ) : (
             <>
@@ -722,7 +782,7 @@ export function Notes({
                       setVersion((v) => v + 1);
                     }}
                     placeholder="Untitled"
-                    readOnly={!!recoveryMode || reconciling || writerBlocked || deviceAction || pending}
+                    readOnly={!!recoveryMode || reconciling || writerBlocked || deviceAction || pending || accountLocked}
                     value={note.title}
                     onChange={(e) => {
                       const title = composing.current
@@ -749,7 +809,7 @@ export function Notes({
               {!remoteBlocked && <Attachments key={`${note.id}:${attachmentRefresh}`} noteId={note.revision > 0 ? note.id : null} onPendingChange={onAttachmentPending} />}
               {serverMissing.current && <button disabled={device.busy || deviceAction || writerBlocked} onClick={async () => {
                 const copied = { ...current.current!, id: id(), revision: 0, updatedAt: '' };
-                try { if (profile) await device.flush({ note: copied, dirty: true, pending: null, conflict: null }); install(copied, true, false); manualSave.current = true; }
+                try { if (profile) await device.flush({ note: copied, dirty: true, pending: null, conflict: null }); install(copied, true, false); manualSave.current = false; }
                 catch { setError('The new device copy could not save. Your original draft remains open.'); }
               }}>Copy into a new note</button>}
               <div className="notes-export">
