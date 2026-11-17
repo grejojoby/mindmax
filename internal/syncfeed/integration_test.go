@@ -117,4 +117,51 @@ func TestFeedIntegration(t *testing.T) {
 	if w := get("?after="+b.Next, 0); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &c) != nil || len(c.Changes) != 0 || c.Next != b.Next {
 		t.Fatalf("view generated event: %d %s", w.Code, w.Body.String())
 	}
+
+	stateHandler := auth.RequireSession(http.HandlerFunc(New(pool).State))
+	getState := func(id string, account int) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "http://127.0.0.1:9766/api/v1/sync/state/"+id, nil)
+		if account >= 0 {
+			r.AddCookie(&http.Cookie{Name: "mindmax_session", Value: tokens[account]})
+		}
+		w := httptest.NewRecorder()
+		stateHandler.ServeHTTP(w, r)
+		return w
+	}
+	id := "00000000-0000-4000-8000-000000000001"
+	if w := getState(id, -1); w.Code != 401 {
+		t.Fatalf("anonymous state: %d", w.Code)
+	}
+	if w := getState(id, 1); w.Code != 404 {
+		t.Fatalf("other owner state: %d", w.Code)
+	}
+	if w := getState("invalid", 0); w.Code != 400 {
+		t.Fatalf("invalid state id: %d", w.Code)
+	}
+	active := getState(id, 0)
+	var state struct {
+		Kind string `json:"kind"`
+		Note struct {
+			ID       string `json:"id"`
+			Revision int64  `json:"revision"`
+		} `json:"note"`
+	}
+	if active.Code != 200 || json.Unmarshal(active.Body.Bytes(), &state) != nil || state.Kind != "upsert" || state.Note.ID != id || state.Note.Revision != 1 {
+		t.Fatalf("active state: %d %s", active.Code, active.Body.String())
+	}
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=clock_timestamp(),revision=2 WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	trashed := getState(id, 0)
+	var tombstone map[string]any
+	if trashed.Code != 200 || json.Unmarshal(trashed.Body.Bytes(), &tombstone) != nil || tombstone["kind"] != "trash" || tombstone["noteId"] != id || tombstone["revision"] != float64(2) || len(tombstone) != 3 {
+		t.Fatalf("trash state: %d %s", trashed.Code, trashed.Body.String())
+	}
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=NULL,revision=3 WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	restored := getState(id, 0)
+	if restored.Code != 200 || json.Unmarshal(restored.Body.Bytes(), &state) != nil || state.Kind != "upsert" || state.Note.Revision != 3 {
+		t.Fatalf("restored state: %d %s", restored.Code, restored.Body.String())
+	}
 }

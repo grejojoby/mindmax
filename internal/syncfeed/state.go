@@ -1,0 +1,75 @@
+package syncfeed
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/jackc/pgx/v5"
+)
+
+var noteID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// State reads the latest owned note or its tombstone in one database snapshot.
+// It allows an older feed event to reconcile safely when the note has since
+// been trashed or restored. Tombstones deliberately contain no note content.
+func (h *Handler) State(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		fail(w, 405, "Method not allowed.")
+		return
+	}
+	p, ok := identity.PrincipalFromContext(r.Context())
+	if !ok {
+		fail(w, 401, "Sign in to continue.")
+		return
+	}
+	id := strings.TrimPrefix(r.URL.Path, "/api/v1/sync/state/")
+	if !strings.HasPrefix(r.URL.Path, "/api/v1/sync/state/") || !noteID.MatchString(id) || r.URL.RawQuery != "" {
+		fail(w, 400, "Invalid note ID or query.")
+		return
+	}
+	if h.pool == nil {
+		fail(w, 503, "Changes are unavailable. Try again shortly.")
+		return
+	}
+	var revision int64
+	var deleted bool
+	var title sql.NullString
+	var updated sql.NullTime
+	var version sql.NullInt32
+	var content []byte
+	err := h.pool.QueryRow(r.Context(), `SELECT revision,deleted_at IS NOT NULL,CASE WHEN deleted_at IS NULL THEN title END,CASE WHEN deleted_at IS NULL THEN updated_at END,CASE WHEN deleted_at IS NULL THEN schema_version END,CASE WHEN deleted_at IS NULL THEN content END FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$2 AND workspace_id=$3)`, id, p.UserID, p.WorkspaceID).Scan(&revision, &deleted, &title, &updated, &version, &content)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(w, 404, "Note not found.")
+		return
+	}
+	if err != nil {
+		fail(w, 503, "Changes are unavailable. Try again shortly.")
+		return
+	}
+	if deleted {
+		_ = json.NewEncoder(w).Encode(struct {
+			Kind     string `json:"kind"`
+			NoteID   string `json:"noteId"`
+			Revision int64  `json:"revision"`
+		}{"trash", strings.ToLower(id), revision})
+		return
+	}
+	if !title.Valid || !updated.Valid || !version.Valid || !json.Valid(content) {
+		fail(w, 503, "Changes are unavailable. Try again shortly.")
+		return
+	}
+	note := notes.Note{Summary: notes.Summary{ID: strings.ToLower(id), Title: title.String, Revision: revision, UpdatedAt: updated.Time}, SchemaVersion: int(version.Int32), Content: json.RawMessage(content)}
+	_ = json.NewEncoder(w).Encode(struct {
+		Kind string     `json:"kind"`
+		Note notes.Note `json:"note"`
+	}{"upsert", note})
+}

@@ -17,9 +17,8 @@ The board uses existing navigation, status and recovery patterns; it adds no per
 ## Implementation status
 
 The change feed and client reconciliation helpers are preparatory and are not
-connected to the editor. A cached note's older upsert can return 404 after a later
-trash event, so reconciliation must handle that race without skipping the event
-before it is enabled. Selected-note pages currently defer until selection changes.
+connected to the editor. The scoped current-state endpoint handles an older upsert followed by trash
+or restore without skipping the event. Selected-note pages currently defer until selection changes.
 The server feed currently retains events indefinitely and does not backfill notes;
 retention, stale cursor recovery, real browser transaction tests and full two-device
 verification remain open.

@@ -1,6 +1,6 @@
 import { request, validID, validNote } from '../notes/api.ts';
 import { requestSession } from '../session.ts';
-import { applyChangePage, listRecords, readChangeCursor, type Profile, type RemoteUpdate } from './device-store.ts';
+import { applyChangePage, listRecords, readChangeCursor, type DeviceRecord, type Profile, type RemoteUpdate } from './device-store.ts';
 
 export type RemoteChange = { cursor: string; noteId: string; kind: 'upsert' | 'trash'; revision: number };
 export type PullPage = { changes: RemoteChange[]; nextCursor: string; hasMore: boolean };
@@ -53,6 +53,30 @@ export async function pullChanges(options: {
 }
 
 class DeferredChange extends Error {}
+// State lookup deliberately resolves both event kinds against the current
+// server state. A page may end before a later trash/restore event.
+export async function resolveChanges(changes: RemoteChange[], records: DeviceRecord[], selectedId: () => string | null, active: () => boolean, getState: (id: string) => Promise<Record<string, unknown>>): Promise<RemoteUpdate[]> {
+  const latest = new Map<string, RemoteChange>();
+  for (const change of changes) latest.set(change.noteId, change);
+  const affectsSelected = () => { const selected = selectedId(); return !!selected && latest.has(selected); };
+  if (affectsSelected()) throw new DeferredChange();
+  const updates: RemoteUpdate[] = [];
+  for (const change of latest.values()) {
+    if (!active() || affectsSelected()) throw new DeferredChange();
+    const existing = records.find(record => record.note.id === change.noteId);
+    if (!existing || existing.dirty || existing.pending || existing.conflict) { updates.push(change); continue; }
+    const state = await getState(change.noteId);
+    if (!active() || affectsSelected()) throw new DeferredChange();
+    if (state.kind === 'upsert') {
+      if (!validNote(state.note) || state.note.id !== change.noteId || state.note.revision < change.revision) throw new Error('Cannot refresh changed note.');
+      updates.push({ noteId: change.noteId, kind: 'upsert', revision: state.note.revision, note: state.note });
+    } else if (state.kind === 'trash') {
+      if (state.noteId !== change.noteId || !Number.isSafeInteger(state.revision) || (state.revision as number) < change.revision) throw new Error('Cannot refresh changed note.');
+      updates.push({ noteId: change.noteId, kind: 'trash', revision: state.revision as number });
+    } else throw new Error('Cannot refresh changed note.');
+  }
+  return updates;
+}
 // A selected note is deferred until it closes; this preserves its in-memory
 // editor and prevents a page checkpoint from hiding a change it hasn't applied.
 export async function pullCachedChanges(profile: Profile, active: () => boolean, selectedId: () => string | null): Promise<'complete' | 'more' | 'stopped' | 'identity' | 'deferred'> {
@@ -64,16 +88,7 @@ export async function pullCachedChanges(profile: Profile, active: () => boolean,
       const affectsSelected = () => { const selected = selectedId(); return !!selected && latest.has(selected); };
       if (affectsSelected()) throw new DeferredChange();
       const records = await listRecords(profile.scope);
-      const updates: RemoteUpdate[] = [];
-      for (const change of latest.values()) {
-        if (!active() || affectsSelected()) throw new DeferredChange();
-        const existing = records.find(record => record.note.id === change.noteId);
-        if (change.kind === 'upsert' && existing && !existing.dirty && !existing.pending && !existing.conflict) {
-          const result = await request('/api/v1/notes/' + change.noteId, { headers: { 'X-Mindmax-User': profile.user.id, 'X-Mindmax-Workspace': profile.workspace.id } });
-          if (!validNote(result.note) || result.note.id !== change.noteId || result.note.revision < change.revision) throw new Error('Cannot refresh changed note.');
-          updates.push({ ...change, note: result.note });
-        } else updates.push(change);
-      }
+      const updates = await resolveChanges(page.changes, records, selectedId, active, noteID => request('/api/v1/sync/state/' + noteID, { headers: { 'X-Mindmax-User': profile.user.id, 'X-Mindmax-Workspace': profile.workspace.id } }));
       await applyChangePage(profile.scope, expected, page.nextCursor, updates, () => active() && !affectsSelected());
     }});
   } catch (error) {
