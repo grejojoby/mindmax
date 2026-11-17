@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "state": "draft",
+  "issues": [
+    {
+      "id": "R1.1",
+      "title": "[R1.1] Remove notes and files permanently with reference-safe cleanup",
+      "body": "<!-- mindmax-task:R1.1 -->\n\n## Goal\n\nAdd explicit permanent deletion and private attachment removal after P1.6 reversible trash. Until this is implemented, Trash keeps data indefinitely and does not free space. This is a recovery follow-up, not an expansion of Projects or AI scope.\n\n## Acceptance criteria\n\n- [ ] Review mockups/storyboards for deletion preview, file removal, cancellation, irreversible confirmation, keyboard/mobile access and unknown outcomes before UI work.\n- [ ] Define and expose exactly which selected note, previous versions and files will be removed. Preserve child/descendant behavior and shared references; never imply soft trash erases data.\n- [ ] Atomically revoke access and remove authorized metadata with current-state/revision checks and replay-safe mutation receipts. Stale or cross-owner requests cannot delete a different/currently restored note.\n- [ ] Remove only app-generated blobs whose live, history, shared and in-flight references are resolved; coordinate with publication/GC locks and retry crash recovery without deleting a committed original.\n- [ ] Specify individual-file unlink behavior and historical-file retention. Keep referenced files until the reviewed policy permits physical removal; quota and freed-space reporting must match actual state.\n- [ ] Explain how backups affect erasure and document operator responsibilities. No guarantee of backup erasure without an implemented mechanism.\n\n## Verification\n\n- [ ] Test cross-account IDs, revocation, stale requests, concurrent restore/upload/delete, exact retries, unknown commit outcomes, worker crash and repeated cleanup against real PostgreSQL/private storage.\n- [ ] Prove retained/shared/history files download unchanged while deleted originals become inaccessible and eligible files are eventually removed.\n- [ ] Exercise confirmation, cancel, unknown-response recovery, keyboard focus and 320 px flows in a real browser; publish evidence before claiming permanent erasure.\n\n## Dependencies\n\n[P1.6](https://github.com/grejojoby/mindmax/issues/15). Reconcile with future sharing and archive contracts before enabling those integrations.\n\n## Sources\n\n[Recovery contract](https://github.com/grejojoby/mindmax/blob/main/docs/recovery-contract.md), [attachment contract](https://github.com/grejojoby/mindmax/blob/main/docs/attachments-contract.md).\n\nAll implementation and verification criteria remain open.\n",
+      "scope": "recovery-follow-up",
+      "dependencies": [
+        "P1.6"
+      ]
+    }
+  ]
+}

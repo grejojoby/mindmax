@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 16 November 2026 · Application, accounts and first persistent notes; no production release qualification
+Updated 17 November 2026 · Notes, files, history and trash; no production release qualification
 
 The design package preceded implementation. Evaluation tools and the preparatory
 application foundation were built in isolated branches with independent review.
@@ -18,6 +18,10 @@ favorites, recent notes, breadcrumbs and safe hierarchy moves.
 [Private attachments](private-attachments.md) add bounded uploads, authenticated
 downloads and persistent file storage. The earlier editor remains a separate
 disposable experiment.
+
+[History and trash](note-recovery.md) retain 20 previous versions and recover
+individual trashed notes without deleting their files. This is reversible trash,
+not permanent erasure or full backup recovery.
 
 The requested [Docker Compose setup](../docker.md) now packages that foundation
 in one combined application image, with bundled or external PostgreSQL.
@@ -87,9 +91,9 @@ provider-specific approval gates remain open. All owned benchmark containers and
 anonymous volumes were removed. The interrupted/incomplete attempt is preserved
 separately and never presented as a completed benchmark.
 
-P1.2 accounts, P1.3 persistent notes, P1.4 nested navigation and P1.5 attachments have
+P1.2 accounts through P1.6 history/trash have
 implementation evidence; upstream qualification dependencies remain open. The next
-application slice is P1.6 revision history and trash, including attachment references.
+application slice is P2.1 durable device storage and an offline app shell.
 Search optimization and real multilingual evaluation can
 continue independently; their failed/unmeasured gates still apply. The native
 keyboard/usability check and private corpus collection require human evidence.

@@ -119,6 +119,7 @@ python3 scripts/auth_smoke.py
 python3 scripts/notes_smoke.py
 python3 scripts/navigation_smoke.py
 python3 scripts/attachments_smoke.py
+python3 scripts/recovery_smoke.py
 ```
 
 For the smoke test, Python 3 and a running Docker engine are required. Set

@@ -43,6 +43,13 @@ retries replay the same accepted note/revision. Older retries after another save
 are rejected as stale, never applied again. This is a bounded latest-write receipt,
 not a durable offline outbox protocol.
 
+P1.6 extends this with the [history and trash contract](recovery-contract.md).
+Trashed notes are excluded and normal saves reject them before receipt replay.
+Accepted content updates retain up to 20 previous versions transactionally.
+The browser bounds note JSON responses at 8 MiB: accepted 1 MiB request content
+can expand when the server escapes HTML characters. Request/document limits are
+unchanged. This allowance is a safety bound, not a measured capacity target.
+
 Save and ownership checks run in one database transaction. A membership row lock
 serializes writes for an owner/workspace, including competing note creation;
 revision changes and latest receipt commit with the content. Other-account

@@ -73,6 +73,15 @@ not qualify the release or close the P1.1 dependency gate. See the
   coordination remains P1.6; upstream release qualification remains open.
 
 - [ ] P1.6 — Restore a note revision and recover deleted notes. Acceptance: bounded revision history, trash, restore, and predictable hierarchy behavior. Verify: restoration tests across attachment references and permissions. Depends: P1.3, P1.5. Likely area: internal/notes/revisions, web/history, revision tests.
+
+  Implemented on 17 November: 20 previous content versions, preview and explicit
+  revision restore, reversible single-note trash, child promotion and root
+  restoration. Attachments remain stored and private while trashed; quota/GC
+  references remain intact. The [verification record](../docs/evaluations/note-recovery.md)
+  covers real PostgreSQL, v6 migration, HTTP restart and browser fault recovery.
+  Permanent deletion/file removal remain a [specific follow-up](recovery-followups.json).
+  Native IME, accessibility and upstream release qualification remain open.
+
 - [ ] Checkpoint 1 — Core editor works without AI. Ownership, persistence, responsive layout, keyboard access, and Hindi input are verified.
 
 ## Phase 2 — Work offline, share, and migrate

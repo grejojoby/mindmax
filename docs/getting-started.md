@@ -62,7 +62,24 @@ Keep the note open during uploads. If an upload fails, use **Retry upload** to
 reuse the selected file safely. Resolve or explicitly discard a pending upload
 before switching notes or signing out. Reloading the page loses the selected
 file; check the attachment list before selecting it again. Files remain attached
-when note text changes. Attachment removal and recovery are later work.
+when note text changes. Attachment removal is later work.
+
+Choose **History** on a saved note to preview up to 20 previous saved versions.
+Choose a version, then **Restore this version…** and confirm. This creates a new
+current version; files and location stay unchanged. Older versions beyond the
+20-version limit are removed. Existing pre-upgrade content enters history when
+you next save it; earlier unavailable versions cannot be reconstructed.
+
+Choose **Move to trash** to remove only the current note from normal views. Its
+direct children move to the top level and keep their descendants. The note and
+its files stay stored, count toward storage limits, and become available again
+when restored. Open **Trash** in the sidebar and choose **Restore note**; it
+returns at the top level without a favorite. Trash has no expiry or permanent
+deletion yet. Save edits and resolve pending uploads before opening recovery.
+
+If a recovery request is not acknowledged, keep the dialog open and use
+**Retry same request**. Discarding a pending request does not undo a server change;
+the app refreshes the current state. Reloading loses the in-memory request.
 
 Parent notes can serve as directories for nested notes. Projects that group
 notes and meetings are planned for Phase 7, immediately after the first release.
