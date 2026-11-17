@@ -7,6 +7,7 @@ RUN node -e 'const u = new URL(process.env.NPM_REGISTRY); if (!["https:", "http:
     && npm ci --ignore-scripts --registry="$NPM_REGISTRY"
 COPY web/index.html web/tsconfig.json web/vite.config.ts ./
 COPY web/src ./src
+COPY web/scripts ./scripts
 RUN npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.25.5-bookworm@sha256:d9132cce84391efab786495288756d60e1da215b1f94e87860aeefc3d4c45b6d AS go-build
