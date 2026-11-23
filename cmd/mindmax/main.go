@@ -20,6 +20,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/attachments"
 	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/navigation"
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/recovery"
@@ -35,7 +36,7 @@ func main() {
 
 func run(ctx context.Context, args []string, getenv func(string) string, output io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | files-gc | healthcheck\nHealthcheck probes readiness on fixed port 9766. Set MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
+		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | files-gc | sync-compact | healthcheck\nHealthcheck probes readiness on fixed port 9766. Set MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
 		return 0
 	}
 	command := args[0]
@@ -50,7 +51,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		}
 		return 0
 	}
-	if command != "serve" && command != "migrate" && command != "files-gc" {
+	if command != "serve" && command != "migrate" && command != "files-gc" && command != "sync-compact" {
 		fmt.Fprintln(output, "Unknown command. Use mindmax --help.")
 		return 2
 	}
@@ -66,7 +67,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	}
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | files-gc | healthcheck (fixed port 9766)")
+			fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | files-gc | sync-compact | healthcheck (fixed port 9766)")
 			return 0
 		}
 		fmt.Fprintln(output, "Invalid command options. Use mindmax --help.")
@@ -90,6 +91,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 			return 1
 		}
 		fmt.Fprintln(output, "Database migrations are up to date.")
+		return 0
+	}
+	if command == "sync-compact" {
+		compactCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
+		removed, err := syncfeed.Compact(compactCtx, store.IdentityPool())
+		if err != nil {
+			fmt.Fprintln(output, "Change feed compaction did not finish. Check database availability; retry safely.")
+			return 1
+		}
+		fmt.Fprintf(output, "Change feed compaction complete: %d superseded events removed.\n", removed)
 		return 0
 	}
 	dataDir := getenv("MINDMAX_DATA_DIR")
@@ -131,6 +143,27 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	fileHandler := attachments.New(store.IdentityPool(), files)
 	apiRoutes.Handle("/api/v1/attachments", api.RequireSession(fileHandler))
 	apiRoutes.Handle("/api/v1/attachments/", api.RequireFileSession(fileHandler))
+	sealer, err := meetings.NewSealer(getenv("MINDMAX_SECRET_KEY"))
+	if err != nil {
+		fmt.Fprintln(output, "Invalid MINDMAX_SECRET_KEY. Use 32 random bytes encoded as base64 (openssl rand -base64 32).")
+		return 1
+	}
+	meetingStore, err := meetings.OpenStore(dataDir)
+	if err != nil {
+		fmt.Fprintln(output, "Meeting storage is unavailable. Check MINDMAX_DATA_DIR permissions and available space.")
+		return 1
+	}
+	defer meetingStore.Close()
+	meetingHandler := meetings.New(store.IdentityPool(), meetingStore, sealer, meetings.NewFFmpeg())
+	meetingRoutes := meetingHandler.Routes(api.RequireSession, api.RequireFileSession)
+	apiRoutes.Handle("/api/v1/meetings", meetingRoutes)
+	apiRoutes.Handle("/api/v1/meetings/", meetingRoutes)
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	workerDone := make(chan struct{})
+	go func() { defer close(workerDone); meetingHandler.Run(workerCtx) }()
+	compactDone := make(chan struct{})
+	go func() { defer close(compactDone); syncfeed.RunCompaction(workerCtx, store.IdentityPool(), 6*time.Hour) }()
+	defer func() { stopWorker(); <-workerDone; <-compactDone }()
 	apiRoutes.Handle("/", api)
 	assets, err := web.Assets()
 	if err != nil {

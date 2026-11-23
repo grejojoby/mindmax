@@ -12,10 +12,14 @@ import (
 
 // ValidateContent checks stored snapshots against the same content rules as saves.
 func ValidateContent(title string, schema int, content json.RawMessage) error {
-	if schema != 1 || !utf8.ValidString(title) || strings.ContainsRune(title, 0) || utf8.RuneCountInString(title) > 300 {
+	if !utf8.ValidString(title) || strings.ContainsRune(title, 0) || utf8.RuneCountInString(title) > 300 {
 		return errors.New("invalid note content")
 	}
-	return validateDocument(content)
+	required, err := documentSchema(content)
+	if err != nil || schema != required {
+		return errors.New("invalid note content")
+	}
+	return nil
 }
 
 // SnapshotPrevious records the accepted content and bounds retention in the caller's

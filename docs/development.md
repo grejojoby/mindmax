@@ -189,3 +189,13 @@ For browser verification of shipped assets, use the built Go server instead.
 See [the sequencing decision](decisions/0002-foundation-sequencing.md) for why this
 slice can proceed while Phase 0 remains unqualified, and [current evidence](evaluations/README.md)
 for the remaining language, recovery, privacy-provider and resource gates.
+
+## Meetings
+
+Meeting audio chunks are stored under `MINDMAX_DATA_DIR/meetings` and must be backed up
+with the database and attachments. To save a provider API key in AI settings, set
+`MINDMAX_SECRET_KEY` to 32 random bytes encoded as base64 (`openssl rand -base64 32`)
+and keep it with your backups: without it a saved key cannot be decrypted and must be
+entered again. Transcription needs `ffmpeg` on the server's `PATH` (not present in the
+`FROM scratch` Docker image). Without it audio is still saved and AI settings says so.
+Integration tests use `MINDMAX_MEETINGS_TEST_DATABASE_URL` (empty, disposable database).

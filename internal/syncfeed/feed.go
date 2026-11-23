@@ -49,6 +49,17 @@ func fail(w http.ResponseWriter, code int, message string) {
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
 }
+// resync answers 410 with a cursor the client may adopt after it has refreshed its
+// cached notes. High is read before the client refreshes, so a change made during
+// the refresh still appears in the feed after resumeCursor.
+func resync(w http.ResponseWriter, scope string, high int64, reason string) {
+	w.WriteHeader(http.StatusGone)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"error": "Your sync position is no longer valid. Refreshing from the server.", "code": "resync-required",
+		"reason": reason, "resumeCursor": cursor(scope, high),
+	})
+}
+
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -103,7 +114,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if after > high {
-		fail(w, 400, "Invalid change cursor.")
+		// The server is behind this device (for example restored from an older
+		// backup). Tell the client to resynchronize instead of failing forever.
+		resync(w, scope, high, "ahead")
 		return
 	}
 	rows, err := h.pool.Query(r.Context(), `SELECT cursor,note_id::text,kind,revision FROM public.mindmax_sync_changes WHERE owner_id=$1 AND workspace_id=$2 AND cursor>$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2) ORDER BY cursor LIMIT $4`, p.UserID, p.WorkspaceID, after, limit+1)

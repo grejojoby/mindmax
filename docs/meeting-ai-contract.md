@@ -1,0 +1,215 @@
+# Meeting AI contract (FastRouter)
+
+23 November 2026 · Shared by the web server and the native apps. Change this first,
+then both clients. Facts about FastRouter come from its public docs read on this
+date; items marked **unverified** have not been run against a real account.
+
+## Provider
+
+- Base URL default `https://api.fastrouter.ai/api/v1`, configurable. `Authorization: Bearer <key>`.
+- Models are pinned by explicit ID. Never `fastrouter/auto`. Transcription default
+  `openai/gpt-4o-transcribe`. The summary model is a required setting (docs example
+  `openai/gpt-5.1`; check `GET /models`, availability changes).
+- Provider routing and retention per account are **unverified**; show that in settings.
+
+## Consent defaults (both off)
+
+- **Send audio to provider**: required for transcription. **Send transcript text to
+  provider**: required for minutes. They are independent; text permission does not
+  imply audio. With either off the app keeps recording and shows what is waiting.
+- Before a first send, show provider host, model, what is sent (audio / transcript) and its size.
+- The key is never logged, shown after saving, or placed in a URL. Native: Keychain.
+  Web: stored server-side, encrypted, per workspace; the browser never receives it.
+
+## Transcription request
+
+`POST {base}/audio/transcriptions`, `multipart/form-data`:
+
+| Field | Value |
+| --- | --- |
+| `model` | `openai/gpt-4o-transcribe` |
+| `file` | AAC `.m4a`, mono, about 32 kbps, one slice (gateway cap 64 MiB; keep slices far smaller) |
+| `response_format` | `json` (this model supports only `json`/`text`) |
+| `language` | **omitted when "Auto"**; otherwise an ISO-639-1 code (`en`, `hi`) |
+
+Response `{"text": "..."}`. This model returns **no timestamps and no speaker labels**.
+
+**Auto language detection** is the provider's own, one decision per request. Mixed
+Hindi/English within one slice is **unmeasured**; do not claim code-switching quality.
+
+### Slicing
+
+- Slice target 180 s; cut at the quietest ~50 ms window within the last 8 s before the
+  target, so words are less likely to be cut. Slices are uploaded in order, one at a time.
+- A failed slice is retried up to 2 times, then the whole transcription fails and keeps
+  the audio. Partial transcripts are not saved.
+
+### Timing (approximate, and marked as such)
+
+Because no timestamps come back, each slice's text is split into sentences and each
+sentence gets a start/end **estimated** by character position inside the slice's known
+time range. The transcript carries `timing: "estimated"`. UI must not present these
+times as exact, and citations point at sentence segments, accurate only to the slice.
+
+Segment IDs are `s0001…` in order. `language` is unset unless the provider reports it.
+
+## Minutes request
+
+`POST {base}/chat/completions` with `model`, `temperature: 0`, and two messages
+(`system` instructions, `user` transcript). No `response_format`; parse tolerantly.
+
+System message (adapt only the output language):
+
+> You write meeting minutes from a transcript. Write all output text in {language}, keeping names, numbers and negations exact. Only state what the transcript says. Never invent an owner or deadline: leave them null unless a speaker names them. Every item must cite the transcript segment ids it relies on, such as s0003. A proposal that was not accepted is kind "proposal", an agreed outcome is "decision", and anything unresolved is "open". Reply with one JSON object and nothing else.
+
+User message: the schema below followed by `Transcript:` and one `[sNNNN] text` line per segment.
+
+```json
+{"summary":[{"text":"","evidence":["s0001"]}],
+ "actionItems":[{"task":"","owner":null,"deadline":null,"evidence":["s0001"]}],
+ "conclusions":[{"kind":"decision|proposal|open","text":"","evidence":["s0001"]}]}
+```
+
+Parse: take the text from the first `{` to the last `}`; decode; anything else is a
+bad-output failure (transcript unchanged, retry offered). Then **validate**: every
+summary point, action item and conclusion needs at least one evidence ID, and every ID
+must exist in the transcript. A conclusion `kind` other than `decision`, `proposal` or `open` is also rejected (web server, 23 Nov 2026). Output failing validation is rejected, never stored.
+Transcripts over about 100,000 characters are rejected with a clear message (no
+map-reduce yet). Output languages: English (default), Hindi, Hinglish.
+
+## Stored provenance
+
+Store with each transcript/minutes: provider label (`fastrouter:<model>`), locale or
+`auto`, `timing`, creation time. Never store the key or full request headers.
+
+## Known limits (both clients)
+
+No speaker labels, no word timestamps, no streaming, no live captions, no partial
+results, no map-reduce for long meetings, no verified retention/privacy guarantee.
+Quality is unmeasured; measure with consented audio and bilingual review before any claim.
+
+## Web server notes (23 November 2026)
+
+The web server follows this contract as written, with these server-specific details:
+slices are encoded to AAC `.m4a` with `ffmpeg` (`-b:a 32k`, mono, 16 kHz source); audio
+containers are identified from file content, never trusted by name; the base URL must be
+https (http only for localhost) and redirects are not followed; the key is AES-256-GCM
+encrypted with `MINDMAX_SECRET_KEY`; permissions are re-read when a job runs, so turning one
+off after queueing stops the send. Recordings are limited to 2 hours and 512 MiB.
+
+---
+
+## Meetings live inside notes (decided 23 November 2026)
+
+**Supersedes any separate Meetings area, list or tab on web and macOS.** There is no
+Meetings section. A meeting is recorded from a note, and its minutes are ordinary notes.
+
+### In the editor
+
+- Slash command **`/meeting`** inserts a `meetingBlock` node (attrs `{ meetingId: uuid | null }`).
+  The block holds the controls and status: Record, Upload audio, then timer/pause/stop,
+  then Uploading, Queued, Preparing transcript, Writing minutes, Ready, Failed (retry,
+  audio kept). When ready it shows a link to the minutes note. The privacy line and the
+  consent rules above apply unchanged.
+- Workspace AI settings (provider, key, models, language, the two consent switches) move to
+  the ordinary settings screen. Not a meetings page.
+
+### Minutes are a child note
+
+When a meeting finishes, a **child note of the note containing the block** is created, titled
+`<meeting title> — minutes` (meeting title defaults to `Meeting <local date time>`). Body, in order:
+
+1. Heading 1 = the title; a paragraph with date, duration, provider label, spoken language
+   (`auto` or code), output language, and, if `timing` is `estimated`, "Times are estimated".
+2. Heading 2 **Summary**, table `# | Point | Source`.
+3. Heading 2 **Action items**, table `Task | Owner | Deadline | Source`. Empty owner/deadline cells stay empty.
+4. Heading 2 **Conclusions**, table `Type | Conclusion | Source` (`Decision`, `Proposal`, `Open`).
+5. Heading 2 **Transcript**, table `Time | Text`, one row per segment.
+
+`Source` cells list the cited segment times as `mm:ss` (`h:mm:ss` over an hour), prefixed
+`~` when timing is estimated. The machine-readable evidence (segment IDs) stays on the
+meeting record; the note carries only the readable form. Empty sections say "None found."
+instead of an empty table. The note is a normal note: editable, searchable, movable, exportable.
+
+**Regeneration** (new output language or retry) rewrites the minutes note only if its
+revision is unchanged since generation; if the user edited it, create a sibling note
+`<title> — minutes (regenerated <local time>)` instead. Never overwrite user edits.
+
+### Table schema (new, additive)
+
+Server validator, web editor and every exporter gain: `table` → `tableRow`+ → (`tableHeader` | `tableCell`)+,
+each cell containing one or more `paragraph`s (text, hardBreak and the existing marks only; no nested
+tables, lists or headings in cells). Cell attrs `colspan`, `rowspan` integers 1..8, `colwidth` null
+or array of positive ints. Limits: 8 columns, 5000 rows per table, 20 tables per note. Markdown export:
+GFM pipe table (a header row is required; the first row is promoted if none). Plain-text export:
+tab-separated cells, one row per line. `meetingBlock` exports as a line `Meeting: <title>`; Markdown
+adds a link to the minutes note when known. Clients that cannot render a node must **preserve it
+unchanged** and show a labelled placeholder; never drop content. Check the notes contract for a
+schema/version field and keep old cached web shells from corrupting notes that contain new nodes.
+
+### Native bridge (macOS only; web feature-detects, never requires it)
+
+The macOS app hosts the web app, so the web `meetingBlock` talks to native capabilities through
+a `WKScriptMessageHandlerWithReply` named `mindmaxNative`. Native accepts messages only from the
+main frame at the configured server origin. Detect with `window.webkit?.messageHandlers?.mindmaxNative`.
+
+Requests (JS → native, each `{ cmd, ...args }`, replies are JSON or `{ error }`):
+
+| cmd | args | reply |
+| --- | --- | --- |
+| `capabilities` | none | `{ recorder: true, onDevice: { transcription: bool, minutes: bool }, fastRouterOnDevice: bool }` |
+| `record.status` | none | `{ state: "idle"\|"recording"\|"paused", meetingId, seconds }`; call on page load to resume the UI after a reload |
+| `record.start` | `{ meetingId, title }` | `{ ok: true }` (or `{ error: "permission-denied" }`) |
+| `record.pause` / `record.resume` | none | `{ ok: true }` |
+| `record.stop` | none | `{ durationSeconds, chunks }` |
+| `process` | `{ meetingId, engine: "apple" \| "fastrouter", spokenLocale, outputLanguage }` | `{ transcript, minutes }` shaped as below, or `{ error }` |
+
+`meetingId` must be a canonical UUID (native rejects anything else with `bad-meeting-id`; it becomes a folder name). Error codes: `permission-denied`, `already-recording`, `not-recording`, `bad-meeting-id`, `bad-request`, `unknown-command`, `no-audio`, `busy`, `consent-off` (FastRouter selected but a native consent switch is off), `cancelled` (user declined a native confirmation), `no-result`, or a plain message. `process` shows native confirmations itself (Apple speech-model download; FastRouter send) and reuses an existing local transcript from the same engine, so a retry does not re-transcribe. `capabilities.onDevice.minutes` is false when Apple Intelligence is unavailable on that Mac (it was on the development Mac); the page must then offer only engines that work.
+
+Events (native → JS): `window` event `mindmax-native` with `detail` of `{ type: "elapsed", seconds }`,
+`{ type: "state", state: "recording"|"paused"|"stopped" }`, `{ type: "progress", stage: "transcribing"|"minutes", fraction? }`.
+
+Native records locally (audio stays on the Mac) and processes on the device (Apple) or directly with
+FastRouter using the Keychain key and the native per-send confirmation. The page then delivers the
+result to the server. Uploading native audio for server-side processing is **not** in this phase
+(flagged in parity); the web recorder is the route for that.
+
+### Delivering results to the server
+
+`POST /api/v1/meetings/{id}/results` (session + same-origin guard like the other meetings routes)
+
+```json
+{ "transcript": { "provider": "apple-speechtranscriber-ondevice", "locale": "en-IN", "timing": "exact",
+                  "segments": [{ "id": "s0001", "start": 0.0, "end": 3.2, "text": "...", "language": null }] },
+  "minutes": { "provider": "...", "outputLanguage": "English",
+               "summary": [{ "text": "", "evidence": ["s0001"] }],
+               "actionItems": [{ "task": "", "owner": null, "deadline": null, "evidence": ["s0001"] }],
+               "conclusions": [{ "kind": "decision", "text": "", "evidence": ["s0001"] }] } }
+```
+
+The server re-validates everything (segment IDs unique `sNNNN`, times finite and ordered, evidence
+present and existing, sizes bounded, provider matches `^(apple-[a-z0-9.-]+|fastrouter:[A-Za-z0-9._/:-]+)$`),
+is idempotent per meeting id, creates the minutes note in one transaction with the meeting's
+`ready` status, and stores provider provenance. The server does not hold the audio in this mode.
+The audio-egress consent switch is irrelevant when nothing is uploaded; the text-egress switch is the
+client's own concern here (the native app asks before it sends text to FastRouter).
+
+### Web server details for the in-note flow (23 November 2026)
+
+Clarifications the web implementation had to fix; none changes what the native app sends.
+
+- `POST /api/v1/meetings` takes `{id, title, source: recording|upload|native, noteId, timezone}`. `noteId` is a
+  saved note of the caller (the one holding the block), `timezone` an IANA name used for the "local" times
+  in the minutes note. An empty title becomes `Meeting <yyyy-mm-dd hh:mm>` in that zone. There is no list of meetings.
+- Native meetings (`source: native`) are the only ones that accept `/results`; other sources answer 409. The meeting
+  record keeps `transcript`, `minutes` and the note links; no audio is stored.
+- `/results` is idempotent for an identical payload (200, nothing changes). A different payload replaces the results
+  and refreshes the minutes note under the regeneration rule. `minutes` may be omitted (transcript only); `outputLanguage`
+  must be `English`, `Hindi` or `Hinglish`. Limits: 20,000 segments, 5,000 characters each, 500,000 in total, 500 minutes items.
+- The minutes note is written when the transcript exists (without the Summary, Action items and Conclusions sections,
+  with "Minutes have not been written yet.") and rewritten when minutes arrive, by the same regeneration rule.
+- Cell paragraphs carry IDs like all paragraphs. Notes are limited to 4 MiB and 200,000 nodes (raised from 1 MiB and
+  5,000) so a long transcript table fits; native clients that write notes must use the same limits.
+- A note holding a table or meeting block has `schemaVersion: 2`; clients must state the version their content requires.
+- If the containing note is gone when minutes arrive, the minutes note is created at the top level.
+

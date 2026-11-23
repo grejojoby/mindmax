@@ -62,12 +62,28 @@ just been rerun, every platform is qualified, or the app is production-ready.
   conclusions) whose claims must cite real transcript segments. Local only, no sync or
   account sign-in. Core unit tests pass and the bundled app launches; real-microphone
   capture, transcription and minutes were **not** exercised end to end, and Hindi/Hinglish
-  quality is unmeasured. This does not complete P4 or P0.3. See
+  quality is unmeasured. A FastRouter provider (see [contract](meeting-ai-contract.md)) is
+  also built and unit-tested against a fake server; no live FastRouter call has been made.
+  The macOS app also hosts the web app in a web view for sign-in, notes,
+  attachments, recovery and server meetings; offline shell and Hindi input there are unverified.
+  Meetings are a `/meeting` block inside notes whose minutes become a child note of tables (see the contract); the Mac app exposes a native recording/processing bridge to that block. A native sidebar/editor shell is not built. See [parity ledger](parity.md). This does not complete P4 or P0.3. See
   [macOS design note](design/macos-meetings.md).
+
+- **Meetings inside notes, web (23 Nov 2026):** there is no Meetings area. `/meeting` in a note inserts a
+  `meetingBlock` (record, upload, status, link to minutes); the minutes become a child note made of tables.
+  `internal/meetings` (migrations 0010-0011) holds encrypted workspace AI settings (`MINDMAX_SECRET_KEY`, two
+  consents, both off), chunked upload, a durable job queue, slicing/transcription/minutes per the
+  [contract](meeting-ai-contract.md), and `POST /api/v1/meetings/{id}/results` for results produced by the Mac app.
+  Notes gained tables and `meetingBlock` as **schema version 2** (4 MiB, 200,000 nodes; see the
+  [notes contract](notes-contract.md)). Needs `ffmpeg` on the server (the Docker image now includes it; see [Docker](docker.md)).
+  Verified against a fake provider only: no live FastRouter call, no speech-quality claim, native bridge only against a fake.
+  The [storyboard](design/meetings-storyboard.md) is **awaiting review**. Not built: speaker labels, audio playback,
+  deleting a meeting, table row/column menus, map-reduce for long transcripts. See [verification](evaluations/web-meetings.md)
+  and the [parity ledger](parity.md).
 
 ## What is not implemented yet
 
-Meeting recording and multilingual transcription/summarization, AI search and
+Meeting speaker labels and quality qualification, AI search and
 answers, provider settings, agent proposals, authenticated sharing, full workspace
 imports/exports, and dedicated Projects are roadmap work. Evaluation prototypes and
 research are not application features. Consumer Claude, Codex/ChatGPT, and Cursor
@@ -77,13 +93,14 @@ provider connection works without its required eligibility and verification.
 
 ## Implementation order
 
-1. **Complete sync and recovery (P2.2–P2.3).** Bound change-feed retention; design
-   expired-cursor and long-offline resync that preserves pending drafts, recover
-   stale/deleted-device state, and define permanent-deletion tombstones. Test
-   two-device concurrency, reconnects, upgrades, account changes, and recovery.
-   The current change feed grows without a retention bound. Migration 0009 takes a
-   write-conflicting note-table lock and uses temporary storage; upgrade time and
-   disk needs at 100,000 notes are unmeasured.
+1. **Complete sync and recovery (P2.2–P2.3).** Implemented 23 November 2026: lossless
+   change-feed compaction (`mindmax sync-compact`, plus a background run), a `410
+   resync-required` response, and a client resync that preserves unsent work; see
+   [decision 0004](decisions/0004-sync-feed-retention.md) and the
+   [verification](evaluations/device-notes.md). Still open: permanent-deletion tombstones
+   with an expiring floor, an old-client fixture, two-origin and account-change tests,
+   and measurements at scale. Migration 0009 still takes a write-conflicting lock and uses
+   temporary storage; its upgrade time and disk needs at 100,000 notes are unmeasured.
 2. **Sharing and portability (P2.4–P2.7).** Add authorized read-only sharing;
    import Markdown folders and Notion exports with hierarchy, links, attachments,
    interruption recovery, and conversion reports; export portable and native

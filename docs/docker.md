@@ -6,9 +6,9 @@ container. Choose bundled PostgreSQL or an existing PostgreSQL server. A short-l
 completes successfully. The current application needs no Redis, vector database
 service, separate web server or AI worker.
 
-This packages the current application with accounts and persistent rich notes and private attachments.
-Meeting processing remains a later implementation task. This is not
-the final production release or a capacity qualification.
+This packages the current application with accounts, persistent rich notes, private attachments
+and meetings (recording or uploading audio inside a note, transcript and minutes through a provider
+you configure). This is not the final production release or a capacity qualification.
 
 ## Bundled PostgreSQL
 
@@ -193,3 +193,30 @@ Sources: [Compose startup ordering](https://docs.docker.com/compose/how-tos/star
 [PostgreSQL version support](https://www.postgresql.org/support/versioning/),
 [pgvector Docker images](https://github.com/pgvector/pgvector#docker),
 [Node images](https://hub.docker.com/_/node), [Go images](https://hub.docker.com/_/golang).
+
+## Meetings in the image
+
+Meeting audio is decoded on the server with `ffmpeg`, so the final image stage is
+Alpine 3.22 (pinned by digest) with its `ffmpeg` and CA certificates package, instead of
+`scratch`. It is about 129 MB (the previous image was about 12 MB). The `ffmpeg` version is
+whatever Alpine 3.22 ships when the image is built (6.1.2 at the last build, 23 November 2026), not
+a pinned version. The app still runs as `65532:65532`, with a read-only root filesystem and all
+capabilities dropped; `ffmpeg` writes scratch files only under `/data/meetings/work`, which is
+swept at start. The `/data` volume keeps the same ownership and semantics, now also holding
+`/data/meetings` (audio chunks); back it up with PostgreSQL as before.
+
+To save a provider API key in Settings, set `MINDMAX_SECRET_KEY` in `.env`
+(`openssl rand -base64 32`) and recreate the app. Keep it with your backups. Without it the
+key field is disabled, audio is still saved, and no provider is contacted. Nothing is sent to
+a provider until the matching permission is turned on in Settings.
+
+Verify a built image with a disposable database and volume (it never touches a running stack):
+
+```sh
+MINDMAX_TEST_IMAGE=mindmax:local python3 scripts/meetings_smoke.py
+```
+
+It checks non-root and read-only, runs `ffmpeg`, uploads a synthetic one-second WAV, and
+confirms the server decoded and encoded it before reaching a deliberately unreachable
+provider. It does not exercise a real provider or measure transcription quality.
+

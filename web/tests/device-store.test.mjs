@@ -80,7 +80,7 @@ test('fails closed for editor nodes, marks and attributes the editor would disca
 });
 
 test('bounds editor document nodes, nesting and total Unicode text', () => {
-  const many = draft(); many.note.content.content = Array.from({length: 5000}, () => paragraph());
+  const many = draft(); many.note.content.content = Array.from({length: 200000}, () => paragraph());
   assert.throws(() => validateRecord(many), /limit/i);
   const long = draft(); long.note.content.content = [paragraph('界'.repeat(200001))];
   assert.throws(() => validateRecord(long), /limit/i);

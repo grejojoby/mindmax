@@ -9,6 +9,8 @@ export const slashCommands = [
   { id: 'quote', label: 'Quote', detail: 'Set a passage apart', icon: '“', keywords: 'blockquote' },
   { id: 'codeBlock', label: 'Code block', detail: 'A block of code', icon: '{}', keywords: 'pre fenced' },
   { id: 'divider', label: 'Divider', detail: 'Horizontal rule', icon: '—', keywords: 'line separator horizontal' },
+  { id: 'table', label: 'Table', detail: 'Rows and columns of text', icon: '▦', keywords: 'grid rows columns' },
+  { id: 'meeting', label: 'Meeting', detail: 'Record or upload a conversation', icon: '●', keywords: 'record audio minutes transcript' },
   { id: 'bold', label: 'Bold', detail: 'Type bold text', icon: 'B', keywords: 'strong' },
   { id: 'italic', label: 'Italic', detail: 'Type italic text', icon: 'I', keywords: 'emphasis' },
   { id: 'strike', label: 'Strikethrough', detail: 'Type crossed-out text', icon: 'S', keywords: 'strike delete' },

@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { meetingsApi, ApiError, validMeeting } from '../src/meetings/api.ts';
+
+const id = '11111111-1111-4111-8111-111111111111';
+const meeting = { id, title: 'Weekly', source: 'recording', status: 'audio_saved', waiting: ['audio_consent'], createdAt: '2026-11-23T09:00:00Z', updatedAt: '2026-11-23T09:00:00Z', audioBytes: 10, audioReady: true, noteId: '22222222-2222-4222-8222-222222222222', minutesNoteId: null, durationSeconds: null, job: null, transcript: null, minutes: null };
+const settings = { baseUrl: 'https://api.fastrouter.ai/api/v1', providerHost: 'api.fastrouter.ai', keyConfigured: true, transcriptionModel: 'openai/gpt-4o-transcribe', summaryModel: '', language: 'auto', consentAudio: false, consentText: false, encryptionAvailable: true, audioToolAvailable: true };
+const reply = (body, status = 200) => async () => Response.json(body, { status });
+
+test('settings responses never need a key and reject malformed bodies', async () => {
+  assert.deepEqual(await meetingsApi(reply(settings)).settings(), settings);
+  await assert.rejects(meetingsApi(reply({ ...settings, consentAudio: 'yes' })).settings(), /read the server response/);
+  assert.ok(!('apiKey' in settings));
+});
+test('saving settings sends the key only when given and uses JSON PUT', async () => {
+  let seen;
+  const api = meetingsApi(async (url, init) => { seen = { url, init }; return Response.json(settings); });
+  await api.saveSettings({ baseUrl: settings.baseUrl, transcriptionModel: 'm', summaryModel: '', language: 'auto', consentAudio: false, consentText: false });
+  assert.equal(seen.url, '/api/v1/meetings/settings');
+  assert.equal(seen.init.method, 'PUT');
+  assert.equal(seen.init.credentials, 'same-origin');
+  assert.ok(!('apiKey' in JSON.parse(seen.init.body)));
+  await api.saveSettings({ baseUrl: settings.baseUrl, transcriptionModel: 'm', summaryModel: '', language: 'auto', consentAudio: true, consentText: false, apiKey: 'sk-new-key' });
+  assert.equal(JSON.parse(seen.init.body).apiKey, 'sk-new-key');
+});
+test('server errors keep status, code, message and what is waiting', async () => {
+  const api = meetingsApi(reply({ error: 'AI settings do not yet allow this.', code: 'settings_required', waiting: ['audio_consent', 'bogus'] }, 409));
+  await assert.rejects(api.process(id), (e) => e instanceof ApiError && e.status === 409 && e.code === 'settings_required' && e.waiting.length === 1 && e.waiting[0] === 'audio_consent');
+  await assert.rejects(meetingsApi(async () => { throw new TypeError('offline'); }).get(id));
+  await assert.rejects(meetingsApi(reply('<html>', 502)).get(id), /Something went wrong/);
+});
+test('meeting validation rejects forged shapes and minutes without evidence', () => {
+  assert.ok(validMeeting(meeting));
+  const minutes = { provider: 'fastrouter:m', language: 'en', createdAt: '2026-11-23T09:00:00Z', summary: [{ text: 'x', evidence: ['s0001'] }], actionItems: [{ task: 't', owner: null, deadline: null, evidence: ['s0001'] }], conclusions: [{ kind: 'open', text: 'x', evidence: ['s0001'] }] };
+  const transcript = { provider: 'fastrouter:m', locale: 'auto', timing: 'estimated', createdAt: '2026-11-23T09:00:00Z', durationSeconds: 5, segments: [{ id: 's0001', start: 0, end: 5, text: 'Hi.' }] };
+  assert.ok(validMeeting({ ...meeting, transcript, minutes }));
+  for (const change of [{ id: 'x' }, { status: 'done' }, { waiting: ['x'] }, { source: 'phone' }, { transcript: { ...transcript, timing: 'exact' } },
+    { transcript, minutes: { ...minutes, summary: [{ text: 'x', evidence: [] }] } }, { transcript, minutes: { ...minutes, conclusions: [{ kind: 'maybe', text: 'x', evidence: ['s0001'] }] } }]) {
+    assert.equal(validMeeting({ ...meeting, ...change }), false, JSON.stringify(change));
+  }
+});
+test('chunk upload addresses the right URL with octet-stream and checksum', async () => {
+  let seen;
+  await meetingsApi(async (url, init) => { seen = { url, init }; return Response.json({}); }).putChunk(id, 0, 3, new Blob(['abc']), 'ab'.repeat(32));
+  assert.equal(seen.url, `/api/v1/meetings/${id}/chunks/0/3`);
+  assert.equal(seen.init.method, 'PUT');
+  assert.equal(seen.init.headers['Content-Type'], 'application/octet-stream');
+  assert.equal(seen.init.headers['X-Chunk-SHA256'], 'ab'.repeat(32));
+});
+test('creating a meeting names its note and time zone, and results go to /results', async () => {
+  const seen = [];
+  const api = meetingsApi(async (url, init) => { seen.push({ url, body: init.body && JSON.parse(init.body) }); return Response.json({ meeting }); });
+  await api.create(id, 'Weekly', 'native', meeting.noteId, 'Asia/Kolkata');
+  assert.deepEqual(seen[0].body, { id, title: 'Weekly', source: 'native', noteId: meeting.noteId, timezone: 'Asia/Kolkata' });
+  await api.results(id, { transcript: { segments: [] }, minutes: null });
+  assert.equal(seen[1].url, `/api/v1/meetings/${id}/results`);
+  assert.equal('list' in api, false, 'there is no list of meetings');
+});
+test('meeting records accept native source and minutes note links only as UUIDs', () => {
+  assert.ok(validMeeting({ ...meeting, source: 'native', minutesNoteId: '33333333-3333-4333-8333-333333333333' }));
+  assert.equal(validMeeting({ ...meeting, minutesNoteId: '../notes/1' }), false);
+  assert.equal(validMeeting({ ...meeting, noteId: undefined }), false);
+});

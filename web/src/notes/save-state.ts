@@ -1,11 +1,12 @@
 import type { JSONContent } from '@tiptap/core';
+import { schemaVersionFor, type SchemaVersion } from './schema-version.ts';
 
 export type NoteDraft = {
   id: string;
   title: string;
   revision: number;
   updatedAt: string;
-  schemaVersion: 1;
+  schemaVersion: SchemaVersion;
   content: JSONContent;
 };
 
@@ -13,7 +14,7 @@ export type SavePayload = {
   mutationId: string;
   expectedRevision: number;
   title: string;
-  schemaVersion: 1;
+  schemaVersion: SchemaVersion;
   content: JSONContent;
 };
 
@@ -24,7 +25,7 @@ export function prepareSave(note: NoteDraft, pending: SavePayload | null, makeID
     mutationId: makeID(),
     expectedRevision: note.revision,
     title: note.title,
-    schemaVersion: 1,
+    schemaVersion: schemaVersionFor(note.content),
     content: structuredClone(note.content),
   };
 }

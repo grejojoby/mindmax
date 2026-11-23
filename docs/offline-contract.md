@@ -61,8 +61,9 @@ Versioned IndexedDB schema 1 stores profiles and records. Global safety bounds a
 200 note records, 64 MiB estimated serialized UTF-8 bytes and 8 MiB per record,
 including pending/conflicting content. These limits are not capacity benchmarks.
 Reject excess writes rather than evict drafts. Validate identity, keys, exact shape,
-schema, supported editor content, stable unique block IDs, node/text/depth and JSON
-traversal budgets. Fail closed for unsupported/corrupt schemas or data; preserve
+schema, supported editor content (including tables and meeting blocks at note schema
+version 2, whose stated version must match the content), stable unique block IDs,
+node (200,000)/text/depth and JSON traversal (2,000,000 visits) budgets. Fail closed for unsupported/corrupt schemas or data; preserve
 open memory/export. Queue recovery must allow a later retry after a failed write.
 
 Each record contains {note,dirty,pending:null|Payload,conflict:null|Note} and version,
@@ -125,9 +126,39 @@ provides download/separate-copy recovery; do not resurrect the stable ID.
 
 Navigation refreshes after feed changes. Offline metadata, files and recovery
 remain unavailable. Full remote state, cache eviction, multiple accounts and long
-history are not implied by cached copies. The feed currently grows without a
-retention bound; do not prune it until an expired-cursor/full-resync contract can
-preserve unsent work. Permanent deletion/tombstone expiration remain future work.
+history are not implied by cached copies.
+
+## Feed retention and resynchronization
+
+Decision record: [0004](decisions/0004-sync-feed-retention.md).
+
+The feed is kept bounded by **lossless compaction**: events superseded by a later event
+for the same note are deleted (`mindmax sync-compact`, and automatically about every six
+hours while serving). A device resolves each changed note from `/api/v1/sync/state/{id}`,
+so it only needs the latest event per note; no cursor expires and the head never moves.
+
+If the server cannot continue from a cursor, it answers `410` with
+`{"code":"resync-required","reason":"ahead"|"expired","resumeCursor":"<scope>.<n>"}`.
+Today only `ahead` occurs (server restored from an older backup). The client accepts the
+410 only for a stored cursor of its own scope and a well-formed resume cursor of the same
+scope; any other failure keeps its original handling. It then, holding the writer lock:
+
+1. reads every cached record;
+2. fetches the current state of clean, unselected notes; a 404 keeps the local copy, and
+   a server revision older than the cached one is accepted without replacing the cache;
+3. in one transaction applies the results exactly like a feed page, **rebuilds all deferred
+   markers** (dirty, pending, conflicting and selected notes get a marker at the resume
+   cursor and are not overwritten), and adopts `resumeCursor`;
+4. pulls again shortly after, so anything that changed during the refresh arrives normally.
+
+Unsent drafts, exact pending requests and conflict copies are never discarded. A failed
+lookup (anything but 404) applies nothing and leaves the cursor unchanged for a retry.
+Saving a note whose base revision is newer than the server's uses the existing 409
+recovery with both versions kept.
+
+Not yet implemented: permanent deletion and `purge` tombstones with an expiring floor
+(reason `expired`), described in the decision record. Old clients that do not know the
+410 retry with backoff as before.
 
 Migration 0009 obtains a write-conflicting lock on the notes table and builds a
 temporary distinct feed-ID table and index while identifying pre-feed notes. Its

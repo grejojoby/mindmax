@@ -46,5 +46,5 @@ test('reads an accepted note whose safe JSON response expands HTML characters',a
 test('note responses still reject bodies above the bounded escape allowance',async()=>{
  const {request}=await import('../src/notes/api.ts');
  const original=globalThis.fetch;
- try{globalThis.fetch=async()=>new Response('x'.repeat((8<<20)+1));await assert.rejects(request('/api/v1/recovery/'+id+'/history/1'),/Response too large/);}finally{globalThis.fetch=original;}
+ try{globalThis.fetch=async()=>new Response('x'.repeat((32<<20)+1));await assert.rejects(request('/api/v1/recovery/'+id+'/history/1'),/Response too large/);}finally{globalThis.fetch=original;}
 });

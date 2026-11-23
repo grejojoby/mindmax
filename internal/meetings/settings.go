@@ -1,0 +1,206 @@
+package meetings
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/jackc/pgx/v5"
+)
+
+// settingsRow is the stored configuration. The key stays ciphertext here.
+type settingsRow struct {
+	BaseURL            string
+	KeyCiphertext      []byte
+	TranscriptionModel string
+	SummaryModel       string
+	Language           string
+	ConsentAudio       bool
+	ConsentText        bool
+}
+
+func defaultSettings() settingsRow {
+	return settingsRow{BaseURL: DefaultBaseURL, TranscriptionModel: DefaultTranscriptionModel, Language: "auto"}
+}
+
+func (h *Handler) loadSettings(ctx context.Context, workspace string) (settingsRow, error) {
+	s := defaultSettings()
+	err := h.pool.QueryRow(ctx, `SELECT base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text FROM public.mindmax_meeting_settings WHERE workspace_id=$1`, workspace).
+		Scan(&s.BaseURL, &s.KeyCiphertext, &s.TranscriptionModel, &s.SummaryModel, &s.Language, &s.ConsentAudio, &s.ConsentText)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return defaultSettings(), nil
+	}
+	return s, err
+}
+
+// needs lists what must be configured before a stage may send data to the provider.
+func (s settingsRow) needs(stage string) []string {
+	out := []string{}
+	if len(s.KeyCiphertext) == 0 {
+		out = append(out, "api_key")
+	}
+	if stage == "transcribe" {
+		if !s.ConsentAudio {
+			out = append(out, "audio_consent")
+		}
+		return out
+	}
+	if !s.ConsentText {
+		out = append(out, "text_consent")
+	}
+	if s.SummaryModel == "" {
+		out = append(out, "summary_model")
+	}
+	return out
+}
+
+type SettingsView struct {
+	BaseURL             string `json:"baseUrl"`
+	ProviderHost        string `json:"providerHost"`
+	KeyConfigured       bool   `json:"keyConfigured"`
+	TranscriptionModel  string `json:"transcriptionModel"`
+	SummaryModel        string `json:"summaryModel"`
+	Language            string `json:"language"`
+	ConsentAudio        bool   `json:"consentAudio"`
+	ConsentText         bool   `json:"consentText"`
+	EncryptionAvailable bool   `json:"encryptionAvailable"`
+	AudioToolAvailable  bool   `json:"audioToolAvailable"`
+}
+
+func (h *Handler) settingsView(s settingsRow) SettingsView {
+	host := ""
+	if u, err := url.Parse(s.BaseURL); err == nil {
+		host = u.Host
+	}
+	return SettingsView{
+		BaseURL: s.BaseURL, ProviderHost: host, KeyConfigured: len(s.KeyCiphertext) > 0,
+		TranscriptionModel: s.TranscriptionModel, SummaryModel: s.SummaryModel, Language: s.Language,
+		ConsentAudio: s.ConsentAudio, ConsentText: s.ConsentText,
+		EncryptionAvailable: h.sealer != nil, AudioToolAvailable: h.audio.Available(),
+	}
+}
+
+var languageCode = regexp.MustCompile(`^[a-z]{2}$`)
+
+func validModel(m string, required bool) (string, bool) {
+	m = strings.TrimSpace(m)
+	if m == "" {
+		return m, !required
+	}
+	if utf8.RuneCountInString(m) > 100 || strings.EqualFold(m, "fastrouter/auto") {
+		return m, false
+	}
+	for _, r := range m {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return m, false
+		}
+	}
+	return m, true
+}
+
+type settingsInput struct {
+	BaseURL            string  `json:"baseUrl"`
+	TranscriptionModel string  `json:"transcriptionModel"`
+	SummaryModel       string  `json:"summaryModel"`
+	Language           string  `json:"language"`
+	ConsentAudio       bool    `json:"consentAudio"`
+	ConsentText        bool    `json:"consentText"`
+	APIKey             *string `json:"apiKey"`
+	ClearAPIKey        bool    `json:"clearApiKey"`
+}
+
+func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	s, err := h.loadSettings(r.Context(), p.WorkspaceID)
+	if err != nil {
+		fail(w, 503, "unavailable", "")
+		return
+	}
+	reply(w, 200, h.settingsView(s))
+}
+
+func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in settingsInput
+	if !decode(w, r, &in) {
+		return
+	}
+	base, err := ValidateBaseURL(in.BaseURL)
+	if err != nil || len(base) > 300 {
+		msg := "Enter a full provider address such as https://api.fastrouter.ai/api/v1."
+		if err != nil {
+			msg = err.Error()
+		}
+		fail(w, 400, "invalid", msg)
+		return
+	}
+	tm, ok := validModel(in.TranscriptionModel, true)
+	if !ok {
+		fail(w, 400, "invalid", "Enter an explicit transcription model ID, for example openai/gpt-4o-transcribe. Automatic routing is not allowed.")
+		return
+	}
+	sm, ok := validModel(in.SummaryModel, false)
+	if !ok {
+		fail(w, 400, "invalid", "Enter an explicit summary model ID. Automatic routing is not allowed.")
+		return
+	}
+	lang := strings.ToLower(strings.TrimSpace(in.Language))
+	if lang == "" {
+		lang = "auto"
+	}
+	if lang != "auto" && !languageCode.MatchString(lang) {
+		fail(w, 400, "invalid", "Choose Auto or a two-letter language code such as en or hi.")
+		return
+	}
+	current, err := h.loadSettings(r.Context(), p.WorkspaceID)
+	if err != nil {
+		fail(w, 503, "unavailable", "")
+		return
+	}
+	cipher := current.KeyCiphertext
+	switch {
+	case in.ClearAPIKey:
+		cipher = nil
+	case in.APIKey != nil:
+		key := strings.TrimSpace(*in.APIKey)
+		if len(key) < 8 || len(key) > 400 || strings.ContainsFunc(key, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+			fail(w, 400, "invalid", "That does not look like an API key. Paste it again without spaces.")
+			return
+		}
+		if h.sealer == nil {
+			fail(w, 503, "encryption_unavailable", "The server has no encryption secret. Set MINDMAX_SECRET_KEY, restart Mindmax, then save the key.")
+			return
+		}
+		cipher, err = h.sealer.Seal([]byte(key), []byte(p.WorkspaceID))
+		if err != nil {
+			fail(w, 503, "unavailable", "")
+			return
+		}
+	}
+	_, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meeting_settings(workspace_id,base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,updated_by)
+		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9 WHERE EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$9 AND workspace_id=$1 AND role='owner')
+		ON CONFLICT(workspace_id) DO UPDATE SET base_url=$2,api_key_ciphertext=$3,transcription_model=$4,summary_model=$5,language=$6,consent_audio=$7,consent_text=$8,updated_by=$9,updated_at=CURRENT_TIMESTAMP`,
+		p.WorkspaceID, base, cipher, tm, sm, lang, in.ConsentAudio, in.ConsentText, p.UserID)
+	if err != nil {
+		fail(w, 503, "unavailable", "")
+		return
+	}
+	current.BaseURL, current.KeyCiphertext, current.TranscriptionModel, current.SummaryModel = base, cipher, tm, sm
+	current.Language, current.ConsentAudio, current.ConsentText = lang, in.ConsentAudio, in.ConsentText
+	reply(w, 200, h.settingsView(current))
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil || dec.More() {
+		fail(w, 400, "invalid", "Invalid request.")
+		return false
+	}
+	return true
+}

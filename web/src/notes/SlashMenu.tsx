@@ -49,6 +49,8 @@ export function SlashMenu({ editor, requestLink }: {
       case 'quote': chain.toggleBlockquote().run(); break;
       case 'codeBlock': chain.toggleCodeBlock().run(); break;
       case 'divider': chain.setHorizontalRule().run(); break;
+      case 'table': chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); break;
+      case 'meeting': chain.insertContent({ type: 'meetingBlock', attrs: { meetingId: null } }).run(); break;
       case 'bold': chain.toggleBold().run(); break;
       case 'italic': chain.toggleItalic().run(); break;
       case 'strike': chain.toggleStrike().run(); break;

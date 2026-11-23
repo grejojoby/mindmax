@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react';
+import { ApiError, type MeetingsApi, type Settings } from './api.ts';
+
+type Form = { baseUrl: string; transcriptionModel: string; summaryModel: string; language: string; consentAudio: boolean; consentText: boolean };
+const toForm = (s: Settings): Form => ({ baseUrl: s.baseUrl, transcriptionModel: s.transcriptionModel, summaryModel: s.summaryModel, language: s.language, consentAudio: s.consentAudio, consentText: s.consentText });
+
+export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (s: Settings) => void }) {
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [form, setForm] = useState<Form | null>(null);
+  const [key, setKey] = useState('');
+  const [replacing, setReplacing] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setError('');
+    api.settings(controller.signal).then(s => { setSettings(s); setForm(toForm(s)); }, e => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Could not load AI settings.'); });
+    return () => controller.abort();
+  }, [api, attempt]);
+
+  if (!settings || !form) return <div className="mt"><h1>AI settings</h1>{error ? <><p role="alert" className="mt-alert">{error}</p><div className="mt-actions"><button className="secondary" onClick={() => setAttempt(a => a + 1)}>Retry</button></div></> : <p role="status">Loading AI settings…</p>}</div>;
+
+  const showKeyInput = !settings.keyConfigured || replacing;
+  async function save(extra: { apiKey?: string; clearApiKey?: boolean } = {}) {
+    if (!form) return;
+    setBusy(true); setError(''); setStatus('');
+    try {
+      const saved = await api.saveSettings({ ...form, ...extra });
+      setSettings(saved); setForm(toForm(saved)); setKey(''); setReplacing(false);
+      setStatus(extra.clearApiKey ? 'Key removed.' : 'Settings saved.');
+      onChanged?.(saved);
+    } catch (e) { setError(e instanceof ApiError || e instanceof Error ? e.message : 'Could not save.'); }
+    finally { setBusy(false); }
+  }
+  const set = <K extends keyof Form>(name: K, value: Form[K]) => setForm(f => f && { ...f, [name]: value });
+
+  return <div className="mt">
+    <h1>AI settings</h1>
+    <p className="mt-hint">Meeting transcripts and minutes are made by a provider you configure. Nothing is sent until you turn on the matching permission below.</p>
+    {!settings.audioToolAvailable && <p role="alert" className="mt-alert">This server cannot decode audio (ffmpeg was not found), so transcripts cannot be prepared here. Recordings are still saved.</p>}
+    <form onSubmit={e => { e.preventDefault(); void save(showKeyInput && key ? { apiKey: key } : {}); }}>
+      <label htmlFor="ai-base">Provider address</label>
+      <input id="ai-base" type="url" required value={form.baseUrl} onChange={e => set('baseUrl', e.target.value)} autoComplete="off" />
+      <p className="mt-hint">FastRouter by default. https is required, except for localhost.</p>
+
+      <label htmlFor="ai-key">API key</label>
+      {settings.keyConfigured && !replacing ? <div className="mt-actions">
+        <span role="status">Key saved. It is stored encrypted on the server and is never shown again.</span>
+        <button type="button" className="secondary" disabled={busy} onClick={() => setReplacing(true)}>Replace key</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm('Remove the saved key? Meetings cannot be sent to the provider until you add one.')) void save({ clearApiKey: true }); }}>Remove key</button>
+      </div> : <>
+        <input id="ai-key" type="password" value={key} onChange={e => setKey(e.target.value)} autoComplete="off" spellCheck={false} disabled={!settings.encryptionAvailable} aria-describedby="ai-key-hint" />
+        <p id="ai-key-hint" className="mt-hint">{settings.encryptionAvailable ? 'Stored encrypted on the server. Your browser never receives it again.' : 'This server has no encryption secret, so a key cannot be saved. Set MINDMAX_SECRET_KEY and restart Mindmax.'}</p>
+        {replacing && <div className="mt-actions"><button type="button" className="secondary" onClick={() => { setReplacing(false); setKey(''); }}>Keep the saved key</button></div>}
+      </>}
+
+      <label htmlFor="ai-tmodel">Transcription model</label>
+      <input id="ai-tmodel" type="text" required value={form.transcriptionModel} onChange={e => set('transcriptionModel', e.target.value)} autoComplete="off" spellCheck={false} />
+      <label htmlFor="ai-smodel">Summary model</label>
+      <input id="ai-smodel" type="text" value={form.summaryModel} onChange={e => set('summaryModel', e.target.value)} autoComplete="off" spellCheck={false} aria-describedby="ai-smodel-hint" />
+      <p id="ai-smodel-hint" className="mt-hint">Required for minutes. Use an explicit model ID; automatic routing is not allowed. Model availability changes.</p>
+      <label htmlFor="ai-lang">Transcript language</label>
+      <input id="ai-lang" type="text" value={form.language === 'auto' ? '' : form.language} placeholder="Auto" maxLength={2} onChange={e => set('language', e.target.value.toLowerCase() || 'auto')} autoComplete="off" aria-describedby="ai-lang-hint" />
+      <p id="ai-lang-hint" className="mt-hint">Leave empty for Auto (the provider decides per audio slice), or enter a two-letter code such as en or hi. Mixed Hindi and English within one slice is not yet measured.</p>
+
+      <h2>What may be sent</h2>
+      <label className="mt-check"><input type="checkbox" checked={form.consentAudio} onChange={e => set('consentAudio', e.target.checked)} />
+        <span>Send audio to the provider (needed for transcripts)</span></label>
+      <label className="mt-check"><input type="checkbox" checked={form.consentText} onChange={e => set('consentText', e.target.checked)} />
+        <span>Send transcript text to the provider (needed for minutes). This does not allow sending audio.</span></label>
+      <p className="mt-hint">Both are off by default. Mindmax does not verify the provider's routing or data retention; check them with your provider.</p>
+
+      {error && <p role="alert" className="mt-alert">{error}</p>}
+      <div className="mt-actions"><button type="submit" className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button></div>
+      <p role="status">{status}</p>
+    </form>
+  </div>;
+}

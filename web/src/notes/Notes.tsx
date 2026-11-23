@@ -8,6 +8,12 @@ import type { DeferredChange } from '../offline/deferred';
 import { syncDeviceNotes } from '../offline/sync';
 import { lockLastProfile } from '../offline/device-store';
 import type { DeviceRecord, Profile } from '../offline/device-store';
+import { buildExtensions, safeLink } from "./editor-extensions";
+import { MeetingBlock } from "../meetings/MeetingBlockView";
+import { meetingHost } from "../meetings/host";
+import { meetingsApi } from "../meetings/api";
+import { recordingActive, watchSessions } from "../meetings/session";
+import { schemaVersionFor } from "./schema-version";
 import { SlashMenu } from './SlashMenu';
 import { Attachments } from './Attachments';
 import { Recovery, type RecoveryProps } from './Recovery';
@@ -24,12 +30,9 @@ import {
   type Summary,
   type Payload,
 } from "./api";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
-import UniqueID from "@tiptap/extension-unique-id";
-import StarterKit from "@tiptap/starter-kit";
-import TaskList from "@tiptap/extension-task-list";
-import TaskItem from "@tiptap/extension-task-item";
+const AiSettings = lazy(() => import("../meetings/AiSettings").then(m => ({ default: m.AiSettings })));
 const id = () => crypto.randomUUID();
 const attachmentWarning = 'Retry or discard the pending attachment before leaving this note.';
 const blank = (): Note => ({
@@ -43,36 +46,7 @@ const blank = (): Note => ({
     content: [{ type: "paragraph", attrs: { id: id() } }],
   },
 });
-const blocks = [
-  "paragraph",
-  "heading",
-  "bulletList",
-  "orderedList",
-  "listItem",
-  "taskList",
-  "taskItem",
-  "blockquote",
-  "codeBlock",
-  "horizontalRule",
-];
-const safeLink = (url: string) =>
-  !/[\u0000-\u0020\u007f]/.test(url) &&
-  (!/^(?:\/\/|[a-z][a-z0-9+.-]*:)/i.test(url) ||
-    /^(?:https?:|mailto:|tel:)/i.test(url));
-const extensions = [
-  StarterKit.configure({
-    heading: { levels: [1, 2, 3] },
-    underline: false,
-    link: {
-      openOnClick: false,
-      HTMLAttributes: { target: null, rel: null, class: null },
-      isAllowedUri: safeLink,
-    },
-  }),
-  TaskList,
-  TaskItem.configure({ nested: false }),
-  UniqueID.configure({ types: blocks, generateID: id }),
-];
+const extensions = buildExtensions(id, MeetingBlock);
 function ReadOnly({ note }: { note: Note }) {
   const editor = useEditor({
     extensions,
@@ -108,7 +82,12 @@ export function Notes({
     [status, setStatus] = useState(""),
     [error, setError] = useState(""),
     [conflict, setConflict] = useState<Note | null>(null),
-    [drawer, setDrawer] = useState(false);
+    [drawer, setDrawer] = useState(false),
+    [area, setArea] = useState<"notes" | "settings">("notes"),
+    [settingsVisited, setSettingsVisited] = useState(false);
+  const recordingMeeting = useSyncExternalStore(watchSessions, recordingActive);
+  const showArea = (next: "notes" | "settings") => { if (next === "settings") setSettingsVisited(true); setArea(next); setDrawer(false); };
+  const settingsApi = useRef(meetingsApi()).current;
   const writer = useDeviceWriter();
   const device = useDeviceNotes(profile, writer.ready);
   const [networkOffline, setNetworkOffline] = useState(!navigator.onLine);
@@ -221,7 +200,7 @@ export function Notes({
     },
     onUpdate: ({ editor }) => {
       if (!current.current || recoveryOpen.current) return;
-      current.current = { ...current.current, content: editor.getJSON() };
+      { const json = editor.getJSON(); current.current = { ...current.current, content: json, schemaVersion: schemaVersionFor(json) }; }
       dirty.current = true;
       setNote({ ...current.current });
       setStatus("Unsaved changes");
@@ -724,6 +703,16 @@ export function Notes({
     try { await device.discardPending(); await onSignOut(true); }
     finally { if (mounted.current) setDeviceAction(false); }
   }
+  meetingHost.savedNoteId = () => { const n = current.current; return n && n.revision > 0 && !remoteBlocked ? n.id : null; };
+  meetingHost.online = () => !localMode;
+  meetingHost.openNote = noteID => { setArea("notes"); void open({ id: noteID, title: "", revision: 0, updatedAt: "" }); };
+  meetingHost.openSettings = () => showArea("settings");
+  useEffect(() => {
+    if (!recordingMeeting) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [recordingMeeting]);
   const displayStatus = accountLocked ? 'Attention needed' : conflict ? 'Conflict' : device.error ? 'Save failed' :
     profile && (device.busy || device.uncommitted()) ? 'Saving locally…' :
     localMode ? (profile && note ? 'Offline · Saved locally' : 'Offline') :
@@ -738,20 +727,21 @@ export function Notes({
         <div className="notes-brand">
           <span>m</span> Mindmax
         </div>
-        <button className="notes-new" onClick={create} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>
+        <button className="notes-new" onClick={() => { setArea("notes"); create(); }} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>
           ＋ New note
         </button>
-        <fieldset disabled={syncBusy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        <fieldset disabled={syncBusy} onClickCapture={() => setArea("notes")} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision}
             localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} />
         </fieldset>
         <div className="notes-sidebar-footer">
+          <button type="button" className="recovery-sidebar" aria-current={area === "settings" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("settings")}>Settings{recordingMeeting ? " · ● Recording" : ""}</button>
           {!remoteBlocked && <button type="button" className="recovery-sidebar" onClick={() => showRecovery('trash')}>Trash</button>}
           <div className="notes-account">
           <strong>{workspace}</strong>
           <span>{user}</span>
           <button
-            disabled={pending || remoteBlocked || device.busy || deviceAction || syncBusy}
+            disabled={pending || remoteBlocked || device.busy || deviceAction || syncBusy || recordingMeeting}
             onClick={() => {
               if (dirty.current || pendingPayload.current || conflictRef.current || (profile && (device.uncommitted() || device.records.some(record => record.dirty || record.pending || record.conflict)))) {
                 setSignOutBlocked(true);
@@ -767,7 +757,16 @@ export function Notes({
           </div>
         </div>
       </aside>
-      <section className="notes-main">
+      {settingsVisited && <section className="notes-main" hidden={area !== "settings"} aria-label="Settings">
+        <header className="notes-top">
+          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={() => setDrawer(!drawer)}>☰</button>
+          <span>Settings</span>
+        </header>
+        <main tabIndex={-1} className="notes-page meetings-page">
+          <Suspense fallback={<p role="status">Loading settings…</p>}><AiSettings api={settingsApi} /></Suspense>
+        </main>
+      </section>}
+      <section className="notes-main" hidden={area !== "notes"}>
         <header className="notes-top">
           <button
             ref={menuButton}

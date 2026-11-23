@@ -40,7 +40,7 @@ func TestNotesIntegration(t *testing.T) {
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP FUNCTION IF EXISTS public.mindmax_record_note_change() CASCADE; DROP TABLE IF EXISTS public.mindmax_sync_changes,public.mindmax_sync_counters,public.mindmax_note_versions,public.mindmax_attachments,public.mindmax_notes,public.mindmax_sessions,public.mindmax_auth_limits,public.mindmax_memberships,public.mindmax_workspaces,public.mindmax_users,public.mindmax_installation,public.mindmax_metadata,public.mindmax_schema_migrations`); err != nil {
+		if _, err := pool.Exec(cleanup, `DROP FUNCTION IF EXISTS public.mindmax_record_note_change() CASCADE; DROP TABLE IF EXISTS public.mindmax_meeting_jobs,public.mindmax_meeting_chunks,public.mindmax_meetings,public.mindmax_meeting_settings,public.mindmax_sync_changes,public.mindmax_sync_counters,public.mindmax_note_versions,public.mindmax_attachments,public.mindmax_notes,public.mindmax_sessions,public.mindmax_auth_limits,public.mindmax_memberships,public.mindmax_workspaces,public.mindmax_users,public.mindmax_installation,public.mindmax_metadata,public.mindmax_schema_migrations`); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -131,7 +131,7 @@ func TestNotesIntegration(t *testing.T) {
 	assert(request("PUT", "/"+id, strings.Replace(payload(8, 2, "ok"), `"expectedRevision":2,`, "", 1), 0), 422)
 	assert(request("PUT", "/"+id, strings.Replace(payload(8, 2, "ok"), `"title":"ok"`, `"title":"before\u0000after"`, 1), 0), 422)
 	assert(request("GET", "?cursor=invalid", "", 0), 400)
-	assert(request("PUT", "/"+id, strings.Repeat("x", (1<<20)+1), 0), 413)
+	assert(request("PUT", "/"+id, strings.Repeat("x", (4<<20)+1), 0), 413)
 	for i := 0; i < 51; i++ {
 		noteID := fmt.Sprintf("44444444-4444-4444-8444-%012d", i)
 		assert(request("PUT", "/"+noteID, payload(1, 0, "Page"), 0), 200)
@@ -155,4 +155,23 @@ func TestNotesIntegration(t *testing.T) {
 	}
 	assert(request("GET", "/"+id, "", 0), 401)
 	assert(request("PUT", "/"+id, payload(9, 2, "Revoked"), 0), 401)
+	// Schema version 2 (tables): the stated version must match the content.
+	tid := "66666666-6666-4666-8666-666666666666"
+	cellDoc := `{"type":"doc","content":[{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","attrs":{"colspan":1,"rowspan":1,"colwidth":null},"content":[{"type":"paragraph","attrs":{"id":"55555555-5555-4555-8555-555555555555"}}]}]}]}]}`
+	plainDoc := `{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"77777777-7777-4777-8777-777777777777"}}]}`
+	versioned := func(mutation, revision, version int, content string) string {
+		return fmt.Sprintf(`{"mutationId":"88888888-8888-4888-8888-%012d","expectedRevision":%d,"title":"Table","schemaVersion":%d,"content":%s}`, mutation, revision, version, content)
+	}
+	assert(request("PUT", "/"+tid, versioned(1, 0, 1, cellDoc), 1), 422) // a version-1 client cannot write a table
+	assert(request("PUT", "/"+tid, versioned(1, 0, 2, plainDoc), 1), 422)
+	assert(request("PUT", "/"+tid, versioned(1, 0, 3, cellDoc), 1), 422)
+	withTable := request("PUT", "/"+tid, versioned(2, 0, 2, cellDoc), 1)
+	assert(withTable, 200)
+	if got := request("GET", "/"+tid, "", 1); !strings.Contains(got.Body.String(), `"schemaVersion":2`) || !strings.Contains(got.Body.String(), "tableCell") {
+		t.Fatalf("table note not stored as version 2: %s", got.Body.String())
+	}
+	assert(request("PUT", "/"+tid, versioned(3, 1, 1, plainDoc), 1), 200) // dropping the last table returns to version 1
+	if got := request("GET", "/"+tid, "", 1); !strings.Contains(got.Body.String(), `"schemaVersion":1`) {
+		t.Fatalf("expected version 1 after the table was removed: %s", got.Body.String())
+	}
 }

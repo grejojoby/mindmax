@@ -239,3 +239,35 @@ incremental server cursors and two-device evidence; retention, cursor expiry and
 broader multi-device ordering remain open.
 P2.3 retains full stale-device/schema migration and deletion propagation. Projects
 remain Phase 7 after the first release; native clients follow later.
+
+## Feed compaction and resynchronization (23 November 2026)
+
+Design: [decision 0004](../decisions/0004-sync-feed-retention.md) and the offline contract.
+No new UI: a resync is silent, and unsent edits use the existing conflict screen.
+
+**Go (real PostgreSQL 17 + pgvector, disposable, `-race`)**: `TestCompactionIsLosslessAndSafe`
+shows compaction removes only superseded events (6 events to 3), is idempotent, keeps the
+head cursor valid and a cursor one past it at 410, keeps a mid-feed device's view of changed
+notes, keeps a trash event, and leaves each note's final state as its only event while three
+writers and a compaction loop run together. `TestFeedIntegration` now asserts the 410 body
+for a future cursor (it previously asserted 400). The syncfeed package passes under `-race`.
+
+**Web (150 unit tests, typecheck, build)**: the 410 is typed only for the device's own
+scope and a well-formed resume cursor; resync refreshes clean notes, defers dirty and
+pending ones without a lookup, keeps the local copy on 404, accepts a server older than the
+cache, and applies nothing and leaves the cursor unchanged if a lookup fails.
+
+**Real browser (built-in browser, real IndexedDB, real server on a disposable database)**:
+an account and note were created and synced (cursor `.2`, record clean at revision 2). The
+server was stopped, an edit typed (stored as dirty with a pending request against revision
+2), then the database was rewound to simulate an older backup (note at revision 1, feed head
+at 1) and the server restarted. The device adopted cursor `.1`, kept the edit, and showed
+"Two versions need your attention. Your edits are still here." with both versions; a poll
+with the stored cursor returned 200 about 20 seconds later. This found one defect during
+testing (a restored server older than a clean cached note made the resync reject the state
+and fail forever); it is fixed and covered by a test.
+
+**Not verified**: two simultaneous origins; an account change during resync; real
+compaction cost or the 0009 upgrade at 100,000 notes; a long-offline device with hundreds of
+cached notes; `expired` and permanent-deletion tombstones (design only); an old-client
+fixture; Safari or the macOS web view; physical crash or eviction.

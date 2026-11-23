@@ -93,7 +93,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.get(w, r, p, id)
 		return
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxContentBytes))
 	if err != nil {
 		var large *http.MaxBytesError
 		if errors.As(err, &large) {
@@ -115,7 +115,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var in saveInput
-	if strictJSON(raw, &in) != nil || !validUUID(in.MutationID) || in.ExpectedRevision < 0 || in.ExpectedRevision >= 9007199254740991 || in.SchemaVersion != 1 || !utf8.ValidString(in.Title) || strings.ContainsRune(in.Title, 0) || utf8.RuneCountInString(in.Title) > 300 || validateDocument(in.Content) != nil {
+	if strictJSON(raw, &in) != nil || !validUUID(in.MutationID) || in.ExpectedRevision < 0 || in.ExpectedRevision >= 9007199254740991 || !utf8.ValidString(in.Title) || strings.ContainsRune(in.Title, 0) || utf8.RuneCountInString(in.Title) > 300 || !documentMatchesSchema(in.Content, in.SchemaVersion) {
 		failure(w, 422, "The note contains invalid or unsupported content.")
 		return
 	}
@@ -260,4 +260,11 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 		return
 	}
 	reply(w, 200, map[string]any{"note": n})
+}
+
+// documentMatchesSchema reports whether content is valid and the stated schema
+// version is exactly the one its nodes require.
+func documentMatchesSchema(content json.RawMessage, stated int) bool {
+	required, err := documentSchema(content)
+	return err == nil && required == stated
 }

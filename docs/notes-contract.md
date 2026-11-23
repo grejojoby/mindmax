@@ -39,10 +39,11 @@ a request or replace session/Host/Origin checks.
   New notes use a client-generated UUID and expectedRevision 0; updates use the
   acknowledged revision. A successful save is 200 (including create/replay).
 
-NoteSummary: `{id, title, revision, updatedAt}`. Note adds `{schemaVersion:1,content}`.
+NoteSummary: `{id, title, revision, updatedAt}`. Note adds `{schemaVersion:1|2,content}`.
 Dates are RFC3339 UTC, revision starts at 1. Title may be empty (UI: Untitled),
-at most 300 Unicode code points; request at most 1 MiB, depth at most 32, 5,000
-nodes and at most 200,000 Unicode text code points. Reject unknown schema/nodes,
+at most 300 Unicode code points; request at most 4 MiB (raised from 1 MiB on
+23 November 2026 so a long meeting transcript table fits), depth at most 32, 200,000
+nodes (raised from 5,000 for the same reason) and at most 200,000 Unicode text code points. Reject unknown schema/nodes,
 attributes, marks, duplicate/invalid block IDs and unsafe link protocols.
 
 Errors: `{error:string}` with 400 invalid cursor/ID, 401 session expired,
@@ -99,3 +100,24 @@ through split, merge, paste and undo operations. References checked during this
 implementation: [React integration](https://tiptap.dev/docs/editor/getting-started/install/react),
 [custom attributes](https://tiptap.dev/docs/editor/extensions/custom-extensions/extend-existing),
 and [UniqueID](https://tiptap.dev/docs/editor/extensions/functionality/uniqueid).
+
+## Tables, meeting blocks and schema version 2 (23 November 2026)
+
+Content may include `table` → `tableRow`+ → (`tableHeader` | `tableCell`)+, each cell
+holding one or more `paragraph`s (text, hardBreak and the existing marks; no nested
+tables, lists or headings in cells). Tables and rows have no attributes. Cells carry
+only `colspan` and `rowspan` (integers 1–8) and `colwidth` (null or 1–8 integers,
+1–10,000 each); the editor's stock `align` cell attribute is removed. A table may be in
+any block container. Cell paragraphs have unique IDs like every paragraph. Limits: 8
+columns (sum of colspans in a row), 5,000 rows per table, 20 tables per note.
+`meetingBlock` (attrs `{meetingId: uuid|null}`, no content, no `id`) holds a meeting.
+
+**Schema version.** `schemaVersion` is 2 exactly when the content contains a table node
+or `meetingBlock`, otherwise 1. A save states the version its content requires; the
+server rejects a mismatch (422) and stores the value (migration 0011 allows 1 and 2).
+Stored history snapshots follow the same rule. This is the guard against old cached
+web shells: a client that only understands version 1 rejects version 2 notes when it
+reads them (`schemaVersion !== 1`) and so cannot load them into an editor that would
+drop the unknown nodes and save the damage back. The device store applies the same
+check and the same node, table and size limits. A note that loses its last table goes
+back to version 1. Clients that cannot render a node must preserve it unchanged.

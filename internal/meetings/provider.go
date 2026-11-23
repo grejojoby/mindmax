@@ -1,0 +1,163 @@
+package meetings
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net"
+	"net/http"
+	"net/textproto"
+	"net/url"
+	"strings"
+)
+
+const DefaultBaseURL = "https://api.fastrouter.ai/api/v1"
+const DefaultTranscriptionModel = "openai/gpt-4o-transcribe"
+
+// ProviderConfig is resolved per request from workspace settings. Key is secret:
+// it only ever goes into the Authorization header.
+type ProviderConfig struct {
+	BaseURL string
+	Key     string
+	Model   string
+	// Language is "auto" or an ISO-639-1 code. Auto omits the field.
+	Language string
+}
+
+// providerError carries only the HTTP status. Response bodies are never kept
+// because they may echo request content.
+type providerError struct{ status int }
+
+func (e providerError) Error() string {
+	if e.status == 0 {
+		return "provider request failed"
+	}
+	return fmt.Sprintf("provider returned HTTP %d", e.status)
+}
+
+type Provider struct{ client *http.Client }
+
+func NewProvider() *Provider {
+	return &Provider{client: &http.Client{
+		// A redirect could carry the Authorization header to another host.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+// ValidateBaseURL accepts an https URL, or http on a loopback host (development and
+// tests), without credentials, query or fragment. It returns the URL without a
+// trailing slash.
+func ValidateBaseURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+		return "", errors.New("Enter a full provider address such as https://api.fastrouter.ai/api/v1.")
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		ip := net.ParseIP(u.Hostname())
+		if !(u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())) {
+			return "", errors.New("Use https. Plain http is allowed only for localhost.")
+		}
+	default:
+		return "", errors.New("Use an https provider address.")
+	}
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
+func (p *Provider) do(ctx context.Context, cfg ProviderConfig, path, contentType string, body io.Reader) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.BaseURL+path, body)
+	if err != nil {
+		return nil, providerError{}
+	}
+	req.Header.Set("Authorization", "Bearer "+cfg.Key)
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Accept", "application/json")
+	resp, err := p.client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, providerError{} // url.Error text is dropped on purpose
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, providerError{status: resp.StatusCode}
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, providerError{status: resp.StatusCode}
+	}
+	return data, nil
+}
+
+// Transcribe sends one slice. The model returns no timestamps or speakers.
+func (p *Provider) Transcribe(ctx context.Context, cfg ProviderConfig, m4a []byte) (string, error) {
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	_ = w.WriteField("model", cfg.Model)
+	_ = w.WriteField("response_format", "json")
+	if cfg.Language != "" && cfg.Language != "auto" {
+		_ = w.WriteField("language", cfg.Language)
+	}
+	h := textproto.MIMEHeader{}
+	h.Set("Content-Disposition", `form-data; name="file"; filename="slice.m4a"`)
+	h.Set("Content-Type", "audio/mp4")
+	part, err := w.CreatePart(h)
+	if err != nil {
+		return "", err
+	}
+	if _, err = part.Write(m4a); err != nil {
+		return "", err
+	}
+	if err = w.Close(); err != nil {
+		return "", err
+	}
+	data, err := p.do(ctx, cfg, "/audio/transcriptions", w.FormDataContentType(), &buf)
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Text *string `json:"text"`
+	}
+	if json.Unmarshal(data, &out) != nil || out.Text == nil {
+		return "", providerError{status: http.StatusOK}
+	}
+	return *out.Text, nil
+}
+
+// Chat sends the minutes request: temperature 0, no response_format.
+func (p *Provider) Chat(ctx context.Context, cfg ProviderConfig, system, user string) (string, error) {
+	body, _ := json.Marshal(map[string]any{
+		"model":       cfg.Model,
+		"temperature": 0,
+		"messages": []map[string]string{
+			{"role": "system", "content": system},
+			{"role": "user", "content": user},
+		},
+	})
+	data, err := p.do(ctx, cfg, "/chat/completions", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Choices []struct {
+			Message struct {
+				Content any `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if json.Unmarshal(data, &out) != nil || len(out.Choices) == 0 {
+		return "", errBadOutput
+	}
+	text, ok := out.Choices[0].Message.Content.(string)
+	if !ok {
+		return "", errBadOutput
+	}
+	return text, nil
+}

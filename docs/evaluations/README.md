@@ -117,3 +117,7 @@ clients; their tasks are already linked in the
 The [16 November editor refinement](editor-refinement.md) adds compact layout,
 borderless editing, slash commands and JSON/Markdown/Text downloads. Its UI study
 and browser checks do not close the human IME, accessibility or release gates.
+
+The [web meetings slice](web-meetings.md) (23 November 2026) adds provider settings, browser
+recording/upload, a durable transcription/minutes job and the meeting UI, verified against a
+fake provider only.

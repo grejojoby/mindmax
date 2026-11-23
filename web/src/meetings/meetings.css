@@ -1,0 +1,51 @@
+.mt { max-width: 720px; margin: 0 auto; padding: 32px 16px 96px; }
+.mt h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; }
+.mt h2 { margin: 32px 0 8px; font-size: 18px; line-height: 26px; }
+.mt p { margin: 8px 0; }
+.mt .mt-hint { color: var(--secondary); font-size: 14px; }
+.mt .mt-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.mt button, .mt a.mt-button { min-height: 44px; margin: 0; padding: 8px 16px; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.mt button.primary { background: var(--accent); border: 1px solid var(--accent); color: #fff; }
+.mt button.secondary, .mt a.mt-button { background: var(--canvas); border: 1px solid var(--divider); color: var(--text); }
+.mt button:disabled { opacity: .55; cursor: not-allowed; }
+.mt label { display: block; margin: 16px 0 4px; font-size: 14px; font-weight: 500; }
+.mt input[type=text], .mt input[type=password], .mt input[type=url], .mt select { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; }
+.mt .mt-check { display: flex; gap: 12px; align-items: flex-start; margin: 16px 0; font-weight: 400; }
+.mt .mt-check input { width: 24px; height: 24px; margin: 2px 0 0; flex: none; }
+.mt .mt-list { list-style: none; margin: 16px 0; padding: 0; border-top: 1px solid var(--divider); }
+.mt .mt-list li { border-bottom: 1px solid var(--divider); }
+.mt .mt-list button { width: 100%; min-height: 56px; border: 0; background: transparent; color: var(--text); text-align: left; display: flex; justify-content: space-between; gap: 16px; border-radius: 0; }
+.mt .mt-list .mt-status { color: var(--secondary); font-size: 14px; white-space: nowrap; }
+.mt .mt-panel { margin: 16px 0; padding: 16px; border: 1px solid var(--divider); border-radius: 8px; background: var(--navigation); }
+.mt .mt-alert { margin: 16px 0; padding: 12px 16px; border: 1px solid var(--accent); border-radius: 8px; }
+.mt .mt-timer { font-size: 48px; line-height: 56px; font-variant-numeric: tabular-nums; margin: 16px 0 4px; }
+.mt meter { width: 100%; height: 12px; }
+.mt .mt-stop { min-height: 64px; width: 100%; font-size: 18px; }
+.mt [role=tablist] { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--divider); margin-top: 24px; }
+.mt [role=tab] { background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--secondary); }
+.mt [role=tab][aria-selected=true] { border-bottom-color: var(--accent); color: var(--text); }
+.mt .mt-split { display: grid; gap: 24px; }
+.mt .mt-segment { display: grid; grid-template-columns: 56px 1fr; gap: 8px; padding: 8px; border-radius: 6px; overflow-wrap: anywhere; }
+.mt .mt-segment.cited { background: var(--selection); outline: 2px solid var(--accent); }
+.mt .mt-time { color: var(--secondary); font-variant-numeric: tabular-nums; font-size: 14px; }
+.mt .mt-claim { margin: 12px 0; padding: 0; overflow-wrap: anywhere; }
+.mt .mt-cite { min-height: 44px; margin: 0 8px 0 0; padding: 4px 8px; border: 0; background: transparent; color: var(--accent); text-decoration: underline; font-size: 14px; cursor: pointer; }
+.mt dl { margin: 4px 0; font-size: 14px; color: var(--secondary); }
+.mt dd, .mt dt { display: inline; margin: 0; }
+.mt dd { margin-right: 12px; }
+.notes-main[hidden] { display: none; }
+@media (min-width: 960px) { .mt.wide { max-width: 1100px; } .mt .mt-split { grid-template-columns: 1fr 1fr; } }
+@media (prefers-reduced-motion: no-preference) { .mt meter { transition: all .15s; } }
+.notes-workspace .notes-page.meetings-page { max-width: 1100px; margin: 16px auto; padding: 0 8px; }
+
+.mt input[type=file][hidden] { display: none; }
+.meeting-block { margin: 16px 0; }
+.meeting-block .mt-panel { margin: 0; }
+.meeting-block .mt-block-title { margin: 0 0 8px; font-size: 16px; }
+
+/* Tables in notes (minutes use them heavily). */
+.notes-page .tableWrapper { overflow-x: auto; margin: 12px 0; }
+.notes-page .tiptap table { border-collapse: collapse; width: 100%; table-layout: auto; }
+.notes-page .tiptap th, .notes-page .tiptap td { border: 1px solid var(--divider); padding: 6px 10px; vertical-align: top; text-align: left; min-width: 3em; overflow-wrap: anywhere; }
+.notes-page .tiptap th { background: var(--selection); font-weight: 600; }
+.notes-page .tiptap td p, .notes-page .tiptap th p { margin: 0; }

@@ -1,0 +1,434 @@
+package meetings
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/grejojoby/mindmax/internal/database"
+	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/grejojoby/mindmax/internal/notes"
+)
+
+// Runs only with MINDMAX_MEETINGS_TEST_DATABASE_URL pointing at an empty,
+// disposable PostgreSQL database. The provider and audio decoder are fakes.
+func TestMeetingsIntegration(t *testing.T) {
+	databaseURL := os.Getenv("MINDMAX_MEETINGS_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("set MINDMAX_MEETINGS_TEST_DATABASE_URL to a disposable empty database")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	store, err := database.Open(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	pool := store.IdentityPool()
+	var count int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("refusing nonempty public schema (%d, %v)", count, err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if _, err := pool.Exec(cleanup, `DROP FUNCTION IF EXISTS public.mindmax_record_note_change() CASCADE; DROP TABLE IF EXISTS public.mindmax_meeting_jobs,public.mindmax_meeting_chunks,public.mindmax_meetings,public.mindmax_meeting_settings,public.mindmax_sync_changes,public.mindmax_sync_counters,public.mindmax_note_versions,public.mindmax_attachments,public.mindmax_notes,public.mindmax_sessions,public.mindmax_auth_limits,public.mindmax_memberships,public.mindmax_workspaces,public.mindmax_users,public.mindmax_installation,public.mindmax_metadata,public.mindmax_schema_migrations`); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err = store.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tokens := []string{strings.Repeat("a", 43), strings.Repeat("b", 43)}
+	for i, token := range tokens {
+		u, ws := fmt.Sprintf("user%d", i), fmt.Sprintf("workspace%d", i)
+		for _, q := range []string{
+			fmt.Sprintf(`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES('%s','%s','%s@example.invalid','x','x')`, u, u, u),
+			fmt.Sprintf(`INSERT INTO public.mindmax_workspaces(id,name) VALUES('%s','%s')`, ws, ws),
+			fmt.Sprintf(`INSERT INTO public.mindmax_memberships VALUES('%s','%s','owner')`, u, ws),
+		} {
+			if _, err = pool.Exec(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sum := sha256.Sum256([]byte(token))
+		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], u, ws); err != nil {
+			t.Fatal(err)
+		}
+	}
+	noteA, noteB := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	for i, n := range []string{noteA, noteB} {
+		body := `{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc"}}]}`
+		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,'Host note',1,$4,1,$5,$6)`,
+			n, fmt.Sprintf("user%d", i), fmt.Sprintf("workspace%d", i), body, "dddddddd-dddd-4ddd-8ddd-dddddddddddd", make([]byte, 32)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	auth, err := identity.New(pool, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer files.Close()
+	sealer, _ := NewSealer("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
+	audio := &fakeAudio{seconds: 20}
+	h := New(pool, files, sealer, audio)
+	h.pipe.retryDelay = 0
+	routes := h.Routes(auth.RequireSession, auth.RequireFileSession)
+	router := newFakeRouter(t, []string{"We ship on Friday. Asha owns the release."})
+	router.chat = `{"summary":[{"text":"Ship Friday","evidence":["s0001"]}],"actionItems":[{"task":"Own the release","owner":"Asha","deadline":null,"evidence":["s0002"]}],"conclusions":[{"kind":"decision","text":"Ship on Friday","evidence":["s0001"]}]}`
+
+	do := func(method, path, contentType string, body []byte, account int) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://127.0.0.1:9766/api/v1/meetings"+path, bytes.NewReader(body))
+		r.Header.Set("Origin", "http://127.0.0.1:9766")
+		r.Header.Set("Content-Type", contentType)
+		if account >= 0 {
+			r.AddCookie(&http.Cookie{Name: "mindmax_session", Value: tokens[account]})
+		}
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, r)
+		return w
+	}
+	js := func(method, path, body string, account int) *httptest.ResponseRecorder {
+		return do(method, path, "application/json", []byte(body), account)
+	}
+	expect := func(w *httptest.ResponseRecorder, status int) {
+		t.Helper()
+		if w.Code != status {
+			t.Fatalf("status %d want %d: %s", w.Code, status, w.Body.String())
+		}
+	}
+	type envelope struct {
+		Meeting MeetingView `json:"meeting"`
+		Code    string      `json:"code"`
+		Waiting []string    `json:"waiting"`
+		Missing []any       `json:"missing"`
+	}
+	decodeMeeting := func(w *httptest.ResponseRecorder) MeetingView {
+		t.Helper()
+		var e envelope
+		if err := json.Unmarshal(w.Body.Bytes(), &e); err != nil {
+			t.Fatal(err)
+		}
+		return e.Meeting
+	}
+	settings := func(account int, body string) *httptest.ResponseRecorder {
+		return js("PUT", "/settings", body, account)
+	}
+
+	// Authentication and defaults.
+	expect(js("GET", "/settings", "", -1), 401)
+	def := js("GET", "/settings", "", 0)
+	expect(def, 200)
+	if !strings.Contains(def.Body.String(), `"consentAudio":false`) || !strings.Contains(def.Body.String(), `"consentText":false`) || !strings.Contains(def.Body.String(), `"transcriptionModel":"openai/gpt-4o-transcribe"`) || !strings.Contains(def.Body.String(), `"keyConfigured":false`) {
+		t.Fatalf("defaults: %s", def.Body.String())
+	}
+
+	// Settings validation, key encryption and non-disclosure.
+	base := `"baseUrl":"` + router.URL + `/v1","transcriptionModel":"openai/gpt-4o-transcribe","summaryModel":"openai/gpt-5.1","language":"auto"`
+	expect(settings(0, `{"baseUrl":"http://example.com/v1","transcriptionModel":"m","language":"auto"}`), 400)
+	expect(settings(0, `{`+strings.Replace(base, `"summaryModel":"openai/gpt-5.1"`, `"summaryModel":"fastrouter/auto"`, 1)+`}`), 400)
+	expect(settings(0, `{`+base+`,"apiKey":"short"}`), 400)
+	expect(settings(0, `{`+base+`,"surprise":1}`), 400)
+	saved := settings(0, `{`+base+`,"apiKey":"sk-test-key"}`)
+	expect(saved, 200)
+	if strings.Contains(saved.Body.String(), "sk-test-key") || !strings.Contains(saved.Body.String(), `"keyConfigured":true`) {
+		t.Fatalf("key leaked or missing: %s", saved.Body.String())
+	}
+	if again := js("GET", "/settings", "", 0); strings.Contains(again.Body.String(), "sk-test-key") {
+		t.Fatal("GET returned the key")
+	}
+	var stored []byte
+	if err = pool.QueryRow(ctx, `SELECT api_key_ciphertext FROM public.mindmax_meeting_settings WHERE workspace_id='workspace0'`).Scan(&stored); err != nil || len(stored) == 0 || bytes.Contains(stored, []byte("sk-test-key")) {
+		t.Fatalf("key not encrypted at rest: %v", err)
+	}
+	// Omitting apiKey keeps it; another workspace has its own defaults.
+	expect(settings(0, `{`+base+`,"consentAudio":false}`), 200)
+	if !strings.Contains(js("GET", "/settings", "", 0).Body.String(), `"keyConfigured":true`) || !strings.Contains(js("GET", "/settings", "", 1).Body.String(), `"keyConfigured":false`) {
+		t.Fatal("key is not kept or not scoped per workspace")
+	}
+
+	// Meeting creation and scoping.
+	id := "11111111-1111-4111-8111-111111111111"
+	expect(js("POST", "", `{"id":"nope","title":"x","source":"recording","noteId":"`+noteA+`"}`, 0), 400)
+	expect(js("POST", "", `{"id":"`+id+`","title":"Weekly product discussion","source":"recording","noteId":"`+noteA+`","timezone":"Asia/Kolkata"}`, 0), 201)
+	expect(js("POST", "", `{"id":"33333333-3333-4333-8333-333333333333","title":"x","source":"recording"}`, 0), 400)                      // no note
+	expect(js("POST", "", `{"id":"33333333-3333-4333-8333-333333333333","title":"x","source":"recording","noteId":"`+noteB+`"}`, 0), 404) // another account's note
+	expect(js("POST", "", `{"id":"33333333-3333-4333-8333-333333333333","title":"x","source":"recording","noteId":"`+noteA+`","timezone":"Mars/Base"}`, 0), 400)
+	expect(js("POST", "", `{"id":"`+id+`","title":"Weekly product discussion","source":"recording","noteId":"`+noteA+`","timezone":"Asia/Kolkata"}`, 0), 200)
+	expect(js("POST", "", `{"id":"`+id+`","title":"Other","source":"recording","noteId":"`+noteA+`"}`, 0), 409)
+	expect(js("POST", "", `{"id":"`+id+`","title":"Weekly product discussion","source":"recording","noteId":"`+noteB+`"}`, 1), 409)
+	expect(js("GET", "/"+id, "", 1), 404)
+	expect(js("GET", "/"+id+"/chunks", "", 1), 404)
+	expect(do("PUT", "/"+id+"/chunks/0/0", "application/octet-stream", []byte("OggS1"), 1), 404)
+	expect(js("POST", "/"+id+"/finalize", `{"parts":[{"part":0,"chunks":1}]}`, 1), 404)
+	expect(js("POST", "/"+id+"/process", `{}`, 1), 404)
+	expect(js("GET", "", "", 0), 405) // there is no list of meetings
+
+	// Chunk upload: checksums, replay, conflict, resume, limits.
+	chunk0, chunk1 := []byte("OggS-first-chunk"), []byte("-second-chunk")
+	sum := sha256.Sum256(chunk0)
+	put := func(index int, data []byte, sha string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("PUT", fmt.Sprintf("http://127.0.0.1:9766/api/v1/meetings/%s/chunks/0/%d", id, index), bytes.NewReader(data))
+		r.Header.Set("Origin", "http://127.0.0.1:9766")
+		r.Header.Set("Content-Type", "application/octet-stream")
+		if sha != "" {
+			r.Header.Set("X-Chunk-SHA256", sha)
+		}
+		r.AddCookie(&http.Cookie{Name: "mindmax_session", Value: tokens[0]})
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, r)
+		return w
+	}
+	expect(put(0, chunk0, strings.Repeat("0", 64)), 422)
+	expect(put(0, chunk0, hex.EncodeToString(sum[:])), 200)
+	expect(put(0, chunk0, ""), 200)
+	expect(put(0, []byte("OggS-different"), ""), 409)
+	expect(put(1, nil, ""), 400)
+	expect(put(1, make([]byte, MaxChunkBytes+1), ""), 413)
+	listed := js("GET", "/"+id+"/chunks", "", 0)
+	expect(listed, 200)
+	if !strings.Contains(listed.Body.String(), `"index":0`) || strings.Contains(listed.Body.String(), `"index":1`) {
+		t.Fatalf("resume list: %s", listed.Body.String())
+	}
+	// Finalizing early names what is missing, and process is refused before it.
+	missing := js("POST", "/"+id+"/finalize", `{"parts":[{"part":0,"chunks":2}]}`, 0)
+	expect(missing, 409)
+	if !strings.Contains(missing.Body.String(), `"chunks_missing"`) || !strings.Contains(missing.Body.String(), `"index":1`) {
+		t.Fatal(missing.Body.String())
+	}
+	expect(js("POST", "/"+id+"/process", `{}`, 0), 409)
+	expect(put(1, chunk1, ""), 200)
+	expect(js("POST", "/"+id+"/finalize", `{"parts":[{"part":0,"chunks":1}]}`, 0), 409) // an extra chunk exists
+	done := js("POST", "/"+id+"/finalize", `{"parts":[{"part":0,"chunks":2}]}`, 0)
+	expect(done, 200)
+	m := decodeMeeting(done)
+	if m.Status != "audio_saved" || !m.AudioReady || m.AudioBytes != int64(len(chunk0)+len(chunk1)) {
+		t.Fatalf("%+v", m)
+	}
+	expect(js("POST", "/"+id+"/finalize", `{"parts":[{"part":0,"chunks":2}]}`, 0), 200) // idempotent
+	expect(put(2, []byte("late"), ""), 409)
+	if len(router.requests) != 0 {
+		t.Fatal("nothing may reach the provider before consent")
+	}
+
+	// Without permission nothing is sent, and the response says why.
+	blocked := js("POST", "/"+id+"/process", `{}`, 0)
+	expect(blocked, 409)
+	if !strings.Contains(blocked.Body.String(), `"audio_consent"`) {
+		t.Fatal(blocked.Body.String())
+	}
+	if h.runOne(ctx) {
+		t.Fatal("no job should exist")
+	}
+
+	// A consent turned off after queueing stops the job before anything is sent.
+	expect(settings(0, `{`+base+`,"consentAudio":true}`), 200)
+	expect(js("POST", "/"+id+"/process", `{}`, 0), 202)
+	expect(settings(0, `{`+base+`,"consentAudio":false}`), 200)
+	h.runOne(ctx)
+	stopped := decodeMeeting(js("GET", "/"+id, "", 0))
+	if stopped.Status != "failed" || stopped.Job == nil || stopped.Job.ErrorCode != "consent_required" || len(router.requests) != 0 {
+		t.Fatalf("%+v", stopped)
+	}
+
+	// Audio consent only: the transcript is made, minutes wait for text permission.
+	expect(settings(0, `{`+base+`,"consentAudio":true}`), 200)
+	queued := js("POST", "/"+id+"/process", `{}`, 0)
+	expect(queued, 202)
+	if s := decodeMeeting(queued).Status; s != "queued" {
+		t.Fatalf("status %s", s)
+	}
+	expect(js("POST", "/"+id+"/process", `{}`, 0), 202) // idempotent while a job is active
+	h.runOne(ctx)
+	if h.runOne(ctx) {
+		t.Fatal("minutes must not run without text permission")
+	}
+	m = decodeMeeting(js("GET", "/"+id, "", 0))
+	if m.Status != "transcript_ready" || m.Transcript == nil || m.Transcript.Timing != "estimated" || len(m.Transcript.Segments) != 2 || m.Minutes != nil {
+		t.Fatalf("%+v", m)
+	}
+	if len(m.Waiting) != 1 || m.Waiting[0] != "text_consent" {
+		t.Fatalf("waiting: %v", m.Waiting)
+	}
+	if req := router.requests[0]; req.auth != "Bearer sk-test-key" || req.path != "/v1/audio/transcriptions" {
+		t.Fatalf("%+v", req)
+	}
+	expect(js("POST", "/"+id+"/process", `{}`, 0), 409)
+	waiting := js("POST", "/"+id+"/minutes", `{"language":"en"}`, 0)
+	expect(waiting, 409)
+	if !strings.Contains(waiting.Body.String(), `"text_consent"`) {
+		t.Fatal(waiting.Body.String())
+	}
+
+	// Text permission: minutes with evidence.
+	expect(settings(0, `{`+base+`,"consentAudio":true,"consentText":true}`), 200)
+	expect(js("POST", "/"+id+"/minutes", `{"language":"fr"}`, 0), 400)
+	expect(js("POST", "/"+id+"/minutes", `{"language":"hi"}`, 0), 202)
+	h.runOne(ctx)
+	m = decodeMeeting(js("GET", "/"+id, "", 0))
+	if m.Status != "ready" || m.Minutes == nil || m.Minutes.Language != "hi" || m.Minutes.Provider != "fastrouter:openai/gpt-5.1" || len(m.Minutes.ActionItems) != 1 || m.Minutes.ActionItems[0].Evidence[0] != "s0002" {
+		t.Fatalf("%+v", m)
+	}
+
+	// Invented evidence is rejected, never stored; the earlier minutes and transcript stay.
+	router.chat = `{"summary":[{"text":"Made up","evidence":["s0099"]}],"actionItems":[],"conclusions":[]}`
+	expect(js("POST", "/"+id+"/minutes", `{"language":"en"}`, 0), 202)
+	h.runOne(ctx)
+	m = decodeMeeting(js("GET", "/"+id, "", 0))
+	if m.Status != "failed" || m.Job.ErrorCode != "bad_output" || m.Transcript == nil || m.Minutes == nil || m.Minutes.Language != "hi" {
+		t.Fatalf("%+v", m)
+	}
+	router.chat = `{"summary":[{"text":"Ship Friday","evidence":["s0001"]}],"actionItems":[],"conclusions":[]}`
+	expect(js("POST", "/"+id+"/minutes", `{"language":"en"}`, 0), 202)
+	h.runOne(ctx)
+	if m = decodeMeeting(js("GET", "/"+id, "", 0)); m.Status != "ready" || m.Minutes.Language != "en" || m.Job != nil {
+		t.Fatalf("%+v", m)
+	}
+
+	// The minutes are an ordinary child note of the note holding the block.
+	m = decodeMeeting(js("GET", "/"+id, "", 0))
+	if m.MinutesNoteID == nil || m.NoteID == nil || *m.NoteID != noteA {
+		t.Fatalf("%+v", m)
+	}
+	type noteRow struct {
+		Parent         *string
+		Title, Content string
+		Revision       int64
+		Schema         int
+		Deleted        bool
+	}
+	readNote := func(noteID string) noteRow {
+		t.Helper()
+		var n noteRow
+		if err := pool.QueryRow(ctx, `SELECT parent_id::text,title,content::text,revision,schema_version,deleted_at IS NOT NULL FROM public.mindmax_notes WHERE id=$1`, noteID).Scan(&n.Parent, &n.Title, &n.Content, &n.Revision, &n.Schema, &n.Deleted); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	first := readNote(*m.MinutesNoteID)
+	if first.Parent == nil || *first.Parent != noteA || first.Schema != 2 || first.Title != "Weekly product discussion — minutes" {
+		t.Fatalf("%+v", first)
+	}
+	if err := notes.ValidateContent(first.Title, first.Schema, json.RawMessage(first.Content)); err != nil {
+		t.Fatalf("the generated note must pass the note validator: %v", err)
+	}
+	for _, want := range []string{`"Summary"`, `"Action items"`, `"Conclusions"`, `"Transcript"`, `"Source"`, "~00:00", "Times are estimated", "Output language English", "Spoken language auto", "We ship on Friday."} {
+		if !strings.Contains(first.Content, want) {
+			t.Errorf("minutes note lacks %s", want)
+		}
+	}
+	if strings.Contains(first.Content, `"s0001"`) {
+		t.Error("segment IDs must stay on the meeting record, not in the note")
+	}
+	// An unedited note is rewritten in place on regeneration.
+	router.chat = `{"summary":[{"text":"Ship Friday, again","evidence":["s0001"]}],"actionItems":[],"conclusions":[]}`
+	expect(js("POST", "/"+id+"/minutes", `{"language":"hi"}`, 0), 202)
+	h.runOne(ctx)
+	m = decodeMeeting(js("GET", "/"+id, "", 0))
+	again := readNote(*m.MinutesNoteID)
+	if first2 := *m.MinutesNoteID; first2 == "" || again.Revision != first.Revision+1 || !strings.Contains(again.Content, "Ship Friday, again") || !strings.Contains(again.Content, "None found.") {
+		t.Fatalf("expected an in-place rewrite: %+v", again)
+	}
+	var versions int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_note_versions WHERE note_id=$1`, *m.MinutesNoteID).Scan(&versions); err != nil || int64(versions) != first.Revision {
+		t.Fatalf("the replaced version must be kept in history: %d %v", versions, err)
+	}
+	// Once the person edits it, regeneration never overwrites: a sibling is created.
+	editedID := *m.MinutesNoteID
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET revision=revision+1,title='My edited minutes' WHERE id=$1`, editedID); err != nil {
+		t.Fatal(err)
+	}
+	router.chat = `{"summary":[{"text":"Third version","evidence":["s0001"]}],"actionItems":[],"conclusions":[]}`
+	expect(js("POST", "/"+id+"/minutes", `{"language":"en"}`, 0), 202)
+	h.runOne(ctx)
+	m = decodeMeeting(js("GET", "/"+id, "", 0))
+	sibling := readNote(*m.MinutesNoteID)
+	if *m.MinutesNoteID == editedID || sibling.Parent == nil || *sibling.Parent != noteA || !strings.Contains(sibling.Title, "— minutes (regenerated ") || !strings.Contains(sibling.Content, "Third version") {
+		t.Fatalf("expected a regenerated sibling: %+v", sibling)
+	}
+	if kept := readNote(editedID); kept.Title != "My edited minutes" || strings.Contains(kept.Content, "Third version") {
+		t.Fatalf("the edited note must be untouched: %+v", kept)
+	}
+	// The note shows up in the sync feed like any other write.
+	var changes int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_sync_changes WHERE note_id=$1`, editedID).Scan(&changes); err != nil || changes == 0 {
+		t.Fatalf("minutes note missing from the sync feed: %d %v", changes, err)
+	}
+
+	// Results delivered by the Mac app: same validation, idempotent, no audio held.
+	nat := "44444444-4444-4444-8444-444444444444"
+	expect(js("POST", "", `{"id":"`+nat+`","title":"","source":"native","noteId":"`+noteA+`"}`, 0), 201)
+	good := `{"transcript":{"provider":"apple-speechtranscriber-ondevice","locale":"en-IN","timing":"exact","segments":[{"id":"s0001","start":0,"end":3.2,"text":"Ship on Friday.","language":null},{"id":"s0002","start":3.2,"end":6,"text":"Asha owns it."}]},"minutes":{"provider":"apple-systemlanguagemodel","outputLanguage":"English","summary":[{"text":"Ship Friday","evidence":["s0001"]}],"actionItems":[{"task":"Own it","owner":"Asha","deadline":null,"evidence":["s0002"]}],"conclusions":[{"kind":"decision","text":"Ship","evidence":["s0001"]}]}}`
+	for name, body := range map[string]string{
+		"unknown evidence": strings.Replace(good, `"evidence":["s0002"]`, `"evidence":["s0009"]`, 1),
+		"bad provider":     strings.Replace(good, `apple-speechtranscriber-ondevice`, `evil`, 1),
+		"duplicate ids":    strings.Replace(good, `"id":"s0002"`, `"id":"s0001"`, 1),
+		"time reversed":    strings.Replace(good, `"start":3.2,"end":6`, `"start":9,"end":6`, 1),
+		"bad language":     strings.Replace(good, `"English"`, `"Klingon"`, 1),
+		"no segments":      `{"transcript":{"provider":"apple-x","locale":"en","timing":"exact","segments":[]}}`,
+		"bad timing":       strings.Replace(good, `"exact"`, `"approximate"`, 1),
+	} {
+		if w := js("POST", "/"+nat+"/results", body, 0); w.Code != 422 {
+			t.Errorf("%s: status %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	expect(js("POST", "/"+nat+"/results", good, 1), 404)
+	expect(js("POST", "/"+id+"/results", good, 0), 409) // a web recording does not take delivered results
+	first3 := js("POST", "/"+nat+"/results", good, 0)
+	expect(first3, 200)
+	nm := decodeMeeting(first3)
+	if nm.Status != "ready" || nm.MinutesNoteID == nil || nm.AudioReady || nm.Transcript.Timing != "exact" {
+		t.Fatalf("%+v", nm)
+	}
+	natNote := readNote(*nm.MinutesNoteID)
+	if natNote.Schema != 2 || !strings.HasPrefix(natNote.Title, "Meeting ") || strings.Contains(natNote.Content, "~0") || strings.Contains(natNote.Content, "Times are estimated") {
+		t.Fatalf("exact timing must not be marked estimated: %+v", natNote)
+	}
+	again2 := js("POST", "/"+nat+"/results", good, 0)
+	expect(again2, 200)
+	if decodeMeeting(again2).MinutesNoteID == nil || *decodeMeeting(again2).MinutesNoteID != *nm.MinutesNoteID || readNote(*nm.MinutesNoteID).Revision != natNote.Revision {
+		t.Fatal("the same results must change nothing")
+	}
+	var kids int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE parent_id=$1 AND title LIKE 'Meeting %'`, noteA).Scan(&kids); err != nil || kids != 1 {
+		t.Fatalf("one minutes note expected: %d %v", kids, err)
+	}
+	if h.runOne(ctx) {
+		t.Fatal("delivered results need no job")
+	}
+
+	// Unsupported audio is refused at finalize and stays unprocessed.
+	bad := "22222222-2222-4222-8222-222222222222"
+	expect(js("POST", "", `{"id":"`+bad+`","title":"Playlist","source":"upload","noteId":"`+noteA+`"}`, 0), 201)
+	r := httptest.NewRequest("PUT", "http://127.0.0.1:9766/api/v1/meetings/"+bad+"/chunks/0/0", strings.NewReader("#EXTM3U\nfile:///etc/passwd"))
+	r.Header.Set("Origin", "http://127.0.0.1:9766")
+	r.Header.Set("Content-Type", "application/octet-stream")
+	r.AddCookie(&http.Cookie{Name: "mindmax_session", Value: tokens[0]})
+	w := httptest.NewRecorder()
+	routes.ServeHTTP(w, r)
+	expect(w, 200)
+	expect(js("POST", "/"+bad+"/finalize", `{"parts":[{"part":0,"chunks":1}]}`, 0), 422)
+
+	// Interrupted jobs are reclaimed after their lease, then fail after three attempts.
+	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_meeting_jobs(id,meeting_id,kind,state,attempts,lease_until) VALUES($1,$2,'minutes','running',3,CURRENT_TIMESTAMP-INTERVAL '1 minute')`, newUUID(), id); err != nil {
+		t.Fatal(err)
+	}
+	h.runOne(ctx)
+	var code string
+	if err = pool.QueryRow(ctx, `SELECT error_code FROM public.mindmax_meeting_jobs WHERE state='failed' AND attempts=3`).Scan(&code); err != nil || code != "interrupted" {
+		t.Fatalf("%q %v", code, err)
+	}
+}

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { Note } from './api';
 import { downloadNote, type ExportFormat } from './export';
+import { lookupMeetings } from './export-meetings';
 import './export-menu.css';
 
 const formats: { format: ExportFormat; label: string }[] = [
@@ -116,7 +117,7 @@ export function ExportMenu({ note }: { note: Note }) {
       <div id={`${id}-menu`} role="menu" aria-labelledby={`${id}-trigger`} className="notes-download-menu" onKeyDown={navigate}>
         {formats.map(({ format, label }, index) => <button key={format} type="button" role="menuitem" tabIndex={-1}
           ref={element => { items.current[index] = element; }}
-          onClick={() => { downloadNote(note, format); suppressHover.current = true; close(true); }}>
+          onClick={() => { suppressHover.current = true; close(true); void (format === 'json' ? Promise.resolve(undefined) : lookupMeetings(note)).then(meetings => downloadNote(note, format, meetings)); }}>
           {label}
         </button>)}
       </div>

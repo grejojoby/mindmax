@@ -1,0 +1,272 @@
+// Package meetings implements meeting audio capture, FastRouter transcription and
+// minutes. Provider requests, slicing, timing, prompts and validation follow
+// docs/meeting-ai-contract.md exactly; change that document first.
+package meetings
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"unicode/utf8"
+)
+
+const (
+	SampleRate       = 16000
+	sliceTargetSecs  = 180
+	sliceLookbackSec = 8
+	quietWindowSamps = SampleRate / 20 // 50 ms
+	quietHopSamps    = SampleRate / 100
+	maxTranscriptLen = 100_000
+	MaxDurationSecs  = 2 * 60 * 60
+	timingEstimated  = "estimated"
+)
+
+// Segment is one sentence. Start and End are estimated by character position
+// inside the audio slice the sentence came from; they are never exact.
+type Segment struct {
+	ID       string  `json:"id"`
+	Start    float64 `json:"start"`
+	End      float64 `json:"end"`
+	Text     string  `json:"text"`
+	Language *string `json:"language,omitempty"`
+}
+
+type Transcript struct {
+	Provider        string    `json:"provider"`
+	Locale          string    `json:"locale"`
+	Timing          string    `json:"timing"`
+	CreatedAt       string    `json:"createdAt"`
+	DurationSeconds float64   `json:"durationSeconds"`
+	Segments        []Segment `json:"segments"`
+}
+
+type sliceRange struct{ start, end int64 } // sample offsets, end exclusive
+
+// planSlices cuts a 16 kHz mono recording into slices of about 180 s. Each cut is
+// the centre of the quietest 50 ms window within the last 8 s before the target.
+func planSlices(r io.ReaderAt, total int64) ([]sliceRange, error) {
+	target := int64(sliceTargetSecs * SampleRate)
+	lookback := int64(sliceLookbackSec * SampleRate)
+	var out []sliceRange
+	start := int64(0)
+	for total-start > target {
+		lo, hi := start+target-lookback, start+target
+		buf := make([]byte, (hi-lo)*2)
+		if _, err := r.ReadAt(buf, lo*2); err != nil {
+			return nil, err
+		}
+		best, bestEnergy := int64(0), int64(-1)
+		for w := int64(0); w+quietWindowSamps <= hi-lo; w += quietHopSamps {
+			var e int64
+			for i := w; i < w+quietWindowSamps; i++ {
+				s := int64(int16(binary.LittleEndian.Uint16(buf[i*2:])))
+				e += s * s
+			}
+			if bestEnergy < 0 || e < bestEnergy {
+				best, bestEnergy = w, e
+			}
+		}
+		cut := lo + best + quietWindowSamps/2
+		out = append(out, sliceRange{start, cut})
+		start = cut
+	}
+	return append(out, sliceRange{start, total}), nil
+}
+
+type sentence struct {
+	text       string
+	start, end int // rune offsets in the slice text
+}
+
+func isSentenceEnd(r rune) bool {
+	return r == '.' || r == '!' || r == '?' || r == '।' || r == '॥' || r == '。' || r == '？' || r == '！'
+}
+
+// splitSentences ends a sentence after . ! ? or a danda followed by whitespace or the
+// end of text, and at line breaks. "3.5" stays whole.
+func splitSentences(text string) []sentence {
+	runes := []rune(text)
+	var out []sentence
+	begin := 0
+	emit := func(end int) {
+		raw := string(runes[begin:end])
+		trimmed := strings.TrimSpace(raw)
+		if trimmed != "" {
+			lead := utf8.RuneCountInString(raw[:len(raw)-len(strings.TrimLeft(raw, " \t\r\n"))])
+			out = append(out, sentence{trimmed, begin + lead, begin + lead + utf8.RuneCountInString(trimmed)})
+		}
+		begin = end
+	}
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		if r == '\n' {
+			emit(i + 1)
+			continue
+		}
+		if !isSentenceEnd(r) {
+			continue
+		}
+		j := i + 1
+		for j < len(runes) && isSentenceEnd(runes[j]) {
+			j++
+		}
+		if j == len(runes) || runes[j] == ' ' || runes[j] == '\t' || runes[j] == '\r' || runes[j] == '\n' {
+			emit(j)
+			i = j - 1
+		}
+	}
+	if begin < len(runes) {
+		emit(len(runes))
+	}
+	return out
+}
+
+func round3(v float64) float64 { return float64(int64(v*1000+0.5)) / 1000 }
+
+// segmentsFor builds sentence segments for one slice. Times are estimates by
+// character position within [startSec, endSec].
+func segmentsFor(text string, startSec, endSec float64, next *int) []Segment {
+	total := utf8.RuneCountInString(text)
+	if total == 0 {
+		return nil
+	}
+	var out []Segment
+	for _, s := range splitSentences(text) {
+		*next++
+		out = append(out, Segment{
+			ID:    fmt.Sprintf("s%04d", *next),
+			Start: round3(startSec + (endSec-startSec)*float64(s.start)/float64(total)),
+			End:   round3(startSec + (endSec-startSec)*float64(s.end)/float64(total)),
+			Text:  s.text,
+		})
+	}
+	return out
+}
+
+// ---- Minutes ----
+
+type SummaryPoint struct {
+	Text     string   `json:"text"`
+	Evidence []string `json:"evidence"`
+}
+type ActionItem struct {
+	Task     string   `json:"task"`
+	Owner    *string  `json:"owner"`
+	Deadline *string  `json:"deadline"`
+	Evidence []string `json:"evidence"`
+}
+type Conclusion struct {
+	Kind     string   `json:"kind"`
+	Text     string   `json:"text"`
+	Evidence []string `json:"evidence"`
+}
+type Minutes struct {
+	Provider    string         `json:"provider"`
+	Language    string         `json:"language"`
+	CreatedAt   string         `json:"createdAt"`
+	Summary     []SummaryPoint `json:"summary"`
+	ActionItems []ActionItem   `json:"actionItems"`
+	Conclusions []Conclusion   `json:"conclusions"`
+}
+
+var (
+	errBadOutput = errors.New("minutes output was not valid JSON")
+	errEvidence  = errors.New("minutes output cited missing or unknown transcript segments")
+)
+
+const minutesSchema = `{"summary":[{"text":"","evidence":["s0001"]}],
+ "actionItems":[{"task":"","owner":null,"deadline":null,"evidence":["s0001"]}],
+ "conclusions":[{"kind":"decision|proposal|open","text":"","evidence":["s0001"]}]}`
+
+const minutesSystem = "You write meeting minutes from a transcript. Write all output text in %s, keeping names, numbers and negations exact. Only state what the transcript says. Never invent an owner or deadline: leave them null unless a speaker names them. Every item must cite the transcript segment ids it relies on, such as s0003. A proposal that was not accepted is kind \"proposal\", an agreed outcome is \"decision\", and anything unresolved is \"open\". Reply with one JSON object and nothing else."
+
+// OutputLanguages maps the API code to the language name used in the prompt.
+var OutputLanguages = map[string]string{"en": "English", "hi": "Hindi", "hinglish": "Hinglish"}
+
+func transcriptLines(segments []Segment) string {
+	var b strings.Builder
+	for _, s := range segments {
+		b.WriteString("[" + s.ID + "] " + s.Text + "\n")
+	}
+	return b.String()
+}
+
+func transcriptLength(segments []Segment) int {
+	n := 0
+	for _, s := range segments {
+		n += utf8.RuneCountInString(s.Text)
+	}
+	return n
+}
+
+func minutesMessages(language string, segments []Segment) (system, user string) {
+	return fmt.Sprintf(minutesSystem, OutputLanguages[language]),
+		minutesSchema + "\n\nTranscript:\n" + transcriptLines(segments)
+}
+
+// parseMinutes takes the text from the first "{" to the last "}", decodes it and
+// validates evidence. Failing output is rejected, never stored.
+func parseMinutes(raw string, segments []Segment) (Minutes, error) {
+	var m Minutes
+	a, b := strings.Index(raw, "{"), strings.LastIndex(raw, "}")
+	if a < 0 || b < a {
+		return m, errBadOutput
+	}
+	if err := json.Unmarshal([]byte(raw[a:b+1]), &m); err != nil {
+		return Minutes{}, errBadOutput
+	}
+	if err := validateMinutes(&m, segments); err != nil {
+		return Minutes{}, err
+	}
+	if m.Summary == nil {
+		m.Summary = []SummaryPoint{}
+	}
+	if m.ActionItems == nil {
+		m.ActionItems = []ActionItem{}
+	}
+	if m.Conclusions == nil {
+		m.Conclusions = []Conclusion{}
+	}
+	return m, nil
+}
+
+// validateMinutes checks that every item has text and cites existing segments.
+func validateMinutes(m *Minutes, segments []Segment) error {
+	known := make(map[string]bool, len(segments))
+	for _, s := range segments {
+		known[s.ID] = true
+	}
+	check := func(text string, evidence []string) error {
+		if strings.TrimSpace(text) == "" || len(evidence) == 0 {
+			return errEvidence
+		}
+		for _, id := range evidence {
+			if !known[id] {
+				return errEvidence
+			}
+		}
+		return nil
+	}
+	for _, p := range m.Summary {
+		if err := check(p.Text, p.Evidence); err != nil {
+			return err
+		}
+	}
+	for _, a := range m.ActionItems {
+		if err := check(a.Task, a.Evidence); err != nil {
+			return err
+		}
+	}
+	for _, c := range m.Conclusions {
+		if err := check(c.Text, c.Evidence); err != nil {
+			return err
+		}
+		if c.Kind != "decision" && c.Kind != "proposal" && c.Kind != "open" {
+			return errBadOutput
+		}
+	}
+	return nil
+}

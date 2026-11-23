@@ -1,0 +1,137 @@
+// Client for /api/v1/meetings. The provider key is never sent to or read by the browser
+// after it is saved: Settings has no key field, only keyConfigured.
+
+export type Waiting = 'api_key' | 'audio_consent' | 'text_consent' | 'summary_model';
+export type Segment = { id: string; start: number; end: number; text: string };
+export type Transcript = { provider: string; locale: string; timing: 'estimated'; createdAt: string; durationSeconds: number; segments: Segment[] };
+export type SummaryPoint = { text: string; evidence: string[] };
+export type ActionItem = { task: string; owner: string | null; deadline: string | null; evidence: string[] };
+export type Conclusion = { kind: 'decision' | 'proposal' | 'open'; text: string; evidence: string[] };
+export type Minutes = { provider: string; language: OutputLanguage; createdAt: string; summary: SummaryPoint[]; actionItems: ActionItem[]; conclusions: Conclusion[] };
+export type OutputLanguage = 'en' | 'hi' | 'hinglish';
+export type MeetingStatus = 'recording' | 'audio_saved' | 'queued' | 'preparing_transcript' | 'preparing_minutes' | 'transcript_ready' | 'ready' | 'failed';
+export type Job = { kind: 'transcribe' | 'minutes'; state: string; language: string; errorCode?: string; errorMessage?: string };
+export type Meeting = {
+  id: string; title: string; source: 'recording' | 'upload' | 'native'; status: MeetingStatus; waiting: Waiting[];
+  createdAt: string; updatedAt: string; audioBytes: number; audioReady: boolean; noteId: string | null; minutesNoteId: string | null; durationSeconds: number | null;
+  job: Job | null; transcript: Transcript | null; minutes: Minutes | null;
+};
+export type Settings = {
+  baseUrl: string; providerHost: string; keyConfigured: boolean; transcriptionModel: string; summaryModel: string; language: string;
+  consentAudio: boolean; consentText: boolean; encryptionAvailable: boolean; audioToolAvailable: boolean;
+};
+export type SettingsInput = Omit<Settings, 'providerHost' | 'keyConfigured' | 'encryptionAvailable' | 'audioToolAvailable'> & { apiKey?: string; clearApiKey?: boolean };
+export type Part = { part: number; chunks: number };
+export type NativeResults = { transcript: unknown; minutes?: unknown };
+
+export class ApiError extends Error {
+  status: number; code: string; waiting: Waiting[]; missing: { part: number; index: number }[];
+  constructor(message: string, status: number, code = '', waiting: Waiting[] = [], missing: { part: number; index: number }[] = []) {
+    super(message); this.status = status; this.code = code; this.waiting = waiting; this.missing = missing;
+  }
+}
+
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const str = (v: unknown): v is string => typeof v === 'string';
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const uuid = (v: unknown): v is string => str(v) && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(str);
+const when = (v: unknown): v is string => str(v) && Number.isFinite(Date.parse(v));
+const STATUSES = ['recording', 'audio_saved', 'queued', 'preparing_transcript', 'preparing_minutes', 'transcript_ready', 'ready', 'failed'];
+const WAITING = ['api_key', 'audio_consent', 'text_consent', 'summary_model'];
+const LANGUAGES = ['en', 'hi', 'hinglish'];
+
+function validTranscript(v: unknown): v is Transcript {
+  return object(v) && str(v.provider) && str(v.locale) && v.timing === 'estimated' && when(v.createdAt) && num(v.durationSeconds) && Array.isArray(v.segments)
+    && v.segments.every(s => object(s) && str(s.id) && /^s\d{4,}$/.test(s.id) && num(s.start) && num(s.end) && str(s.text));
+}
+function validMinutes(v: unknown): v is Minutes {
+  const ev = (x: unknown) => object(x) && strings(x.evidence) && (x.evidence as string[]).length > 0;
+  return object(v) && str(v.provider) && LANGUAGES.includes(v.language as string) && when(v.createdAt)
+    && Array.isArray(v.summary) && v.summary.every(x => ev(x) && str((x as Record<string, unknown>).text))
+    && Array.isArray(v.actionItems) && v.actionItems.every(x => ev(x) && str((x as Record<string, unknown>).task) && (((x as Record<string, unknown>).owner ?? null) === null || str((x as Record<string, unknown>).owner)) && (((x as Record<string, unknown>).deadline ?? null) === null || str((x as Record<string, unknown>).deadline)))
+    && Array.isArray(v.conclusions) && v.conclusions.every(x => ev(x) && str((x as Record<string, unknown>).text) && ['decision', 'proposal', 'open'].includes((x as Record<string, unknown>).kind as string));
+}
+export function validMeeting(v: unknown): v is Meeting {
+  if (!object(v)) return false;
+  const job = v.job;
+  return uuid(v.id) && str(v.title) && ['recording', 'upload', 'native'].includes(v.source as string) && STATUSES.includes(v.status as string)
+    && Array.isArray(v.waiting) && v.waiting.every(w => WAITING.includes(w as string)) && when(v.createdAt) && when(v.updatedAt)
+    && num(v.audioBytes) && typeof v.audioReady === 'boolean' && (v.noteId === null || uuid(v.noteId)) && (v.minutesNoteId === null || uuid(v.minutesNoteId)) && (v.durationSeconds === null || num(v.durationSeconds))
+    && (job === null || (object(job) && (job.kind === 'transcribe' || job.kind === 'minutes') && str(job.state)))
+    && (v.transcript === null || validTranscript(v.transcript)) && (v.minutes === null || validMinutes(v.minutes));
+}
+export function validSettings(v: unknown): v is Settings {
+  return object(v) && str(v.baseUrl) && str(v.providerHost) && typeof v.keyConfigured === 'boolean' && str(v.transcriptionModel) && str(v.summaryModel)
+    && str(v.language) && typeof v.consentAudio === 'boolean' && typeof v.consentText === 'boolean'
+    && typeof v.encryptionAvailable === 'boolean' && typeof v.audioToolAvailable === 'boolean';
+}
+// Normalise optional nulls from the server so the UI can rely on them.
+function normalise(m: Meeting): Meeting {
+  if (m.minutes) m.minutes.actionItems = m.minutes.actionItems.map(a => ({ ...a, owner: a.owner ?? null, deadline: a.deadline ?? null }));
+  return m;
+}
+
+async function call(path: string, init: RequestInit, fetcher: typeof fetch, signal?: AbortSignal, timeoutMs = 30_000): Promise<unknown> {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), timeoutMs);
+  try {
+    const response = await fetcher(path, { ...init, credentials: 'same-origin', cache: 'no-store', signal: signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal });
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const b = object(body) ? body : {};
+      throw new ApiError(str(b.error) ? b.error : 'Something went wrong. Please try again.', response.status, str(b.code) ? b.code : '',
+        Array.isArray(b.waiting) ? (b.waiting as string[]).filter(w => WAITING.includes(w)) as Waiting[] : [],
+        Array.isArray(b.missing) ? (b.missing as { part: number; index: number }[]) : []);
+    }
+    return body;
+  } finally { clearTimeout(timer); }
+}
+const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+const bad = () => new ApiError('Could not read the server response. Please try again.', 0, 'bad_response');
+function meetingOf(body: unknown): Meeting {
+  if (!object(body) || !validMeeting(body.meeting)) throw bad();
+  return normalise(body.meeting);
+}
+const base = '/api/v1/meetings';
+
+export const meetingsApi = (fetcher: typeof fetch = fetch) => ({
+  async settings(signal?: AbortSignal): Promise<Settings> {
+    const body = await call(`${base}/settings`, { headers: { Accept: 'application/json' } }, fetcher, signal);
+    if (!validSettings(body)) throw bad();
+    return body;
+  },
+  async saveSettings(input: SettingsInput): Promise<Settings> {
+    const body = await call(`${base}/settings`, json('PUT', input), fetcher);
+    if (!validSettings(body)) throw bad();
+    return body;
+  },
+  async create(id: string, title: string, source: Meeting['source'], noteId: string, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone): Promise<Meeting> {
+    return meetingOf(await call(base, json('POST', { id, title, source, noteId, timezone }), fetcher));
+  },
+  /** Deliver a transcript and minutes produced on the Mac. The server re-validates all of it. */
+  async results(id: string, payload: NativeResults): Promise<Meeting> {
+    return meetingOf(await call(`${base}/${id}/results`, json('POST', payload), fetcher));
+  },
+  async get(id: string, signal?: AbortSignal): Promise<Meeting> {
+    return meetingOf(await call(`${base}/${id}`, { headers: { Accept: 'application/json' } }, fetcher, signal));
+  },
+  async chunks(id: string): Promise<{ chunks: { part: number; index: number; size: number; sha256: string }[]; finalized: boolean }> {
+    const body = await call(`${base}/${id}/chunks`, { headers: { Accept: 'application/json' } }, fetcher);
+    if (!object(body) || !Array.isArray(body.chunks) || typeof body.finalized !== 'boolean') throw bad();
+    return body as never;
+  },
+  async putChunk(id: string, part: number, index: number, data: Blob, sha256: string, signal?: AbortSignal): Promise<void> {
+    await call(`${base}/${id}/chunks/${part}/${index}`, { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream', 'X-Chunk-SHA256': sha256 }, body: data }, fetcher, signal, 120_000);
+  },
+  async finalize(id: string, parts: Part[]): Promise<Meeting> {
+    return meetingOf(await call(`${base}/${id}/finalize`, json('POST', { parts }), fetcher));
+  },
+  async process(id: string): Promise<Meeting> {
+    return meetingOf(await call(`${base}/${id}/process`, json('POST', {}), fetcher));
+  },
+  async minutes(id: string, language: OutputLanguage): Promise<Meeting> {
+    return meetingOf(await call(`${base}/${id}/minutes`, json('POST', { language }), fetcher));
+  },
+});
+export type MeetingsApi = ReturnType<typeof meetingsApi>;

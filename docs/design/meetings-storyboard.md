@@ -1,0 +1,72 @@
+# Meetings in notes — storyboard (web)
+
+23 November 2026 · **Status: awaiting review.** Written before the implementation, as AGENTS.md
+requires; the code follows it but is not approved until a reviewer signs off here. No mockup image
+exists yet: this text storyboard fixes states, copy and behavior and reuses the existing note editor,
+tokens, 14 px controls and 720 px column ([design system](design-system.md)). It replaces the earlier
+version of this document, which described a separate Meetings area; **there is no Meetings section, list or tab**.
+The rules live in the [meeting AI contract](../meeting-ai-contract.md#meetings-live-inside-notes-decided-23-november-2026).
+
+Not in this slice: speaker labels, audio playback or seek, transcript editing beyond ordinary note editing, deleting a meeting,
+table row/column menus (Tab in the last cell adds a row; there is no toolbar), a live-captions promise.
+
+## 1. Adding a meeting to a note
+
+Type `/` in a note and choose **Meeting** (also matches "record", "audio", "transcript"). A **meeting block** appears: a framed
+card titled "Meeting" inside the note flow. A note must be saved on the server first; before that the buttons are disabled and the
+card says "Save this note first, then add a meeting to it." Offline: "Meetings need a connection to the server."
+
+## 2. The empty block
+
+- Privacy line, always visible. Web: "Audio stays on this server until you choose Prepare transcript. Preparing sends the audio to
+  *{host}* using *{model}*." With no provider: "No provider is set up. You can still record; the audio is kept on this server."
+  Mac app: "Recording stays on this Mac. Choose how it is processed afterwards."
+- Field **Meeting title** (placeholder "Meeting date and time"; empty becomes "Meeting yyyy-mm-dd hh:mm").
+- Buttons **Record** (Mac app: **Record on this Mac**) and **Upload audio** (WebM, Ogg, MP4/M4A, WAV, MP3, FLAC; 2 hours, 512 MiB).
+- A microphone refusal shows a focused alert: "Microphone access is blocked. Allow it in your browser's site settings, then try again."
+  with Upload audio still available.
+
+## 3. Recording (web)
+
+Status text with icon ("● Recording", "⏸ Paused", "⚠ Interrupted"), a timer with an accessible name (not announced every second),
+an input-level meter with words ("Input level: good / low / no sound") and a "No sound detected" notice after 10 s of silence.
+**Pause/Resume** and a large **Stop recording**. Audio is cut into 10 s parts; each is stored in this browser before it uploads
+("Saved on this server: 12 of 14 parts"). The recording continues if the person opens another note; the sidebar shows "Settings · ● Recording",
+sign-out is disabled, and closing the tab warns. An interruption keeps what was captured and offers **Continue recording** or
+**Stop and save what was captured**. A block left half-uploaded (same browser) offers **Finish uploading**.
+
+## 4. After the audio is saved
+
+"Recording saved · 250 KiB audio". The panel shows what will be sent ("Send 250 KiB of audio to *{host}* for transcription with
+*{model}*. The provider returns text only: no speaker names and no exact times.") and **Send audio and prepare transcript**.
+If audio permission or the key is missing, the button is disabled, the missing items are named, **Open AI settings** is offered, and
+nothing is sent. Minutes use their own panel, language selector (English, Hindi, Hinglish) and permission ("Send the transcript text…").
+
+## 5. Processing and result
+
+Visible states: Uploading, Queued, Preparing transcript, Writing minutes, Ready, Failed (message, **Try again**, audio kept).
+When finished, **Open minutes note** opens the **child note** `<title> — minutes` (heading, facts line, Summary / Action items /
+Conclusions / Transcript tables; empty sections say "None found."; Source cells list `~mm:ss` times, `~` meaning estimated).
+It is an ordinary note. **Regenerate minutes** rewrites it only if unedited; otherwise a sibling "(regenerated …)" note is created and the
+block links to it.
+
+## 6. Mac app inside the web view
+
+Detected through `window.webkit.messageHandlers.mindmaxNative`; absent in browsers. **Record on this Mac**, timer, pause/stop from native events,
+then a panel: **Process with** (Apple, on this Mac / FastRouter, where the Mac app asks before sending), **Spoken language**, **Minutes language**,
+progress text from native events, and **Prepare transcript and minutes**. The page then delivers the transcript and minutes to the server; the audio
+stays on the Mac. Errors from the Mac are shown plainly (microphone permission explains the System Settings path).
+
+## 7. Settings
+
+The ordinary **Settings** entry in the sidebar opens a Settings screen whose first (and currently only) section is **AI**: provider address,
+write-only API key, models, language, and two independent switches (audio, transcript text), both off by default.
+
+## 8. Tables in any note
+
+`/table` inserts a 3×3 table with a header row. Cells hold text only. Tables scroll horizontally on small screens.
+
+## Accessibility and verification still to do
+
+Visible focus, labelled controls, live regions for state changes, 44 px targets, light/dark tokens, Devanagari wrapping. To verify in real
+browsers after approval: permission denied, no device, pause/resume, tab order, 320 px width, screen reader pass, Hindi rendering, the Mac bridge in the real app.

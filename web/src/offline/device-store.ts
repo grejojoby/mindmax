@@ -1,6 +1,7 @@
 import { prepareSave, acknowledgeSave } from '../notes/save-state.ts';
 import { mergeDeferred, validateDeferred, validFeedCursor, type DeferredChange } from './deferred.ts';
 import type { Note, Payload } from '../notes/api';
+import { schemaVersionFor } from '../notes/schema-version.ts';
 
 export type Profile = {
   scope: string;
@@ -43,7 +44,7 @@ function validateScope(scope: string) {
 // Reject values JSON would silently drop or change, including cycles. Bound depth
 // independently of bytes. The visit budget also bounds shared-graph expansion
 // before editor validation and avoids allocating a complete object-values array.
-function json(value: unknown, ancestors = new Set<object>(), depth = 0, budget = { remaining: 250000 }): void {
+function json(value: unknown, ancestors = new Set<object>(), depth = 0, budget = { remaining: 2000000 }): void {
   if (--budget.remaining < 0) throw fail('Device note exceeds the JSON validation limit. Download a copy.');
   if (depth > 128) throw fail('Device note content is too deeply nested. Download a copy.');
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
@@ -63,16 +64,18 @@ const nodeAttrs: Record<string, string[]> = {
   doc: [], text: [], hardBreak: [], paragraph: ['id'], heading: ['id', 'level'],
   blockquote: ['id'], listItem: ['id'], bulletList: ['id'], orderedList: ['id', 'start', 'type'],
   codeBlock: ['id', 'language'], horizontalRule: ['id'], taskList: ['id'], taskItem: ['id', 'checked'],
+  table: [], tableRow: [], tableHeader: ['colspan', 'rowspan', 'colwidth'], tableCell: ['colspan', 'rowspan', 'colwidth'], meetingBlock: ['meetingId'],
 };
+const MAX_NODES = 200000, MAX_TABLE_COLUMNS = 8, MAX_TABLE_ROWS = 5000, MAX_TABLES = 20;
 const editorMarks = new Set(['bold', 'italic', 'strike', 'code', 'link']);
 function content(value: unknown) {
   if (!object(value) || value.type !== 'doc' || !Array.isArray(value.content)) throw fail('Device note content is invalid.');
   json(value);
-  let nodes = 0, text = 0;
+  let nodes = 0, text = 0, tables = 0;
   const blockIDs = new Set<string>();
   const invalid = () => fail('Device note contains unsupported or invalid editor content. Download a copy.');
   function walk(node: unknown, depth: number, parent: string) {
-    if (++nodes > 5000 || depth > 32) throw fail('Device note exceeds the editor node or depth limit. Download a copy.');
+    if (++nodes > MAX_NODES || depth > 32) throw fail('Device note exceeds the editor node or depth limit. Download a copy.');
     if (!object(node) || typeof node.type !== 'string' || !Object.hasOwn(nodeAttrs, node.type)) throw invalid();
     exact(node, ['type', 'attrs', 'content', 'text', 'marks']);
     const type = node.type;
@@ -82,7 +85,10 @@ function content(value: unknown) {
         (['paragraph', 'heading'].includes(parent) && !inline) ||
         (parent === 'codeBlock' && type !== 'text') ||
         (['bulletList', 'orderedList'].includes(parent) && type !== 'listItem') ||
-        (parent === 'taskList' && type !== 'taskItem')) throw invalid();
+        (parent === 'taskList' && type !== 'taskItem') ||
+        (parent === 'table' && type !== 'tableRow') ||
+        (parent === 'tableRow' && type !== 'tableHeader' && type !== 'tableCell') ||
+        ((parent === 'tableHeader' || parent === 'tableCell') && type !== 'paragraph')) throw invalid();
     const attrs = node.attrs === undefined ? {} : node.attrs;
     if (!object(attrs)) throw invalid();
     exact(attrs, nodeAttrs[type]);
@@ -96,6 +102,25 @@ function content(value: unknown) {
     if ('type' in attrs && attrs.type !== null) throw invalid();
     if ('language' in attrs && attrs.language !== null && (typeof attrs.language !== 'string' || new TextEncoder().encode(attrs.language).byteLength > 100 || /[\p{Cc}]/u.test(attrs.language))) throw invalid();
     if ('checked' in attrs && typeof attrs.checked !== 'boolean') throw invalid();
+    for (const span of ['colspan', 'rowspan']) {
+      if (span in attrs && (!Number.isInteger(attrs[span]) || (attrs[span] as number) < 1 || (attrs[span] as number) > 8)) throw invalid();
+    }
+    if ('colwidth' in attrs && attrs.colwidth !== null && (!Array.isArray(attrs.colwidth) || attrs.colwidth.length < 1 || attrs.colwidth.length > MAX_TABLE_COLUMNS ||
+        attrs.colwidth.some(w => !Number.isInteger(w) || w < 1 || w > 10000))) throw invalid();
+    if ('meetingId' in attrs && attrs.meetingId !== null && !uuid(attrs.meetingId)) throw invalid();
+    if (type === 'table' || type === 'tableRow') {
+      const kids = Array.isArray(node.content) ? node.content : [];
+      if (!kids.length) throw invalid();
+      if (type === 'table') {
+        if (++tables > MAX_TABLES || kids.length > MAX_TABLE_ROWS) throw fail('Device note exceeds the table limit (20 tables, 5,000 rows). Download a copy.');
+        for (const row of kids) {
+          const cells = object(row) && Array.isArray(row.content) ? row.content : [];
+          const width = cells.reduce((sum: number, cell: unknown) => sum + (object(cell) && object(cell.attrs) && Number.isInteger(cell.attrs.colspan) ? (cell.attrs.colspan as number) : 1), 0);
+          if (width > MAX_TABLE_COLUMNS) throw fail('Device note exceeds the table limit (8 columns). Download a copy.');
+        }
+      }
+    }
+    if ((type === 'tableHeader' || type === 'tableCell') && !(Array.isArray(node.content) && node.content.length)) throw invalid();
     if (node.content !== undefined && !Array.isArray(node.content)) throw invalid();
     const children = (node.content ?? []) as unknown[];
     if (type === 'text') {
@@ -129,10 +154,11 @@ function content(value: unknown) {
   walk(value, 1, '');
 }
 function note(value: unknown, accepted = false): asserts value is Note {
-  if (!object(value) || !uuid(value.id) || !title(value.title) || !revision(value.revision) || value.schemaVersion !== 1 ||
+  if (!object(value) || !uuid(value.id) || !title(value.title) || !revision(value.revision) || !(value.schemaVersion === 1 || value.schemaVersion === 2) ||
       (value.revision === 0 ? accepted || value.updatedAt !== '' : !date(value.updatedAt))) throw fail('Device note identity or revision is invalid.');
   exact(value, ['id', 'title', 'revision', 'updatedAt', 'schemaVersion', 'content']);
   content(value.content);
+  if (value.schemaVersion !== schemaVersionFor(value.content as never)) throw fail('Device note schema version does not match its content.');
 }
 function bytes(value: unknown): number { return new TextEncoder().encode(JSON.stringify(value)).byteLength; }
 export function validateRecord(value: unknown): DeviceRecord {
@@ -143,9 +169,10 @@ export function validateRecord(value: unknown): DeviceRecord {
   if (value.pending !== null) {
     const pending = value.pending;
     if (!object(pending) || !uuid(pending.mutationId) || !revision(pending.expectedRevision) || pending.expectedRevision !== value.note.revision ||
-        !title(pending.title) || pending.schemaVersion !== 1 || !value.dirty) throw fail('Device pending save is invalid.');
+        !title(pending.title) || !(pending.schemaVersion === 1 || pending.schemaVersion === 2) || !value.dirty) throw fail('Device pending save is invalid.');
     exact(pending, ['mutationId', 'expectedRevision', 'title', 'schemaVersion', 'content']);
     content(pending.content);
+    if (pending.schemaVersion !== schemaVersionFor(pending.content as never)) throw fail('Device pending save schema version does not match its content.');
   }
   if (value.conflict !== null) {
     note(value.conflict, true);
@@ -363,9 +390,11 @@ export async function readDeferred(scope: string): Promise<DeferredChange[]> {
 }
 // Apply only already-cached, clean records. Dirty copies retain their original
 // base so the existing revision-checked upload and conflict flow stays authoritative.
-export async function applyChangePage(scope: string, expected: string | null, next: string, updates: RemoteUpdate[], active: () => boolean, selectedId: () => string | null = () => null): Promise<void> {
+// reset is for a server-requested resynchronization: the whole cache is reconciled at once and
+// every stored marker is rebuilt from `updates`, because old markers may name cursors the server no longer has.
+export async function applyChangePage(scope: string, expected: string | null, next: string, updates: RemoteUpdate[], active: () => boolean, selectedId: () => string | null = () => null, options: { reset?: boolean } = {}): Promise<void> {
   validateScope(scope);
-  if ((expected !== null && !validCursor(expected)) || !validCursor(next) || updates.length > 100) throw fail('Invalid synchronization page.');
+  if ((expected !== null && !validCursor(expected)) || !validCursor(next) || updates.length > (options.reset ? DEVICE_LIMITS.records : 100)) throw fail('Invalid synchronization page.');
   const snapshots = structuredClone(updates);
   for (const update of snapshots) {
     if (!uuid(update.noteId) || !Number.isSafeInteger(update.revision) || update.revision < 1 || !['upsert', 'trash'].includes(update.kind)) throw fail('Invalid synchronization change.');
@@ -379,7 +408,7 @@ export async function applyChangePage(scope: string, expected: string | null, ne
     const previous: unknown = await request(tx.objectStore('meta').get(['syncCursor', scope]));
     if ((previous === undefined ? null : previous) !== expected) throw fail('Synchronization cursor changed. Retry.');
     const all = await records(tx);
-    let markers = await deferred(tx, scope);
+    let markers = options.reset ? [] : await deferred(tx, scope);
     const nextParts = next.split('.');
     if (!validFeedCursor(next) || markers.some(item => item.cursor.split('.')[0] !== nextParts[0] || BigInt(item.cursor.split('.')[1]) > BigInt(nextParts[1]))) throw fail('Stored pending update cursor is invalid.');
     let total = all.reduce((sum, item) => sum + bytes(item), 0);

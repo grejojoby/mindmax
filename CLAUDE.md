@@ -20,6 +20,8 @@ behavior or priorities change, rather than maintaining competing roadmaps here.
 - Backlog items stay unchecked until their qualification gates pass, even when implemented. Record evidence in `docs/evaluations/`.
 - Phase order matters: Projects (P7) precede native Apple clients (L1/L2). Meetings are P4 and depend on P2.1, P1.5, P3.1 and P0.3.
 
+- **Parity:** every feature goes into both the web app and the native app. Flag anything one side cannot support while implementing, and record it in `docs/parity.md` (see AGENTS.md).
+
 ## Commands
 
 ```sh
@@ -60,6 +62,6 @@ Cross-cutting invariants spanning many files:
 
 `prototypes/` and `evals/` are disposable experiments and evaluation tooling (editor, search benchmark, sync comparison, provider probe, meeting-corpus validator), not application code. Audio and private corpora stay outside Git.
 
-`apps/macos` is an early local-only exploration of L1: `MindmaxCore` (chunked recorder, manifest store with crash recovery, evidence-validated transcript/minutes pipeline) plus the SwiftUI `MindmaxMac` app with on-device Apple Speech and `SystemLanguageModel` adapters. It does not talk to the server (no meetings API yet), never uses Private Cloud Compute, and its Hindi/Hinglish quality is unmeasured. Design: `docs/design/macos-meetings.md`.
+`apps/macos` is an early local-only exploration of L1: `MindmaxCore` (chunked recorder, manifest store with crash recovery, evidence-validated transcript/minutes pipeline) plus the SwiftUI `MindmaxMac` app with on-device Apple Speech and `SystemLanguageModel` adapters and a FastRouter provider (`openai/gpt-4o-transcribe` with auto language detection, estimated timing; key in Keychain; per-send consent). Shared behavior: `docs/meeting-ai-contract.md`. The app is the server's web app hosted in a `WKWebView` (confined to the configured origin; this is how the editor and all web features reach macOS), plus a `mindmaxNative` JS bridge (`NativeBridge.swift`) that lets the web `/meeting` block use the Mac's recorder, on-device Apple Speech/minutes or direct FastRouter. Meetings live inside notes; there is no Meetings section on either platform. The bridge never talks to the server itself (no meetings API yet), never uses Private Cloud Compute, and its Hindi/Hinglish quality is unmeasured. Design: `docs/design/macos-meetings.md`.
 
 Server-side meetings, AI search, provider settings and agents are not implemented. Their specs are in `docs/meeting-quality.md` and `tasks/plan.md`; the plan shortlists Sarvam Saaras as an opt-in speech candidate and requires English/Hindi/Hinglish evaluation before quality claims.

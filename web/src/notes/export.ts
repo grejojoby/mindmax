@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 import type { Note } from './api';
-import { plainText } from './plain-text.ts';
+import { meetingLabel, plainText, type MeetingLookup } from './plain-text.ts';
 
 export type ExportFormat = 'json' | 'markdown' | 'text';
 const extensions: Record<ExportFormat, string> = { json: 'json', markdown: 'md', text: 'txt' };
@@ -73,6 +73,22 @@ function list(node: JSONContent): string {
   }).join('\n');
 }
 
+// Set for the duration of one markdown() call; export runs synchronously.
+let meetingInfo: MeetingLookup | undefined;
+
+// GFM pipe table. The first row is the header (GFM requires one; without header cells
+// the first row is promoted). Merged cells expand to empty cells because GFM has none.
+function table(node: JSONContent): string {
+  const rows = (node.content || []).map(row => (row.content || []).flatMap(cell => {
+    const text = (cell.content || []).map(paragraph => inline(paragraph).replace(/ {2}\n/g, '<br>').replace(/\n/g, '<br>')).join('<br>');
+    const span = Number.isInteger(cell.attrs?.colspan) ? Math.max(1, Math.min(8, Number(cell.attrs?.colspan))) : 1;
+    return [text, ...Array<string>(span - 1).fill('')];
+  }));
+  const width = Math.max(1, ...rows.map(row => row.length));
+  const line = (row: string[]) => `| ${Array.from({ length: width }, (_, i) => row[i] ?? '').join(' | ')} |`.replace(/ +\|/g, ' |');
+  return [line(rows[0] ?? []), `| ${Array(width).fill('---').join(' | ')} |`, ...rows.slice(1).map(line)].join('\n');
+}
+
 function block(node: JSONContent): string {
   const children = node.content || [];
   switch (node.type) {
@@ -81,6 +97,11 @@ function block(node: JSONContent): string {
     case 'bulletList': case 'orderedList': case 'taskList': return list(node);
     case 'blockquote': return children.map(block).join('\n\n').split('\n').map(line => line ? `> ${line}` : '>').join('\n');
     case 'horizontalRule': return '---';
+    case 'table': return table(node);
+    case 'meetingBlock': {
+      const { title, minutesNoteId } = meetingLabel(node, meetingInfo);
+      return `Meeting: ${escapeText(title)}` + (minutesNoteId ? ` — [minutes](</notes/${minutesNoteId}>)` : '');
+    }
     case 'codeBlock': {
       const value = plainText(node);
       const fence = backtickFence(value, 3);
@@ -92,14 +113,15 @@ function block(node: JSONContent): string {
   }
 }
 
-export function markdown(content: JSONContent): string {
-  return block(content);
+export function markdown(content: JSONContent, meetings?: MeetingLookup): string {
+  meetingInfo = meetings;
+  try { return block(content); } finally { meetingInfo = undefined; }
 }
 
-export function serializeNote(note: Note, format: ExportFormat): string {
+export function serializeNote(note: Note, format: ExportFormat, meetings?: MeetingLookup): string {
   if (format === 'json') return JSON.stringify(note, null, 2);
-  if (format === 'text') return `${note.title}\n\n${plainText(note.content)}`;
-  return `# ${escapeText(note.title.replace(/[\r\n]+/g, ' '))}\n\n${markdown(note.content)}\n`;
+  if (format === 'text') return `${note.title}\n\n${plainText(note.content, meetings)}`;
+  return `# ${escapeText(note.title.replace(/[\r\n]+/g, ' '))}\n\n${markdown(note.content, meetings)}\n`;
 }
 
 export function exportFilename(title: string, format: ExportFormat): string {
@@ -107,8 +129,8 @@ export function exportFilename(title: string, format: ExportFormat): string {
   return `${base}.${extensions[format]}`;
 }
 
-export function downloadNote(note: Note, format: ExportFormat = 'json'): void {
-  const url = URL.createObjectURL(new Blob([serializeNote(note, format)], { type: `${mimeTypes[format]};charset=utf-8` }));
+export function downloadNote(note: Note, format: ExportFormat = 'json', meetings?: MeetingLookup): void {
+  const url = URL.createObjectURL(new Blob([serializeNote(note, format, meetings)], { type: `${mimeTypes[format]};charset=utf-8` }));
   const anchor = document.createElement('a');
   try {
     anchor.href = url;

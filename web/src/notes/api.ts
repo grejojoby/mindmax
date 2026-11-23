@@ -1,10 +1,11 @@
 import { type JSONContent } from "@tiptap/core";
+import { schemaVersionFor, type SchemaVersion } from "./schema-version.ts";
 export type Note = {
   id: string;
   title: string;
   revision: number;
   updatedAt: string;
-  schemaVersion: 1;
+  schemaVersion: SchemaVersion;
   content: JSONContent;
 };
 export type Summary = Pick<Note, "id" | "title" | "revision" | "updatedAt">;
@@ -12,7 +13,7 @@ export type Payload = {
   mutationId: string;
   expectedRevision: number;
   title: string;
-  schemaVersion: 1;
+  schemaVersion: SchemaVersion;
   content: JSONContent;
 };
 export const validID = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -25,7 +26,7 @@ export function validNote(value: unknown): value is Note {
   if (!validSummary(value)) return false;
   const n = value as unknown as Record<string, unknown>;
   const content = n.content as Record<string, unknown> | null;
-  return n.schemaVersion === 1 && !!content && content.type === "doc" && Array.isArray(content.content);
+  return (n.schemaVersion === 1 || n.schemaVersion === 2) && !!content && content.type === "doc" && Array.isArray(content.content) && n.schemaVersion === schemaVersionFor(content as never);
 }
 export function validList(value: unknown): value is {notes: Summary[]; nextCursor: string | null} {
   if (!value || typeof value !== "object") return false;
@@ -55,7 +56,7 @@ export async function request(path: string, init?: RequestInit) {
         bytes += part.value.byteLength;
         // Accepted 1 MiB JSON can expand up to sixfold when the server safely
         // escapes HTML characters in note text and link attributes.
-        if (bytes > (8 << 20)) {
+        if (bytes > (32 << 20)) {
           await reader.cancel();
           throw invalidResponse("Response too large");
         }

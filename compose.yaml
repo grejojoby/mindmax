@@ -35,6 +35,8 @@ services:
       MINDMAX_DATABASE_URL: ${MINDMAX_DATABASE_URL:-}
       MINDMAX_PUBLIC_URL: ${MINDMAX_PUBLIC_URL:-}
       MINDMAX_DATA_DIR: /data
+      # Needed to save a meeting provider API key (32 random bytes, base64). Keep it with your backups.
+      MINDMAX_SECRET_KEY: ${MINDMAX_SECRET_KEY:-}
     volumes:
       - attachment-data:/data
     restart: unless-stopped

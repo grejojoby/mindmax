@@ -113,6 +113,11 @@ not qualify the release or close the P1.1 dependency gate. See the
   is unbounded and expired-cursor/hard-delete recovery remains P2.3; baseline
   migration locks note writes and uses temporary storage, with no 100k measurement.
   P2.2 stays unchecked pending qualification and remaining reconciliation gates.
+  On 23 November the feed gained lossless compaction and a `410 resync-required`
+  recovery that keeps unsent work ([decision 0004](../docs/decisions/0004-sync-feed-retention.md),
+  [evidence](../docs/evaluations/device-notes.md)). Tombstones for permanent deletion,
+  an old-client fixture, two-origin/account-change tests and scale measurements remain;
+  P2.2 and P2.3 stay unchecked.
 
 - [ ] P2.3 — Resolve stale and deleted-device state. Acceptance: recover unsent changes after session expiry, account switch, old tombstones, and app/schema upgrade. Verify: multi-profile browser tests and an old-client compatibility fixture. Depends: P2.2, P1.6. Likely area: web/sync/recovery, internal/sync, recovery tests.
 - [ ] P2.4 — Share a note read-only. Acceptance: explicit recipient grants, clear child/file scope, revocation, read-only API enforcement. Verify: access tests for notes, attachments, revisions, and exports before/after revocation. Depends: P1.5, P1.6. Likely area: internal/sharing, web/sharing, grant migration/tests.

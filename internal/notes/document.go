@@ -46,20 +46,40 @@ type documentMark struct {
 	Attrs map[string]json.RawMessage `json:"attrs,omitempty"`
 }
 
+// Schema versions: 1 is the original node set. 2 adds table nodes and meetingBlock.
+// A document's version is derived from its content and must be stated exactly, so a
+// client that only knows version 1 refuses to open (and therefore cannot rewrite
+// without) tables or meeting blocks, instead of silently dropping them.
+const (
+	maxNodes         = 200000
+	maxTableColumns  = 8
+	maxTableRows     = 5000
+	maxTablesPerNote = 20
+	// MaxContentBytes bounds one saved note document request.
+	MaxContentBytes = 4 << 20
+)
+
 func validateDocument(raw json.RawMessage) error {
+	_, err := documentSchema(raw)
+	return err
+}
+
+// documentSchema validates a document and returns the schema version it requires.
+func documentSchema(raw json.RawMessage) (int, error) {
 	var root documentNode
 	if err := strictJSON(raw, &root); err != nil {
-		return err
+		return 0, err
 	}
 	ids := map[string]bool{}
-	nodes, text := 0, 0
+	nodes, text, tables := 0, 0, 0
+	version := 1
 	var walk func(documentNode, int, string) bool
 	walk = func(n documentNode, depth int, parent string) bool {
 		if n.Type != "text" && n.Text != nil {
 			return false
 		}
 		nodes++
-		if depth > 32 || nodes > 5000 {
+		if depth > 32 || nodes > maxNodes {
 			return false
 		}
 		inline := n.Type == "text" || n.Type == "hardBreak"
@@ -78,6 +98,18 @@ func validateDocument(raw json.RawMessage) error {
 			}
 		case "codeBlock":
 			if n.Type != "text" || len(n.Marks) > 0 {
+				return false
+			}
+		case "table":
+			if n.Type != "tableRow" {
+				return false
+			}
+		case "tableRow":
+			if n.Type != "tableHeader" && n.Type != "tableCell" {
+				return false
+			}
+		case "tableHeader", "tableCell":
+			if n.Type != "paragraph" {
 				return false
 			}
 		case "bulletList", "orderedList":
@@ -162,6 +194,67 @@ func validateDocument(raw json.RawMessage) error {
 			if (n.Type == "listItem" || n.Type == "taskItem") && n.Content[0].Type != "paragraph" {
 				return false
 			}
+		case "table", "tableRow":
+			if n.Text != nil || len(n.Attrs) > 0 || len(n.Content) == 0 {
+				return false
+			}
+			version = 2
+			if n.Type == "table" {
+				tables++
+				if tables > maxTablesPerNote || len(n.Content) > maxTableRows {
+					return false
+				}
+				for _, row := range n.Content {
+					width := 0
+					for _, cell := range row.Content {
+						span := 1
+						if v, ok := cell.Attrs["colspan"]; ok {
+							_ = json.Unmarshal(v, &span)
+						}
+						width += span
+					}
+					if width > maxTableColumns {
+						return false
+					}
+				}
+			}
+		case "tableCell", "tableHeader":
+			version = 2
+			if n.Text != nil || len(n.Content) == 0 {
+				return false
+			}
+			allowed["colspan"], allowed["rowspan"], allowed["colwidth"] = true, true, true
+			for _, name := range []string{"colspan", "rowspan"} {
+				if v, ok := n.Attrs[name]; ok {
+					var span int
+					if json.Unmarshal(v, &span) != nil || span < 1 || span > 8 {
+						return false
+					}
+				}
+			}
+			if v, ok := n.Attrs["colwidth"]; ok && string(v) != "null" {
+				var widths []int
+				if json.Unmarshal(v, &widths) != nil || len(widths) == 0 || len(widths) > maxTableColumns {
+					return false
+				}
+				for _, w := range widths {
+					if w < 1 || w > 10000 {
+						return false
+					}
+				}
+			}
+		case "meetingBlock":
+			version = 2
+			allowed["meetingId"] = true
+			if n.Text != nil || len(n.Content) > 0 {
+				return false
+			}
+			if v, ok := n.Attrs["meetingId"]; ok && string(v) != "null" {
+				var id string
+				if json.Unmarshal(v, &id) != nil || !validUUID(id) {
+					return false
+				}
+			}
 		default:
 			return false
 		}
@@ -229,9 +322,9 @@ func validateDocument(raw json.RawMessage) error {
 		return true
 	}
 	if !walk(root, 1, "") {
-		return errors.New("unsupported or invalid document")
+		return 0, errors.New("unsupported or invalid document")
 	}
-	return nil
+	return version, nil
 }
 func safeLink(s string) bool {
 	if s == "" || len(s) > 4096 || strings.TrimSpace(s) != s || strings.ContainsAny(s, "\\") || strings.ContainsFunc(s, unicode.IsControl) {
