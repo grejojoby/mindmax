@@ -28,7 +28,8 @@ IndexedDB drafts, exact pending saves, one writer, public shell caching and faul
 recovery. The revised automatic local saving, unlocked-profile entry after network failure
 and fresh-identity automatic retry have browser evidence, including selected and
 unopened drafts and exact lost-ack replay. The interface has no device sidebar
-controls; 89 web tests and type/build checks pass. Crash/disk-full, native IME,
+controls. Incremental two-device reconciliation is implemented; its latest recorded
+checks include 103 web tests and type/build checks. Crash/disk-full, native IME,
 screen-reader and resource qualification remain open; copies are not backups.
 
 The requested [Docker Compose setup](../docker.md) now packages that foundation
@@ -100,11 +101,12 @@ anonymous volumes were removed. The interrupted/incomplete attempt is preserved
 separately and never presented as a completed benchmark.
 
 P1.2 accounts through P1.6 history/trash have
-implementation evidence; upstream qualification dependencies remain open. The next
-application slice is P2.2 server change cursors and broader synchronization.
+implementation evidence; upstream qualification dependencies remain open. P2.2 now
+includes scoped server change cursors and incremental two-device reconciliation.
 P2.1 has [device-storage/offline-shell evidence](device-notes.md) but remains open
-with its upstream and human qualification gates. The automatic outbox subset has browser evidence; full server reconciliation
-remains P2.2/P2.3.
+with its upstream and human qualification gates. Feed retention, expired-cursor
+recovery, permanent-delete tombstones, and broader stale-device reconciliation
+remain open in P2.2/P2.3.
 Search optimization and real multilingual evaluation can
 continue independently; their failed/unmeasured gates still apply. The native
 keyboard/usability check and private corpus collection require human evidence.

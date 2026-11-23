@@ -2,6 +2,8 @@
 
 ## Working principles
 
+- Read [the implementation handoff](docs/implementation-handoff.md), the relevant
+  [plan](tasks/plan.md), and [backlog](tasks/todo.md) before starting work.
 - Think before coding. Prefer simple designs and surgical changes.
 - Produce and review UI mockups and storyboards before application implementation.
 - Keep first-release scope separate from Phase 7 Projects and later native clients.

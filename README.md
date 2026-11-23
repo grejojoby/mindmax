@@ -2,6 +2,8 @@
 
 Privacy-first, self-hosted notes and multilingual meetings. Working name: Mindmax. Product scope confirmed on 11 November 2026. Projects with nested notes and meetings are the first phase after the initial release.
 
+**Before working on this repository:** read the [implementation handoff](docs/implementation-handoff.md), then the relevant [plan](tasks/plan.md), [backlog](tasks/todo.md), and [working rules](AGENTS.md). This applies to Claude, Codex, other coding agents, and human contributors. Claude also has a concise [project entry point](CLAUDE.md).
+
 - [UI mockups and visual storyboard](docs/design/index.html): five screen concepts, the main journey, privacy/recovery states, and the future project flow. Open locally in a browser.
 - [Design documents](docs/design/README.md): detailed behavior, responsive/accessibility specifications, and design tokens.
 
@@ -13,7 +15,7 @@ Privacy-first, self-hosted notes and multilingual meetings. Working name: Mindma
 - [Docker Compose setup](docs/docker.md): one combined web/server image, with bundled persistent PostgreSQL or an existing database.
 - [Getting started](docs/getting-started.md): create the installation owner and workspace, then sign in.
 
-The first implementation is a [local editor experiment](prototypes/server/README.md): a rich-text editor, device persistence, explicit sync, and conflict review. It is a disposable P0.1 prototype for synthetic notes, not a production self-hosted release.
+The earlier [local editor experiment](prototypes/server/README.md) is a disposable P0.1 prototype for synthetic notes. The current application is the separate Go/React app described below; it is not yet a production-qualified release.
 
 Parallel evaluation work now includes:
 
@@ -28,8 +30,8 @@ embedded responsive React shell, explicit PostgreSQL migrations, and separate
 liveness/readiness checks. Its clean-checkout build and disposable database tests
 pass. The landing page now provides first-account setup, sign-in and sign-out.
 The first persistent-notes workflow adds rich text and revision-checked server
-saves plus nested navigation, favorites and recent notes; see
-[getting started](docs/getting-started.md). Meetings and
+saves, nested navigation, favorites, recent notes, attachments, recovery,
+offline drafts, and incremental two-device sync; see [getting started](docs/getting-started.md). Meetings and
 in-app AI remain later application phases.
 See the [current implementation status](docs/evaluations/README.md) for
 completed work and remaining gates.
