@@ -38,3 +38,14 @@ on the Mac only. Account sign-in and note browsing are out of scope here.
 
 Speaker diarization, system-audio capture, server sync, account sign-in, editing
 transcripts, retention policy, notarization/distribution, on-device Hindi quality claims.
+
+## Window and meetings (revised 23 November 2026)
+
+The window is the server's web app, hosted in a web view: no section switch and no separate
+meetings UI. Meetings are recorded from a `/meeting` block inside a note; minutes land in a child
+note of tables. On macOS that block uses the native bridge (record, pause, on-device or FastRouter
+processing; audio stays on the Mac). First run asks for the server address (https, or http for
+localhost only). Navigation stays on that origin; other links open in the default browser. Downloads
+use a save panel, uploads the system file picker. An unreachable server shows a retry screen.
+The earlier standalone recorder UI described above is removed; its journey now lives in the web block
+([storyboard](meetings-storyboard.md), awaiting review).

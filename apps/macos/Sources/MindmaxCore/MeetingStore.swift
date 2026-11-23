@@ -27,8 +27,9 @@ public final class MeetingStore: @unchecked Sendable {
         directory(for: meeting.id).appendingPathComponent(chunk.file)
     }
 
-    public func create(title: String) throws -> Meeting {
-        let meeting = Meeting(title: title)
+    public func create(title: String, id: String = UUID().uuidString) throws -> Meeting {
+        guard let canonical = MeetingID.canonical(id) else { throw CocoaError(.fileWriteInvalidFileName) }
+        let meeting = Meeting(id: canonical, title: title)
         try fm.createDirectory(at: directory(for: meeting.id), withIntermediateDirectories: true,
                                attributes: [.posixPermissions: 0o700])
         try save(meeting)

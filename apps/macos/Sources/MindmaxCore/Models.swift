@@ -39,18 +39,34 @@ public struct TranscriptSegment: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
+
+public enum TranscriptTiming: String, Codable, Sendable {
+    /// Times come from the speech engine.
+    case exact
+    /// The provider returned no timestamps; sentence times are interpolated inside each audio slice.
+    case estimated
+}
+
 public struct Transcript: Codable, Equatable, Sendable {
     public var provider: String
+    /// Spoken-language code, or "auto" when the provider detected it.
     public var locale: String
     public var createdAt: Date
     public var segments: [TranscriptSegment]
+    /// nil in older manifests means exact.
+    public var timing: TranscriptTiming?
 
-    public init(provider: String, locale: String, createdAt: Date = Date(), segments: [TranscriptSegment]) {
+    public var timingIsEstimated: Bool { timing == .estimated }
+
+    public init(provider: String, locale: String, createdAt: Date = Date(),
+                segments: [TranscriptSegment], timing: TranscriptTiming? = nil) {
         self.provider = provider
         self.locale = locale
         self.createdAt = createdAt
         self.segments = segments
+        self.timing = timing
     }
+
 }
 
 public struct SummaryPoint: Codable, Equatable, Sendable {

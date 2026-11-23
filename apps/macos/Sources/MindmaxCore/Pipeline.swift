@@ -5,7 +5,12 @@ import Foundation
 /// chunks as one continuous stream so words are not cut at chunk boundaries.
 public protocol Transcriber: Sendable {
     var providerName: String { get }
+    var timing: TranscriptTiming { get }
     func transcribe(chunks: [URL], locale: Locale) async throws -> [TranscriptSegment]
+}
+
+extension Transcriber {
+    public var timing: TranscriptTiming { .exact }
 }
 
 /// Produces minutes from a transcript. Output is untrusted until validated.
@@ -14,11 +19,24 @@ public protocol MinutesGenerator: Sendable {
     func generate(from transcript: Transcript, outputLanguage: String) async throws -> Minutes
 }
 
-public enum PipelineError: Error, Equatable {
+public enum PipelineError: Error, Equatable, LocalizedError {
     case noAudio
     case emptyTranscript
     case missingEvidence(String)
     case unknownEvidence(String)
+    case badOutput
+    case transcriptTooLong(Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .noAudio: "This meeting has no saved audio."
+        case .emptyTranscript: "No speech was found, so there is no transcript."
+        case .missingEvidence(let w): "A claim cited no transcript segment (\(w))."
+        case .unknownEvidence(let w): "A claim cited a segment that does not exist (\(w))."
+        case .badOutput: "The model did not return usable minutes."
+        case .transcriptTooLong(let n): "The transcript is \(n) characters, over the \(MinutesParsing.maxTranscriptCharacters) limit for one request."
+        }
+    }
 }
 
 public enum Pipeline {
@@ -39,7 +57,8 @@ public enum Pipeline {
             }
         guard !segments.isEmpty else { throw PipelineError.emptyTranscript }
         var out = meeting
-        out.transcript = Transcript(provider: transcriber.providerName, locale: locale.identifier, segments: segments)
+        out.transcript = Transcript(provider: transcriber.providerName, locale: locale.identifier,
+                                    segments: segments, timing: transcriber.timing == .exact ? nil : transcriber.timing)
         out.minutes = nil // derived output of an older transcript is stale
         try store.save(out)
         return out
