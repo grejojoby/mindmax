@@ -1,0 +1,40 @@
+# macOS meeting capture: first slice (L1)
+
+23 November 2026 · Proposed design, awaiting review. Text storyboard only; the
+existing [meeting mockup](mockups/02-meeting.png) and [interaction spec §3–4](interaction-spec.md)
+remain the visual reference. No mockup specific to macOS has been reviewed yet.
+
+## Scope and sequencing
+
+The user asked on 23 November 2026 to start the native macOS app with meeting
+recording, transcription and minutes. The [plan](../../tasks/plan.md) sequences native
+clients after Projects (P7); this slice is therefore an early, local-only
+exploration under L1, not a release milestone. It does not close P4.x, P0.3 or CP4.
+
+The server has no meetings API, so this slice **does not sync**. Meetings live
+on the Mac only. Account sign-in and note browsing are out of scope here.
+
+## Decisions (proposed)
+
+| Topic | Choice | Reason / limit |
+| --- | --- | --- |
+| Capture | `AVAudioEngine` microphone, mono 16-bit PCM CAF in rolling 60 s chunks | A crash loses at most the open chunk; orphan chunks are adopted on relaunch. System-audio capture (ScreenCaptureKit) is a separate later capability. |
+| Storage | `~/Library/Application Support/Mindmax/Meetings/<id>/`, directory 0700, atomic `meeting.json` manifest | Local, unencrypted at the app layer (FileVault applies). Not a backup. |
+| Transcription | Pluggable `Transcriber`; first adapter is Apple `SpeechTranscriber` (on device) | Hindi/Hinglish availability and accuracy are **unmeasured**; the plan's Sarvam/other candidates still need P0.3. Original-language text is stored with provider and locale. |
+| Minutes | Pluggable `MinutesGenerator`; first adapter is the on-device `SystemLanguageModel` | Never `PrivateCloudComputeLanguageModel`: no content leaves the Mac by default. Output defaults to English with a language selector. |
+| Evidence | Every summary claim, action item and conclusion must cite transcript segment IDs; unknown or missing IDs reject the output | Matches [meeting quality](../meeting-quality.md): no unsupported assignments. |
+
+## Journey
+
+1. **Meetings list** (sidebar): "New meeting" and past meetings with status.
+2. **New meeting**: title, privacy line "Audio and transcript stay on this Mac", "Start recording". First use shows the system microphone prompt after an in-app explanation. Denied: explain, link to System Settings, offer nothing silent.
+3. **Recording**: elapsed timer (accessibility label updates on pause/stop, not every second), "Stop recording" large button, pause/resume, text plus icon status.
+4. **Saved**: "Recording saved", then "Prepare transcript". Processing starts only on that action.
+5. **Interrupted** (crash/quit during recording): the meeting reopens as "Recording interrupted. Audio up to the last saved chunk is kept." with Transcribe anyway.
+6. **Transcript**: timestamped segments, original language. Speaker labels are not produced in this slice (shown as none, never invented).
+7. **Minutes**: tabs Transcript, Summary, Actions, Conclusions; each claim links to "View transcript at mm:ss". Failure keeps audio and transcript and offers retry. Language selector: English (default), Hindi, Hinglish; regenerating changes only derived output.
+
+## Out of scope
+
+Speaker diarization, system-audio capture, server sync, account sign-in, editing
+transcripts, retention policy, notarization/distribution, on-device Hindi quality claims.

@@ -56,6 +56,15 @@ browser checks for live updates, simultaneous conflicts, and a conflict followed
 remote trash. These are dated historical results, not a claim that current tests have
 just been rerun, every platform is qualified, or the app is production-ready.
 
+- **macOS meeting capture (early L1 exploration, 23 Nov 2026):** `apps/macos` records
+  microphone audio into 60 s durable chunks, recovers interrupted recordings, and runs
+  on-device Apple Speech transcription and `SystemLanguageModel` minutes (summary, actions,
+  conclusions) whose claims must cite real transcript segments. Local only, no sync or
+  account sign-in. Core unit tests pass and the bundled app launches; real-microphone
+  capture, transcription and minutes were **not** exercised end to end, and Hindi/Hinglish
+  quality is unmeasured. This does not complete P4 or P0.3. See
+  [macOS design note](design/macos-meetings.md).
+
 ## What is not implemented yet
 
 Meeting recording and multilingual transcription/summarization, AI search and
