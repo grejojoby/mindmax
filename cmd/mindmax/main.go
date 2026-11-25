@@ -23,6 +23,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/navigation"
 	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/grejojoby/mindmax/internal/portability/importer"
 	"github.com/grejojoby/mindmax/internal/recovery"
 	"github.com/grejojoby/mindmax/internal/syncfeed"
 	"github.com/grejojoby/mindmax/web"
@@ -158,12 +159,22 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	meetingRoutes := meetingHandler.Routes(api.RequireSession, api.RequireFileSession)
 	apiRoutes.Handle("/api/v1/meetings", meetingRoutes)
 	apiRoutes.Handle("/api/v1/meetings/", meetingRoutes)
+	importHandler, err := importer.NewHandler(&importer.Importer{Pool: store.IdentityPool(), Attachments: fileHandler}, dataDir)
+	if err != nil {
+		fmt.Fprintln(output, "Import storage is unavailable. Check MINDMAX_DATA_DIR permissions and available space.")
+		return 1
+	}
+	importRoutes := importHandler.Routes(api.RequireSession, api.RequireFileSession)
+	apiRoutes.Handle("/api/v1/imports", importRoutes)
+	apiRoutes.Handle("/api/v1/imports/", importRoutes)
 	workerCtx, stopWorker := context.WithCancel(ctx)
+	importDone := make(chan struct{})
+	go func() { defer close(importDone); importHandler.Run(workerCtx) }()
 	workerDone := make(chan struct{})
 	go func() { defer close(workerDone); meetingHandler.Run(workerCtx) }()
 	compactDone := make(chan struct{})
 	go func() { defer close(compactDone); syncfeed.RunCompaction(workerCtx, store.IdentityPool(), 6*time.Hour) }()
-	defer func() { stopWorker(); <-workerDone; <-compactDone }()
+	defer func() { stopWorker(); <-workerDone; <-compactDone; <-importDone }()
 	apiRoutes.Handle("/", api)
 	assets, err := web.Assets()
 	if err != nil {

@@ -59,6 +59,10 @@ const (
 	MaxContentBytes = 4 << 20
 )
 
+// ValidateDocument reports the schema version a valid note document requires, or an error.
+// Importers use it so that converted content is accepted by the same rules as saved notes.
+func ValidateDocument(raw json.RawMessage) (int, error) { return documentSchema(raw) }
+
 func validateDocument(raw json.RawMessage) error {
 	_, err := documentSchema(raw)
 	return err

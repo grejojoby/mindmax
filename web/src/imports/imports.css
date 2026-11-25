@@ -1,0 +1,16 @@
+.mt .im-card { border: 1px solid var(--divider); border-radius: 8px; padding: 16px; margin: 16px 0; background: var(--canvas); }
+.mt .im-card h2 { margin-top: 0; }
+.mt .im-drop { border-style: dashed; }
+.mt .im-drop.over { border-color: var(--accent); }
+.mt progress { width: 100%; height: 12px; }
+.mt .im-list { list-style: none; margin: 8px 0; padding: 0; }
+.mt .im-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid var(--divider); padding: 4px 0; }
+.mt .im-list li:first-child { border-top: 0; }
+.mt .im-list button { min-height: 44px; background: transparent; border: 0; color: var(--text); text-align: left; flex: 1; }
+.mt .im-list .im-when { color: var(--secondary); font-size: 14px; white-space: nowrap; }
+.mt .im-more { margin-top: 12px; }
+.mt .im-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.mt + .mt { padding-top: 0; }
+.mt .im-title { margin-top: 8px; font-size: 24px; line-height: 32px; }
+.mt .im-title:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mt .im-list button { display: flex; justify-content: flex-start; padding-left: 0; }

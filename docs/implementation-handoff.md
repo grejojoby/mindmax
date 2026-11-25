@@ -105,6 +105,12 @@ provider connection works without its required eligibility and verification.
    import Markdown folders and Notion exports with hierarchy, links, attachments,
    interruption recovery, and conversion reports; export portable and native
    archives. Follow the detailed dependency and acceptance criteria in the backlog.
+   P2.5 status (23 November 2026): the Markdown converter, archive reader, tree planner,
+   import manifest (migration 0012), a resumable, roll-back-able job runner and the HTTP API
+   (`/api/v1/imports`) are built and tested ([contract](import-contract.md)); a conversion-report note is written for each import; the web UI is built in Settings → Import ([storyboard](design/import-storyboard.md), approved). Not built: `#note=` link
+   navigation, other entry points, fixtures and a scripted end-to-end check; the Mac file picker is unverified.
+   P2.8 (requested 23 November 2026) adds periodic one-way export of notes as Markdown or
+   HTML plus files to a Git repository the user connects; it builds on the export in P2.7.
 3. **AI settings and efficient search (P3).** Separate provider capabilities,
    permissions, credentials, and budgets. Implement authorized keyword search
    first, then incremental semantic indexing, bounded hybrid retrieval, and cited
@@ -139,6 +145,12 @@ promote synthetic results into real-world quality or production capacity claims.
 The proposed target is 25 accounts, 100,000 notes, 2 CPU cores and 4 GB RAM for
 ordinary app/search work; it is a target, not an achieved benchmark. Large local
 speech/generative models require separately measured hardware profiles.
+
+## Pending verification
+
+Meeting recording, transcription and minutes have not run against a real recording, a live
+provider or the real macOS app. The user will trial recording and supply audio; the checklist
+is task **V1** in [the backlog](../tasks/todo.md). Do not claim speech quality before it runs.
 
 ## Working agreements for any coding agent
 
