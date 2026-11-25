@@ -68,7 +68,8 @@ and “Marked open”; focus stays on the toggled row; all controls reachable by
    projects exist, **a project's tasks note**. The last choice is remembered. Tasks from every destination appear in
    the same view.
 
+4. **Per-day notes are children of the Tasks note** (agreed 25 November 2026), so the sidebar stays tidy.
+
 ## Still open
 
-- Is the **Today** note created inside the **Tasks** note's folder, or at the top level? (Proposed: as children of
-  the Tasks note, so the sidebar stays tidy.)
+Nothing. The storyboard awaits your final review before any build.
