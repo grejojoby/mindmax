@@ -245,6 +245,69 @@ func TestExportRoundTripIntegration(t *testing.T) {
 	if !strings.Contains(content, "#note=") {
 		t.Fatalf("the link to Projects must resolve on import: %s", content)
 	}
+
+	// Restore the complete archive, into the other account and then into the account it came from
+	// (new IDs, so nothing collides), and check notes, history, meeting, file and links.
+	restore := func(p identity.Principal, importID string) map[string]string {
+		t.Helper()
+		var b bytes.Buffer
+		zw := zip.NewWriter(&b)
+		for name, data := range nz {
+			w, _ := zw.Create("mindmax-archive/" + name)
+			_, _ = w.Write(data)
+		}
+		_ = zw.Close()
+		arc, err := archive.Open(bytes.NewReader(b.Bytes()), int64(b.Len()), archive.DefaultLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		rep, err := im.Run(ctx, p, importID, "mindmax-archive.zip", arc)
+		if err != nil || rep.State != "done" || rep.Notes != 4 || rep.Counts["history-restored"] == 0 || rep.Counts["meeting-restored"] != 1 || rep.NeedsReview != 0 {
+			t.Fatalf("restore %+v %v", rep, err)
+		}
+		ids := map[string]string{}
+		rows, err := pool.Query(ctx, `SELECT n.title, n.id::text FROM public.mindmax_import_items i JOIN public.mindmax_notes n ON n.id=i.note_id WHERE i.import_id=$1`, importID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var title, id string
+			_ = rows.Scan(&title, &id)
+			ids[title] = id
+		}
+		rows.Close()
+		return ids
+	}
+	for i, p := range []identity.Principal{other, owner} {
+		importID := []string{"33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"}[i]
+		ids := restore(p, importID)
+		ra, rp := ids["Alpha"], ids["Projects"]
+		if ra == "" || rp == "" || ra == alpha || rp == projects {
+			t.Fatalf("restored notes need new IDs: %v", ids)
+		}
+		var parentID, body string
+		if err := pool.QueryRow(ctx, `SELECT parent_id::text, content::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2`, ra, p.UserID).Scan(&parentID, &body); err != nil || parentID != rp || !strings.Contains(body, "Second draft") {
+			t.Fatalf("restored Alpha: parent %q (want %q) %v %s", parentID, rp, err, body)
+		}
+		var history int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_note_versions WHERE note_id=$1 AND content::text LIKE '%Ship it%' AND content::text LIKE '%#note=`+rp+`%'`, ra).Scan(&history); err != nil || history == 0 {
+			t.Fatalf("restored history must hold the earlier version with its link remapped: %d %v", history, err)
+		}
+		var mTitle, mTranscript string
+		var mNote *string
+		if err := pool.QueryRow(ctx, `SELECT title, transcript::text, note_id::text FROM public.mindmax_meetings WHERE owner_id=$1 AND id<>$2 AND title='Weekly sync'`, p.UserID, meetingID).Scan(&mTitle, &mTranscript, &mNote); err != nil || mNote == nil || *mNote != rp || !strings.Contains(mTranscript, "hello") {
+			t.Fatalf("restored meeting: %v %v", mNote, err)
+		}
+		var fileHash []byte
+		if err := pool.QueryRow(ctx, `SELECT content_hash FROM public.mindmax_attachments WHERE note_id=$1 AND name='logo.png'`, ra).Scan(&fileHash); err != nil || !bytes.Equal(fileHash, sum[:]) {
+			t.Fatalf("restored file: %v", err)
+		}
+	}
+	// The original notes are untouched by restoring into their own account.
+	var still string
+	if err := pool.QueryRow(ctx, `SELECT content::text FROM public.mindmax_notes WHERE id=$1 AND deleted_at IS NULL`, alpha).Scan(&still); err != nil || !strings.Contains(still, "Second draft") {
+		t.Fatalf("original Alpha changed: %v", err)
+	}
 }
 
 func keys(m map[string][]byte) []string {

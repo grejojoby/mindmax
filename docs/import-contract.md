@@ -5,6 +5,8 @@ runner and HTTP API are built and tested. The web UI is built too; the remaining
 
 ## Scope
 
+A Mindmax complete archive is also accepted and restored instead of converted; see the [export contract](export-contract.md#restore-increment-3).
+
 Import a folder tree of Markdown files, supplied as a `.zip` of the folder. A browser folder
 picker is later work: it would need a client-side zip step. Notion exports are P2.6.
 

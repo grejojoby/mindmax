@@ -79,6 +79,12 @@ type item struct {
 // Run creates or resumes an import. importID is chosen by the caller (a UUID); calling Run
 // again with the same ID and archive continues where it stopped and never duplicates notes.
 func (im *Importer) Run(ctx context.Context, p identity.Principal, importID, sourceName string, arc *archive.Archive) (rep *Report, err error) {
+	// A Mindmax complete archive is restored with IDs, history, meetings and files; anything else is Markdown.
+	if n, err := findNative(arc); err == nil {
+		return im.runNative(ctx, p, importID, sourceName, n, arc)
+	} else if !errors.Is(err, errNotNative) {
+		return nil, err
+	}
 	paths := make([]string, len(arc.Files))
 	files := make(map[string]archive.File, len(arc.Files))
 	for i, f := range arc.Files {
@@ -154,18 +160,25 @@ func (im *Importer) Run(ctx context.Context, p identity.Principal, importID, sou
 }
 
 func (im *Importer) begin(ctx context.Context, p identity.Principal, importID, sourceName string, plan *markdown.Plan) error {
+	return im.beginKind(ctx, p, importID, sourceName, plan, "markdown")
+}
+
+func (im *Importer) beginKind(ctx context.Context, p identity.Principal, importID, sourceName string, plan *markdown.Plan, kind string) error {
 	tx, err := im.Pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx))
-	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_imports(id,owner_id,workspace_id,source_name,kind,state) VALUES($1,$2,$3,$4,'markdown','running') ON CONFLICT(id) DO NOTHING`, importID, p.UserID, p.WorkspaceID, cleanName(sourceName)); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_imports(id,owner_id,workspace_id,source_name,kind,state) VALUES($1,$2,$3,$4,$5,'running') ON CONFLICT(id) DO NOTHING`, importID, p.UserID, p.WorkspaceID, cleanName(sourceName), kind); err != nil {
 		return err
 	}
-	var owner, workspace, state string
-	err = tx.QueryRow(ctx, `SELECT owner_id,workspace_id,state FROM public.mindmax_imports WHERE id=$1 FOR UPDATE`, importID).Scan(&owner, &workspace, &state)
+	var owner, workspace, state, storedKind string
+	err = tx.QueryRow(ctx, `SELECT owner_id,workspace_id,state,kind FROM public.mindmax_imports WHERE id=$1 FOR UPDATE`, importID).Scan(&owner, &workspace, &state, &storedKind)
 	if err != nil || owner != p.UserID || workspace != p.WorkspaceID {
 		return ErrNotFound
+	}
+	if storedKind != kind {
+		return ErrMismatch
 	}
 	if state == "done" || state == "rolled-back" {
 		return ErrFinished
@@ -361,6 +374,11 @@ func (im *Importer) attach(ctx context.Context, p identity.Principal, importID, 
 	}
 	defer rc.Close()
 	_, err = im.Attachments.Ingest(ctx, p, attachmentID(importID, noteID, key), noteID, path.Base(key), rc)
+	return ingestKind(err)
+}
+
+// ingestKind names an attachment refusal as a finding ("" when it was attached).
+func ingestKind(err error) string {
 	switch {
 	case err == nil:
 		return ""

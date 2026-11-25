@@ -117,7 +117,7 @@ export function ImportSettings({ api: given, offline = false, openNote }: { api?
   const report = current?.report;
   return <div className="mt">
     <h2 tabIndex={-1} ref={heading} className="im-title">Import notes</h2>
-    <p className="mt-hint">Markdown folder. Notion exports are coming later.</p>
+    <p className="mt-hint">A zipped Markdown folder, or a Mindmax complete archive to restore (notes with their history, meetings and files). Notion exports are coming later.</p>
 
     {!upload && !current && <div className={`im-card im-drop${over ? ' over' : ''}`}
       onDragOver={e => { if (!offline) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}

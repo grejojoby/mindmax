@@ -39,9 +39,23 @@ An attachment is written only if its bytes match the stored checksum and size. A
 
 Trashed notes, their history and their files are left out. Tested in `TestExportRoundTripIntegration`: an edited note carries its earlier revision, the meeting's transcript and minutes are present, every checksum matches, a trashed note is absent and another account's archive holds only its own note.
 
+## Restore (increment 3)
+
+Uploading a complete archive to **Settings → Import** restores it (`internal/portability/importer/native.go`); the import API
+recognises `mindmax-native.json` at the root or in one top-level folder, and refuses an unsupported format version.
+
+- It runs on the import manifest (kind `native`, migration 0014): resumable, roll-back-able like a Markdown import, with a report note.
+- Notes, meetings and files get **new IDs** derived from the import and the archived ID, so an archive restores into the account it came from without colliding, and a resumed restore creates nothing twice. Hierarchy is kept (a parent missing from the archive makes the note top level).
+- `#note=` links and meeting blocks are rewritten to the new IDs; a link to a note not in the archive keeps its text and is reported.
+- Each note's history is replayed oldest first as ordinary revisions, then the current document, in one transaction per note. Restored versions carry the time of the restore, not their original time; versions this server rejects are skipped and reported.
+- Meetings come back with transcript and minutes (never audio); their minutes notes are treated as edited, so regenerating makes a new note instead of overwriting.
+- Every entry is checked against the manifest checksum; a missing or altered note or file is left out and reported.
+
+Tested in `TestExportRoundTripIntegration` (restore into another account and into the same account).
+
 ## Not built
 
-- Importing the native archive (restore into Mindmax with IDs and history); a per-note or per-folder export.
+- A per-note or per-folder export; keeping original version timestamps on restore.
 - A reader for `mindmax-export.json` on import (a Markdown import ignores it); tables wider than 8 columns and merged cells flatten as in the web exporter.
 - Large accounts are built in one request and attachments are buffered one at a time (25 MiB max); there is no background job or progress.
 - Not exercised in the Mac app (the download uses the web view).

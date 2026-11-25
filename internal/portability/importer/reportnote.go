@@ -38,6 +38,12 @@ var kindMeaning = map[string]string{
 	"not-converted":        "A file whose content could not be converted; the note was left empty.",
 	"missing-file":         "A planned file was not in the zip.",
 	"edited-during-import": "The note changed while importing, so its content was not replaced.",
+	"history-restored":     "Earlier versions of the note were restored into its history (with the time of the restore).",
+	"history-skipped":      "Earlier versions this server does not accept were left out of the note's history.",
+	"meeting-restored":     "A meeting's transcript and minutes were restored; its audio is not in archives.",
+	"meeting-unreadable":   "A meeting in the archive could not be read.",
+	"checksum-mismatch":    "A file in the archive is missing or does not match its checksum; it was left out.",
+	"archive-entry-lost":   "A note in the archive is missing or altered and was not restored.",
 }
 
 func reportCell(s string) string {
@@ -96,7 +102,7 @@ func plural(n int, one, many string) string {
 // stay in the report but do not count as needing review.
 var informational = map[string]bool{
 	"image-not-inline": true, "file-link": true, "embed": true, "note-embed": true,
-	"remote-image": true, "front-matter": true,
+	"remote-image": true, "front-matter": true, "history-restored": true, "meeting-restored": true,
 }
 
 // needsReview counts the occurrences a person may want to look at.

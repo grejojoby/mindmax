@@ -267,8 +267,11 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p identity.Prin
 	for i, af := range arc.Files {
 		paths[i] = af.Path
 	}
-	if len(markdown.NewPlan(paths).Items) == 0 {
-		fail(w, 422, "no_markdown", "The zip contains no Markdown files.")
+	if _, nativeErr := findNative(arc); nativeErr != nil && !errors.Is(nativeErr, errNotNative) {
+		fail(w, 422, "archive_rejected", "This complete archive cannot be restored: "+nativeErr.Error()+".")
+		return
+	} else if nativeErr != nil && len(markdown.NewPlan(paths).Items) == 0 {
+		fail(w, 422, "no_markdown", "The zip contains no Markdown files and is not a Mindmax complete archive.")
 		return
 	}
 	if err = os.Rename(tmp.Name(), h.zipPath(id)); err != nil {
