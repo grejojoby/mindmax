@@ -1,0 +1,38 @@
+# Tasks contract
+
+A task is a `taskItem` inside a note ([notes contract](notes-contract.md)). The Tasks view is an index
+derived from those items; there is no second copy and no tasks table. Design:
+[tasks-storyboard.md](design/tasks-storyboard.md).
+
+## API (`/api/v1/tasks`, session required, scoped to the member's workspace)
+
+- `GET /api/v1/tasks` → `{tasks, truncated}`. Every task item in every live (not trashed) note, most recently
+  changed note first, items in document order. Capped at 2000 (`truncated`). Each task:
+  `noteId, noteTitle, noteRevision, itemId, text, checked, owner, due` (`owner`/`due` are `null` when unset;
+  `text` is the item's text on one line, at most 500 characters).
+- `POST /api/v1/tasks` `{text, destination?, date?}` → 201 `{task}`. `text` is 1–500 characters after
+  collapsing whitespace. `destination` is `shared` (default: the top-level note titled **Tasks**, created
+  on first use) or `today` (a child of the Tasks note titled `Tasks · 25 Nov 2026`; `date` is the person's
+  local `YYYY-MM-DD`, so the server never guesses a time zone). The item is appended to the note's last task
+  list. 409 `conflict` if the note kept changing during three attempts.
+- `PATCH /api/v1/tasks/{noteId}/{itemId}` `{revision, checked?, owner?, due?}` → 200 `{task}`. `revision` must be
+  the note's current revision (409 `conflict` otherwise; nothing is changed). `owner`/`due` absent = unchanged,
+  `null` = cleared, a string = set (validated like the schema: owner 1–100 trimmed characters, due a real
+  date; 422 otherwise). The write is a normal revision-checked note write: it snapshots history, bumps the
+  revision, enters the change feed, and raises the note to schema version 3 when owner/due are used.
+
+Errors are `{code, error}`; codes: `unauthorized, invalid, not_found, conflict, method, unavailable`.
+
+## Web
+
+`web/src/tasks/`: **Tasks** in the sidebar. Closed tasks are hidden immediately; the **Show closed tasks** switch,
+the destination and the grouping (note or due date) are remembered per device. Changes run one at a time so
+each carries the latest revision. A conflict refreshes the list and shows "This note changed".
+
+## Not built yet
+
+- **Offline:** the view needs a connection (it says so). The storyboard asks for offline toggling; that needs the
+  task index in the device store and queued item changes in the outbox.
+- **Meeting action items:** appear only as checkboxes until P4.6 extracts structured items.
+- **Project grouping and destination:** needs Projects (P7).
+- The Tasks note can be created twice if two devices add the very first task at the same moment.

@@ -18,7 +18,7 @@ Start with [the visual gallery and storyboard](index.html). It is a local review
 - [Device notes and offline mockup](offline.html) and [storyboard](offline-storyboard.md)
 - [Meetings in notes storyboard (web)](meetings-storyboard.md) — **awaiting review**; no mockup image yet; replaces the earlier separate-Meetings-area version
 - [Import Markdown folders storyboard (web, inherited by macOS)](import-storyboard.md) — **approved**; built in Settings; no mockup image yet
-- [Tasks view storyboard (web, inherited by macOS)](tasks-storyboard.md) — **awaiting review**; no mockup image yet; nothing built
+- [Tasks view storyboard (web, inherited by macOS)](tasks-storyboard.md) — built in the web app, **awaiting review**; no mockup image yet
 
 The five images are separate full-size references. Generated navigation/type variations are corrected in the design system. The storyboard covers first-release journeys and a separate future Projects flow: project → nested notes and meetings → scoped search.
 

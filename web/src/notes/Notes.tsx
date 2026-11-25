@@ -33,6 +33,7 @@ import {
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 const AiSettings = lazy(() => import("../meetings/AiSettings").then(m => ({ default: m.AiSettings })));
+const TasksView = lazy(() => import("../tasks/TasksView").then(m => ({ default: m.TasksView })));
 const ImportSettings = lazy(() => import("../imports/ImportSettings").then(m => ({ default: m.ImportSettings })));
 const id = () => crypto.randomUUID();
 const attachmentWarning = 'Retry or discard the pending attachment before leaving this note.';
@@ -84,10 +85,11 @@ export function Notes({
     [error, setError] = useState(""),
     [conflict, setConflict] = useState<Note | null>(null),
     [drawer, setDrawer] = useState(false),
-    [area, setArea] = useState<"notes" | "settings">("notes"),
-    [settingsVisited, setSettingsVisited] = useState(false);
+    [area, setArea] = useState<"notes" | "settings" | "tasks">("notes"),
+    [settingsVisited, setSettingsVisited] = useState(false),
+    [tasksVisited, setTasksVisited] = useState(false);
   const recordingMeeting = useSyncExternalStore(watchSessions, recordingActive);
-  const showArea = (next: "notes" | "settings") => { if (next === "settings") setSettingsVisited(true); setArea(next); setDrawer(false); };
+  const showArea = (next: "notes" | "settings" | "tasks") => { if (next === "settings") setSettingsVisited(true); if (next === "tasks") setTasksVisited(true); setArea(next); setDrawer(false); };
   const openImport = () => {
     showArea("settings");
     // The import section loads lazily; wait for its heading, then move focus there.
@@ -755,6 +757,7 @@ export function Notes({
             localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} />
         </fieldset>
         <div className="notes-sidebar-footer">
+          <button type="button" className="recovery-sidebar" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("tasks")}>Tasks</button>
           <button type="button" className="recovery-sidebar" aria-current={area === "settings" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("settings")}>Settings{recordingMeeting ? " · ● Recording" : ""}</button>
           {!remoteBlocked && <button type="button" className="recovery-sidebar" onClick={() => showRecovery('trash')}>Trash</button>}
           <div className="notes-account">
@@ -784,6 +787,15 @@ export function Notes({
         </header>
         <main tabIndex={-1} className="notes-page meetings-page">
           <Suspense fallback={<p role="status">Loading settings…</p>}><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} /></Suspense>
+        </main>
+      </section>}
+      {tasksVisited && <section className="notes-main" hidden={area !== "tasks"} aria-label="Tasks">
+        <header className="notes-top">
+          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={() => setDrawer(!drawer)}>☰</button>
+          <span>Tasks</span>
+        </header>
+        <main tabIndex={-1} className="notes-page">
+          <Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} openNote={id => meetingHost.openNote(id)} /></Suspense>
         </main>
       </section>}
       <section className="notes-main" hidden={area !== "notes"}>

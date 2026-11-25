@@ -1,6 +1,6 @@
 # Tasks view — storyboard (web, inherited by macOS)
 
-25 November 2026 · **Status: awaiting review** (open questions answered 25 November 2026; see Decisions). Written before any UI, as AGENTS.md requires. Text only; reuses the
+25 November 2026 · **Status: built (web), awaiting review** (open questions answered 25 November 2026; see Decisions). Written before any UI, as AGENTS.md requires. Text only; reuses the
 existing sidebar, tokens and 720 px column ([design system](design-system.md)).
 
 ## Requirement
@@ -73,3 +73,11 @@ and “Marked open”; focus stays on the toggled row; all controls reachable by
 ## Still open
 
 Nothing. The storyboard awaits your final review before any build.
+
+## Build notes (25 November 2026)
+
+Built as written, checked in a browser: quick-add to Tasks and Today, closing hides at once with a live
+announcement, owner and due date editable on each row. Differences from this storyboard: the view needs a
+connection (offline toggling is not built; see [tasks-contract.md](../tasks-contract.md)), and the conflict row links
+to nothing special: the list refreshes and an alert reads "This note changed". Meeting action items and
+project grouping wait for P4.6 and P7.
