@@ -5,7 +5,7 @@ import { checkChoice, progressText, summaryText, stateLabel, failureText, UNDO_C
 
 const id = '33333333-3333-4333-8333-333333333333';
 const status = { id, sourceName: 'vault.zip', state: 'running', queued: true, createdAt: '2026-11-24T09:00:00Z', updatedAt: '2026-11-24T09:00:00Z', total: 0, created: 0, converted: 0 };
-const done = { ...status, state: 'done', queued: false, total: 4, created: 4, converted: 4, report: { importId: id, reportNoteId: '44444444-4444-4444-8444-444444444444', firstNoteId: '55555555-5555-4555-8555-555555555555', notes: 4, folders: 1, converted: 4, attached: 1, counts: { 'unresolved-link': 2, 'image-not-inline': 1 }, skipped: [{ path: 'a', reason: 'tool-folder' }] } };
+const done = { ...status, state: 'done', queued: false, total: 4, created: 4, converted: 4, report: { importId: id, reportNoteId: '44444444-4444-4444-8444-444444444444', firstNoteId: '55555555-5555-4555-8555-555555555555', notes: 4, folders: 1, converted: 4, attached: 1, counts: { 'unresolved-link': 2, 'image-not-inline': 1 }, needsReview: 2, skipped: [{ path: 'a', reason: 'tool-folder' }] } };
 const reply = (body, code = 200) => async () => Response.json(body, { status: code });
 
 test('status parsing accepts the server shape and rejects anything else', () => {
@@ -78,8 +78,8 @@ test('status text names each step in words', () => {
   assert.equal(progressText({ ...status, queued: false, total: 40, created: 12 }), 'Creating notes 12 of 40');
   assert.equal(progressText({ ...status, queued: false, total: 40, created: 40, converted: 7 }), 'Filling in notes 7 of 40');
   assert.equal(progressText(parseStatus(done)), '');
-  assert.equal(summaryText(parseStatus(done)), 'Imported 4 notes · 3 items need review');
-  assert.equal(summaryText(parseStatus({ ...done, report: { ...done.report, notes: 1, counts: {} } })), 'Imported 1 note · nothing needs review');
+  assert.equal(summaryText(parseStatus(done)), 'Imported 4 notes · 2 items need review');
+  assert.equal(summaryText(parseStatus({ ...done, report: { ...done.report, notes: 1, counts: {}, needsReview: 0 } })), 'Imported 1 note · nothing needs review');
   assert.deepEqual(['running', 'done', 'failed', 'rolled-back'].map(state => stateLabel({ ...parseStatus(status), queued: false, total: 1, state })), ['Importing', 'Done', 'Stopped', 'Undone']);
   assert.match(failureText('upload_missing', ''), /zip was removed/);
   assert.match(failureText('interrupted', ''), /will not create a duplicate/);

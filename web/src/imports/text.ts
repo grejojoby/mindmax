@@ -23,7 +23,7 @@ export function progressText(s: ImportStatus): string {
 export function summaryText(s: ImportStatus): string {
   const r = s.report;
   if (!r) return 'Import finished.';
-  const review = Object.values(r.counts).reduce((a, b) => a + b, 0);
+  const review = r.needsReview;
   const notes = `${r.notes} ${r.notes === 1 ? 'note' : 'notes'}`;
   return `Imported ${notes} · ${review === 0 ? 'nothing needs review' : `${review} ${review === 1 ? 'item needs' : 'items need'} review`}`;
 }

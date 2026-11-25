@@ -92,22 +92,45 @@ func plural(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
+// informational findings describe how Mindmax represented content that converted as intended. They
+// stay in the report but do not count as needing review.
+var informational = map[string]bool{
+	"image-not-inline": true, "file-link": true, "embed": true, "note-embed": true,
+	"remote-image": true, "front-matter": true,
+}
+
+// needsReview counts the occurrences a person may want to look at.
+func needsReview(counts map[string]int) int {
+	n := 0
+	for k, c := range counts {
+		if !informational[k] {
+			n += c
+		}
+	}
+	return n
+}
+
 // reportNote returns the title and document for a finished import.
 func reportNote(sourceName string, rep *Report) (string, json.RawMessage, error) {
-	needs := 0
-	for _, n := range rep.Counts {
-		needs += n
-	}
+	needs := needsReview(rep.Counts)
 	blocks := []any{
 		para(fmt.Sprintf("%s imported from %s (%s, %s). %s.",
 			plural(rep.Notes, "note", "notes"), sourceName, plural(rep.Folders, "folder", "folders"),
 			plural(rep.Attached, "attached file", "attached files"), plural(needs, "item needs review", "items need review"))),
 		para("Original files were not changed. To undo this import, use Undo import in Settings; it moves exactly these notes to Trash."),
 	}
-	if len(rep.Counts) > 0 {
-		kinds := make([]string, 0, len(rep.Counts))
+	for _, section := range []struct {
+		title string
+		info  bool
+	}{{"What needs review", false}, {"Changed on import", true}} {
+		kinds := []string{}
 		for k := range rep.Counts {
-			kinds = append(kinds, k)
+			if informational[k] == section.info {
+				kinds = append(kinds, k)
+			}
+		}
+		if len(kinds) == 0 {
+			continue
 		}
 		sort.Slice(kinds, func(i, j int) bool {
 			if rep.Counts[kinds[i]] != rep.Counts[kinds[j]] {
@@ -123,7 +146,7 @@ func reportNote(sourceName string, rep *Report) (string, json.RawMessage, error)
 			}
 			rows = append(rows, []string{meaning, fmt.Sprint(rep.Counts[k])})
 		}
-		blocks = append(blocks, heading("What needs review"), table([]string{"Finding", "Count"}, rows))
+		blocks = append(blocks, heading(section.title), table([]string{"Finding", "Count"}, rows))
 	}
 	if len(rep.Entries) > 0 {
 		rows := [][]string{}

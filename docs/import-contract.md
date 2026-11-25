@@ -116,6 +116,7 @@ client (including the upload transport) and status text. The macOS app inherits 
 
 ## Still to build
 
-1. Entry points other than Settings; separating informational findings from ones that need review.
+1. A Notes-menu entry point (there is no Notes menu yet). Done: the empty-workspace button, and `needsReview`
+   (non-informational findings only) in the report; the report note has a separate "Changed on import" table.
 2. Representative vault fixtures and a scripted end-to-end browser check; wire `#note=` link navigation in the
    editor (web and macOS); verify the zip picker in the Mac app.

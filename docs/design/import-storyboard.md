@@ -93,6 +93,7 @@ web view, record it in [parity](../parity.md) the same day.
 
 ## Implementation notes (24 November 2026)
 
-Built as a section of the Settings page below AI settings (`web/src/imports/`). Entry points other than Settings (the
-empty-workspace button and the Notes menu) are not built yet. "Needs review" counts every finding, including
-informational ones such as "images are attached instead of shown inline"; separating them is future work.
+Built as a section of the Settings page below AI settings (`web/src/imports/`). Entry points: Settings, and the empty-workspace **Import notes** button (opens Settings and moves focus to the
+Import heading). The Notes-menu item is not built (the app has no Notes menu yet). "Needs review" excludes
+informational findings (images/files/embeds attached instead of inline, remote images, unused front matter); the
+report note lists those separately under **Changed on import**.

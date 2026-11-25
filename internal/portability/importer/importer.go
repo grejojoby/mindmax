@@ -64,6 +64,7 @@ type Report struct {
 	Attached     int               `json:"attached"`
 	Skipped      []archive.Skipped `json:"skipped,omitempty"`
 	Counts       map[string]int    `json:"counts,omitempty"` // warning kind -> occurrences
+	NeedsReview  int               `json:"needsReview"`      // occurrences that are not informational
 	Entries      []Entry           `json:"entries,omitempty"`
 	Truncated    bool              `json:"truncated,omitempty"`
 }
@@ -421,6 +422,7 @@ func (im *Importer) finish(ctx context.Context, p identity.Principal, importID s
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	rep.NeedsReview = needsReview(rep.Counts)
 	if err := im.Pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_attachments a WHERE a.note_id IN (SELECT note_id FROM public.mindmax_import_items WHERE import_id=$1 AND note_id IS NOT NULL)`, importID).Scan(&rep.Attached); err != nil {
 		return nil, err
 	}

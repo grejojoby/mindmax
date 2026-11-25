@@ -5,7 +5,7 @@
 export type ImportState = 'running' | 'done' | 'failed' | 'rolled-back';
 export type Report = {
   importId: string; reportNoteId: string; firstNoteId: string; notes: number; folders: number; converted: number; attached: number;
-  counts: Record<string, number>; skippedCount: number;
+  counts: Record<string, number>; needsReview: number; skippedCount: number;
 };
 export type ImportStatus = {
   id: string; sourceName: string; state: ImportState; queued: boolean; createdAt: string; updatedAt: string;
@@ -34,6 +34,7 @@ function reportOf(v: unknown): Report | null {
   return {
     importId: str(v.importId) ? v.importId : '', reportNoteId: uuid(v.reportNoteId) ? v.reportNoteId : '', firstNoteId: uuid(v.firstNoteId) ? v.firstNoteId : '',
     notes: v.notes, folders: v.folders, converted: v.converted, attached: v.attached, counts,
+    needsReview: num(v.needsReview) ? v.needsReview : Object.values(counts).reduce((a, b) => a + b, 0),
     skippedCount: Array.isArray(v.skipped) ? v.skipped.length : 0,
   };
 }

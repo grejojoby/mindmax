@@ -36,3 +36,13 @@ func TestSweepRemovesOnlyExpiredUnneededFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestNeedsReviewIgnoresInformationalFindings(t *testing.T) {
+	counts := map[string]int{"unresolved-link": 2, "image-not-inline": 5, "front-matter": 1, "asset-missing": 1}
+	if got := needsReview(counts); got != 3 {
+		t.Fatalf("needsReview = %d, want 3", got)
+	}
+	if got := needsReview(nil); got != 0 {
+		t.Fatalf("needsReview(nil) = %d", got)
+	}
+}

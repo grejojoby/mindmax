@@ -88,6 +88,16 @@ export function Notes({
     [settingsVisited, setSettingsVisited] = useState(false);
   const recordingMeeting = useSyncExternalStore(watchSessions, recordingActive);
   const showArea = (next: "notes" | "settings") => { if (next === "settings") setSettingsVisited(true); setArea(next); setDrawer(false); };
+  const openImport = () => {
+    showArea("settings");
+    // The import section loads lazily; wait for its heading, then move focus there.
+    let tries = 0;
+    const focus = () => {
+      const h = document.querySelector<HTMLElement>(".im-title");
+      if (h) { h.scrollIntoView?.({ block: "start" }); h.focus(); } else if (++tries < 40) setTimeout(focus, 50);
+    };
+    setTimeout(focus, 0);
+  };
   const settingsApi = useRef(meetingsApi()).current;
   const writer = useDeviceWriter();
   const device = useDeviceNotes(profile, writer.ready);
@@ -821,6 +831,7 @@ export function Notes({
               <h1>Choose a note.</h1>
               <p>Open a note from the sidebar or create a new one.</p>
               <button onClick={create} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>New note</button>
+              <button type="button" onClick={openImport} disabled={remoteBlocked}>Import notes</button>
             </div>
           ) : (
             <>
