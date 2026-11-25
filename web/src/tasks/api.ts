@@ -54,8 +54,9 @@ export function tasksApi(fetcher: typeof fetch = fetch) {
       if (tasks.some(t => t === null)) throw bad();
       return { tasks: tasks as Task[], truncated: body.truncated === true };
     },
-    async add(text: string, destination: Destination, date: string): Promise<Task> {
-      return one(await call('/api/v1/tasks', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ text, destination, date }) }, fetcher));
+    // `id` makes a replay idempotent: the server returns the task it already made for that id.
+    async add(text: string, destination: Destination, date: string, id?: string): Promise<Task> {
+      return one(await call('/api/v1/tasks', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ text, destination, date, ...(id ? { id } : {}) }) }, fetcher));
     },
     async update(t: Task, change: Change): Promise<Task> {
       return one(await call(`/api/v1/tasks/${t.noteId}/${t.itemId}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ revision: t.noteRevision, ...change }) }, fetcher));

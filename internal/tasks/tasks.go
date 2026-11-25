@@ -294,6 +294,7 @@ type addInput struct {
 	Text        string `json:"text"`
 	Destination string `json:"destination"` // "shared" (default) or "today"
 	Date        string `json:"date"`        // YYYY-MM-DD, the person's local day, for "today"
+	ID          string `json:"id"`          // optional client-chosen item id: a replayed add returns the task it already made
 }
 
 func cleanText(s string) (string, bool) {
@@ -304,8 +305,11 @@ func cleanText(s string) (string, bool) {
 	return s, true
 }
 
-func newItem(text string) node {
-	return node{"type": "taskItem", "attrs": node{"id": notes.NewID(), "checked": false}, "content": []any{
+func newItem(text, id string) node {
+	if id == "" {
+		id = notes.NewID()
+	}
+	return node{"type": "taskItem", "attrs": node{"id": id, "checked": false}, "content": []any{
 		node{"type": "paragraph", "attrs": node{"id": notes.NewID()}, "content": []any{node{"type": "text", "text": text}}},
 	}}
 }
@@ -334,6 +338,20 @@ func (h *Handler) add(w http.ResponseWriter, r *http.Request, p identity.Princip
 		failure(w, 422, "invalid", "A task needs 1 to 500 characters of text.")
 		return
 	}
+	if in.ID != "" {
+		in.ID = strings.ToLower(in.ID)
+		if !validUUID(in.ID) {
+			failure(w, 422, "invalid", "The task id is not valid.")
+			return
+		}
+		if t, found, err := h.existing(r.Context(), p, in.ID); err != nil {
+			unavailable(w)
+			return
+		} else if found {
+			reply(w, 200, map[string]any{"task": t})
+			return
+		}
+	}
 	title := sharedTitle
 	parentTitle := ""
 	switch in.Destination {
@@ -352,7 +370,7 @@ func (h *Handler) add(w http.ResponseWriter, r *http.Request, p identity.Princip
 	ctx := r.Context()
 	var task Task
 	for attempt := 0; attempt < 3; attempt++ {
-		t, done, err := h.addOnce(ctx, p, parentTitle, title, newItem(text))
+		t, done, err := h.addOnce(ctx, p, parentTitle, title, newItem(text, in.ID))
 		if err != nil {
 			unavailable(w)
 			return
@@ -364,6 +382,38 @@ func (h *Handler) add(w http.ResponseWriter, r *http.Request, p identity.Princip
 		}
 	}
 	failure(w, 409, "conflict", "The Tasks note changed while adding. Try again.")
+}
+
+// existing finds a live task item with this id, so a retried add after a lost reply changes nothing.
+func (h *Handler) existing(ctx context.Context, p identity.Principal, itemID string) (Task, bool, error) {
+	rows, err := h.pool.Query(ctx, `SELECT id::text,title,revision,content FROM public.mindmax_notes WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2 AND content::text LIKE '%'||$3||'%'`, p.UserID, p.WorkspaceID, itemID)
+	if err != nil {
+		return Task{}, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, title string
+		var rev int64
+		var raw []byte
+		if err := rows.Scan(&id, &title, &rev, &raw); err != nil {
+			return Task{}, false, err
+		}
+		var doc node
+		if json.Unmarshal(raw, &doc) != nil {
+			continue
+		}
+		var found *Task
+		walk(doc, func(item node) {
+			if str(attrs(item)["id"]) == itemID {
+				t := taskOf(id, title, rev, item)
+				found = &t
+			}
+		})
+		if found != nil {
+			return *found, true, nil
+		}
+	}
+	return Task{}, false, rows.Err()
 }
 
 // findOrCreate returns the live note with this title under parent (top level when parent is ""),

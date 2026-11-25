@@ -33,8 +33,11 @@ each carries the latest revision. A conflict refreshes the list and shows "This 
 
 With device notes enabled, the view offline lists the tasks in the notes cached on this device (`web/src/tasks/device.ts`)
 and says "Showing this device's copy". Ticking, owner and due date edit the cached note and mark it as an unsent edit;
-the existing note outbox then saves it with the revision check, so conflicts behave exactly as for note edits. Adding a task
-needs a connection. The note open in the editor and any note in conflict are left out (the editor owns the former).
+the existing note outbox then saves it with the revision check, so conflicts behave exactly as for note edits. Adding a task offline queues it on the
+device (listed under "Waiting to sync"); when the connection returns the queue is sent oldest first. Each queued task carries a
+client-chosen `id` (optional `id` on POST /api/v1/tasks, used as the task item id), so a send whose reply was lost returns the
+task already made (200) instead of a second one. A refused task (400/422) is dropped; a network failure keeps the rest and retries
+when the connection state changes. The note open in the editor and any note in conflict are left out (the editor owns the former).
 Only cached notes appear, so offline the list may be shorter than online. Back online the list reloads from the server
 when the view is opened; an edit not yet synced shows after the outbox has saved it. Not exercised in a real offline browser yet.
 

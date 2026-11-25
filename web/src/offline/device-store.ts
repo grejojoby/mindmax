@@ -365,6 +365,7 @@ export async function clearProfile(scope: string): Promise<void> {
     await request(tx.objectStore('profiles').delete(scope));
     await request(tx.objectStore('meta').delete(['syncCursor', scope]));
     await request(tx.objectStore('meta').delete(['syncDeferred', scope]));
+    await request(tx.objectStore('meta').delete(['taskQueue', scope]));
     if (await lastScope(tx) === scope) await request(tx.objectStore('meta').delete('lastProfile'));
   });
 }
@@ -595,4 +596,38 @@ export async function conflictRecordSave(scope: string, noteID: string, payload:
   const record = await updateRecord(scope, noteID, current => conflictRecordState(current, receipt, conflict));
   if (!record) throw fail();
   return record;
+}
+
+// Tasks typed while offline wait here until the server takes them (see web/src/tasks/queue.ts).
+export type QueuedTask = { id: string; text: string; destination: 'shared' | 'today'; date: string };
+export const MAX_QUEUED_TASKS = 200;
+export function validQueue(value: unknown): QueuedTask[] {
+  if (!Array.isArray(value) || value.length > MAX_QUEUED_TASKS) throw fail('Stored queued tasks are invalid.');
+  const seen = new Set<string>();
+  for (const q of value) {
+    if (!object(q) || !uuid(q.id) || seen.has(q.id) || typeof q.text !== 'string' || !q.text.trim() || Array.from(q.text).length > 500 ||
+        (q.destination !== 'shared' && q.destination !== 'today') || typeof q.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(q.date)) throw fail('Stored queued tasks are invalid.');
+    exact(q, ['id', 'text', 'destination', 'date']);
+    seen.add(q.id);
+  }
+  return value as QueuedTask[];
+}
+export async function readTaskQueue(scope: string): Promise<QueuedTask[]> {
+  validateScope(scope);
+  return transaction('readonly', async tx => {
+    await requireProfile(tx, scope);
+    const value: unknown = await request(tx.objectStore('meta').get(['taskQueue', scope]));
+    return value === undefined ? [] : validQueue(value);
+  });
+}
+/** Changes the queue inside one transaction so two changes cannot lose each other. */
+export async function updateTaskQueue(scope: string, change: (queue: QueuedTask[]) => QueuedTask[]): Promise<QueuedTask[]> {
+  validateScope(scope);
+  return transaction('readwrite', async tx => {
+    await requireProfile(tx, scope);
+    const value: unknown = await request(tx.objectStore('meta').get(['taskQueue', scope]));
+    const next = validQueue(change(value === undefined ? [] : validQueue(value)));
+    await request(tx.objectStore('meta').put(next, ['taskQueue', scope]));
+    return next;
+  });
 }

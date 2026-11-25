@@ -15,6 +15,9 @@ import { meetingsApi } from "../meetings/api";
 import { recordingActive, watchSessions } from "../meetings/session";
 import { schemaVersionFor, withoutEmptyTaskAttrs } from "./schema-version";
 import { changeRecord, tasksFromRecords } from "../tasks/device";
+import { flushQueue, newQueued } from "../tasks/queue";
+import { tasksApi } from "../tasks/api";
+import { readTaskQueue, updateTaskQueue, type QueuedTask } from "../offline/device-store";
 import { SlashMenu } from './SlashMenu';
 import { Attachments } from './Attachments';
 import { Recovery, type RecoveryProps } from './Recovery';
@@ -135,8 +138,35 @@ export function Notes({
   const updateConflict = (value: Note | null) => { conflictRef.current = value; setConflict(value); };
   // Offline Tasks edit the cached note (never the one open in the editor); the note outbox syncs them.
   const deviceTasksReady = !!profile && writer.ready && !pending && !accountLocked && !deviceAction;
+  const taskApi = useRef(tasksApi()).current;
+  const [taskQueue, setTaskQueue] = useState<QueuedTask[]>([]);
+  const [tasksReload, setTasksReload] = useState(0);
+  const flushing = useRef(false);
+  useEffect(() => {
+    if (!profile || !writer.ready) { setTaskQueue([]); return; }
+    let live = true;
+    void readTaskQueue(profile.scope).then(q => { if (live) setTaskQueue(q); }).catch(() => {});
+    return () => { live = false; };
+  }, [profile?.scope, writer.ready]);
+  // Back online: send tasks added offline, then reload the list.
+  useEffect(() => {
+    if (!profile || !writer.ready || localMode || sessionPaused || accountLocked || flushing.current || taskQueue.length === 0) return;
+    flushing.current = true;
+    const scope = profile.scope;
+    void (async () => {
+      try {
+        const result = await flushQueue(taskQueue, q => taskApi.add(q.text, q.destination, q.date, q.id), async id => setTaskQueue(await updateTaskQueue(scope, list => list.filter(x => x.id !== id))), () => !live.current.remoteBlocked);
+        if (result.sent > 0) setTasksReload(n => n + 1);
+      } catch { /* the queue is kept; the next pass retries */ } finally { flushing.current = false; }
+    })();
+  }, [profile?.scope, writer.ready, localMode, sessionPaused, accountLocked, taskQueue.length]);
   const deviceTasks = {
     tasks: tasksFromRecords(device.records, current.current?.id ?? null),
+    queued: taskQueue,
+    add: async (text: string, destination: "shared" | "today", date: string) => {
+      if (!profile) return false;
+      try { setTaskQueue(await updateTaskQueue(profile.scope, list => [...list, newQueued(text, destination, date)])); return true; } catch { return false; }
+    },
     change: async (t: { noteId: string; itemId: string }, c: Parameters<typeof changeRecord>[2]) => {
       if (!profile || t.noteId === current.current?.id) return false;
       try {
@@ -811,7 +841,7 @@ export function Notes({
           <span>Tasks</span>
         </header>
         <main tabIndex={-1} className="notes-page">
-          <Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} device={deviceTasksReady ? deviceTasks : undefined} openNote={id => meetingHost.openNote(id)} /></Suspense>
+          <Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} device={deviceTasksReady ? deviceTasks : undefined} reloadKey={tasksReload} openNote={id => meetingHost.openNote(id)} /></Suspense>
         </main>
       </section>}
       <section className="notes-main" hidden={area !== "notes"}>

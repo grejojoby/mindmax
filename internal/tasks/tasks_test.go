@@ -201,4 +201,17 @@ func TestTasksAPIIntegration(t *testing.T) {
 	if code, _ = do("POST", "/api/v1/tasks", map[string]any{"text": "x", "destination": "today", "date": "nope"}, 0); code != 422 {
 		t.Fatalf("bad date: %d", code)
 	}
+	// A client-chosen id makes a replayed add (a lost reply) return the same task, not a second one.
+	const queued = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+	before := len(list(0))
+	if code, out := do("POST", "/api/v1/tasks", map[string]any{"text": "queued offline", "id": queued}, 0); code != 201 {
+		t.Fatalf("add with id: %d %v", code, out)
+	}
+	code, out = do("POST", "/api/v1/tasks", map[string]any{"text": "queued offline", "id": queued}, 0)
+	if code != 200 || out["task"].(map[string]any)["itemId"] != queued || len(list(0)) != before+1 {
+		t.Fatalf("replayed add: %d %v (tasks %d, want %d)", code, out, len(list(0)), before+1)
+	}
+	if code, _ = do("POST", "/api/v1/tasks", map[string]any{"text": "x", "id": "not-a-uuid"}, 0); code != 422 {
+		t.Fatalf("bad id: %d", code)
+	}
 }

@@ -78,5 +78,5 @@ Nothing. The storyboard awaits your final review before any build.
 
 Built as written, checked in a browser: quick-add to Tasks and Today, closing hides at once with a live
 announcement, owner and due date editable on each row. Differences from this storyboard: the view needs a
-connection to add tasks (offline toggling and editing work on the notes cached on this device; see [tasks-contract.md](../tasks-contract.md)), and the conflict row links
+connection only to see all tasks (adding, toggling and editing work on the notes cached on this device; see [tasks-contract.md](../tasks-contract.md)), and the conflict row links
 to nothing special: the list refreshes and an alert reads "This note changed". Meeting action items now arrive as task items from the minutes note (25 November 2026); project grouping waits for P7.
