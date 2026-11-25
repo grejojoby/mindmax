@@ -236,6 +236,19 @@ final class ServerURLTests: XCTestCase {
         XCTAssertFalse(ServerURL.sameOrigin(a, URL(string: "http://m.example.com")!))
         XCTAssertFalse(ServerURL.sameOrigin(a, URL(string: "https://evil.example.com")!))
     }
+
+    func testInAppNavigationKeepsFragmentLinksAndRefusesFilesAndOtherOrigins() {
+        let origin = URL(string: "http://127.0.0.1:9766")!
+        let note = "#note=10000000-0000-4000-8000-000000000001"
+        for ok in ["http://127.0.0.1:9766/\(note)", "http://127.0.0.1:9766/settings?x=1\(note)", "about:blank",
+                   "blob:http://127.0.0.1:9766/abc", "data:text/plain,hi"] {
+            XCTAssertTrue(ServerURL.allowsInApp(URL(string: ok)!, origin: origin), ok)
+        }
+        // A dropped file that the page does not handle would navigate to a file URL; it must be refused.
+        for bad in ["file:///Users/someone/vault.zip", "https://evil.example.com/\(note)", "http://127.0.0.1:1/"] {
+            XCTAssertFalse(ServerURL.allowsInApp(URL(string: bad)!, origin: origin), bad)
+        }
+    }
 }
 
 final class BridgePayloadTests: XCTestCase {

@@ -29,6 +29,13 @@ public enum ServerURL {
             && (a.port ?? defaultPort(a)) == (b.port ?? defaultPort(b))
     }
 
+    /// Whether the web view may load `url` itself: the configured origin (any path, query or
+    /// fragment, so in-page links such as `#note=<id>` stay in the app) plus the inert schemes the
+    /// web app uses for generated files. Everything else is handed off or refused.
+    public static func allowsInApp(_ url: URL, origin: URL) -> Bool {
+        ["about", "blob", "data"].contains(url.scheme?.lowercased() ?? "") || sameOrigin(url, origin)
+    }
+
     private static func defaultPort(_ u: URL) -> Int { u.scheme?.lowercased() == "https" ? 443 : 80 }
 
     private static func looksLoopback(_ s: String) -> Bool {

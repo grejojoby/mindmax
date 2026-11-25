@@ -137,7 +137,7 @@ struct WebView: NSViewRepresentable {
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             if action.shouldPerformDownload { decisionHandler(.download); return }
             guard let url = action.request.url else { decisionHandler(.cancel); return }
-            if url.scheme == "about" || url.scheme == "blob" || url.scheme == "data" || ServerURL.sameOrigin(url, origin) {
+            if ServerURL.allowsInApp(url, origin: origin) {
                 decisionHandler(.allow)
             } else {
                 if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme ?? "") {

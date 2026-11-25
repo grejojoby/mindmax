@@ -118,5 +118,11 @@ client (including the upload transport) and status text. The macOS app inherits 
 
 1. A Notes-menu entry point (there is no Notes menu yet). Done: the empty-workspace button, and `needsReview`
    (non-informational findings only) in the report; the report note has a separate "Changed on import" table.
-2. Done: a representative Obsidian-style vault in `internal/portability/markdown/testdata/vault` with a test (`vault_test.go`). Still to build: the scripted end-to-end browser check; `#note=` link navigation is wired in the web
-   editor (a click opens the note; not yet checked in a browser or the Mac app); verify the zip picker in the Mac app.
+2. Done: a representative Obsidian-style vault in `internal/portability/markdown/testdata/vault` with a test (`vault_test.go`), and
+   `scripts/import_smoke.py`: it zips that vault (with `.obsidian`, which must be skipped), uploads it to a real server on a
+   disposable database and checks status, counts, hierarchy, the report note, `needsReview`, that every `#note=` link target
+   exists, an idempotent retry of the upload, and rollback into Trash. Not covered there: a second account (the API has no
+   second-account bootstrap; cross-account refusal stays in the Go integration tests) and a browser click on a link.
+3. `#note=` link navigation is wired in the web editor (a click opens the note) but not yet checked in a browser. In the Mac app the
+   navigation policy allows same-origin URLs including fragments (unit-tested), the file picker is `runOpenPanelWith`, and a
+   dropped file reaches the page's drop handler; none of these has been exercised in the running app.
