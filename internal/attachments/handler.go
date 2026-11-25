@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -377,3 +378,7 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, p identity.Pr
 		_, _ = io.CopyBuffer(w, f, make([]byte, 32<<10))
 	}
 }
+
+// OpenBlob opens a stored file by its storage key for a trusted in-process reader (the exporter);
+// callers must have already authorized the attachment row the key came from.
+func (h *Handler) OpenBlob(key string) (*os.File, error) { return h.store.open(key) }

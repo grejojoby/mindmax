@@ -23,6 +23,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/navigation"
 	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/grejojoby/mindmax/internal/portability/export"
 	"github.com/grejojoby/mindmax/internal/portability/importer"
 	"github.com/grejojoby/mindmax/internal/recovery"
 	"github.com/grejojoby/mindmax/internal/syncfeed"
@@ -163,6 +164,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	meetingRoutes := meetingHandler.Routes(api.RequireSession, api.RequireFileSession)
 	apiRoutes.Handle("/api/v1/meetings", meetingRoutes)
 	apiRoutes.Handle("/api/v1/meetings/", meetingRoutes)
+	exportRoutes := api.RequireFileSession(&export.Handler{Exporter: &export.Exporter{Pool: store.IdentityPool(), Blob: func(key string) (io.ReadCloser, error) { return fileHandler.OpenBlob(key) }}})
+	apiRoutes.Handle("/api/v1/exports/markdown", exportRoutes)
 	importHandler, err := importer.NewHandler(&importer.Importer{Pool: store.IdentityPool(), Attachments: fileHandler}, dataDir)
 	if err != nil {
 		fmt.Fprintln(output, "Import storage is unavailable. Check MINDMAX_DATA_DIR permissions and available space.")
