@@ -434,6 +434,11 @@ func (h *Handler) addOnce(ctx context.Context, p identity.Principal, parentTitle
 		return zero, false, err
 	}
 	defer tx.Rollback(ctx)
+	// One add at a time per account: two first-ever adds (say, two devices flushing offline queues) would
+	// otherwise both find no Tasks note and each create one. The lock is released at commit or rollback.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('mindmax-tasks-add:'||$1::text||':'||$2::text, 0))`, p.UserID, p.WorkspaceID); err != nil {
+		return zero, false, err
+	}
 	parentID := ""
 	if parentTitle != "" || title == sharedTitle {
 		// The shared note: find it, or create it holding the new item.

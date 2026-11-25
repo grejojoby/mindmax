@@ -5,10 +5,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -200,6 +202,21 @@ func TestTasksAPIIntegration(t *testing.T) {
 	}
 	if code, _ = do("POST", "/api/v1/tasks", map[string]any{"text": "x", "destination": "today", "date": "nope"}, 0); code != 422 {
 		t.Fatalf("bad date: %d", code)
+	}
+	// Concurrent first adds to a day note must make exactly one Tasks note and one day note.
+	var wg sync.WaitGroup
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			do("POST", "/api/v1/tasks", map[string]any{"text": fmt.Sprintf("race %d", i), "destination": "today", "date": "2027-01-02"}, 1)
+		}(i)
+	}
+	wg.Wait()
+	var shared, day int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE title='Tasks' AND parent_id IS NULL), count(*) FILTER (WHERE title LIKE 'Tasks · 2 Jan 2027') FROM public.mindmax_notes WHERE owner_id='user1' AND deleted_at IS NULL`).Scan(&shared, &day)
+	if shared != 1 || day != 1 {
+		t.Fatalf("concurrent adds made %d Tasks notes and %d day notes", shared, day)
 	}
 	// A client-chosen id makes a replayed add (a lost reply) return the same task, not a second one.
 	const queued = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"

@@ -41,8 +41,9 @@ when the connection state changes. The note open in the editor and any note in c
 Only cached notes appear, so offline the list may be shorter than online. Back online the list reloads from the server
 when the view is opened; an edit not yet synced shows after the outbox has saved it. Not exercised in a real offline browser yet.
 
+Adds run one at a time per account (a transaction advisory lock), so two devices adding the very first task together make one Tasks note, not two.
+
 ## Not built yet
 
 - **Meeting action items:** minutes write them as task items with owner and due date (see the [meeting contract](meeting-ai-contract.md)), so they appear here. Quality of the extracted owner/deadline is P4.6's gate. Regenerating minutes rewrites the list, so ticks on an unedited minutes note are lost; an edited note is never rewritten.
 - **Project grouping and destination:** needs Projects (P7).
-- The Tasks note can be created twice if two devices add the very first task at the same moment.
