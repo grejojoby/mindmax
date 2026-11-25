@@ -1,6 +1,6 @@
 # Tasks view — storyboard (web, inherited by macOS)
 
-25 November 2026 · **Status: awaiting review.** Written before any UI, as AGENTS.md requires. Text only; reuses the
+25 November 2026 · **Status: awaiting review** (open questions answered 25 November 2026; see Decisions). Written before any UI, as AGENTS.md requires. Text only; reuses the
 existing sidebar, tokens and 720 px column ([design system](design-system.md)).
 
 ## Requirement
@@ -30,13 +30,13 @@ ones the person adds themselves.
 
 ## Screen
 
-- Heading **Tasks**, a quick-add field (“Add a task”, Enter adds), and filters: **Open** (default) · **Done** · **All**.
+- Heading **Tasks**, a quick-add field (“Add a task”, Enter adds, with a destination menu) and a **Show closed tasks** switch (off by default).
 - Group by **Source** (default: the note or meeting that holds it; folder note path as a small label), or by
   **Due date**. Sort within a group by the order in the note.
 - Each row: checkbox, task text, and a small line with source title, meeting date if any, owner and deadline when
   known. The source title opens the note at that item.
-- Items without an owner or date show nothing for them (never “unassigned” guesses).
-- Done items are struck through and collapse under “Done · N” in the Open view.
+- Items without an owner or date show an “Add owner” / “Add date” control, never an “unassigned” guess.
+- Closed items are hidden; with the switch on they appear struck through. Owner and deadline are editable inline on each row.
 
 ## States
 
@@ -52,9 +52,23 @@ ones the person adds themselves.
 Rows are a list with real checkboxes and labels that include the task text; the live region announces “Marked done”
 and “Marked open”; focus stays on the toggled row; all controls reachable by keyboard at 320 px.
 
-## Open questions
+## Decisions (25 November 2026)
 
-- Should a task's **owner and deadline** be editable here, or only in the source? (Proposed: shown only, until
-  structured owner/deadline exist in notes.)
-- Should completed tasks be hidden after N days?
-- One shared **Tasks** note, or a separate quick-add note per day/project?
+1. **Owner and deadline are editable in the view.** Both are stored on the task item inside its note, so editing them
+   in the view or in the note is the same edit. This needs a note schema change: `taskItem` gains optional `owner`
+   (text, up to 100 characters) and `due` (a calendar date). It is a new note schema version with server validator,
+   editor, device store and exporter changes (Markdown export keeps them as text after the task). Meeting action
+   items arrive with these filled in when the meeting stated them; an extracted value is shown with its evidence link
+   and stays editable.
+2. **Closed tasks are hidden immediately.** Ticking a task removes it from the list at once (the announcement says
+   "Marked done" and focus moves to the next row). A **Show closed tasks** switch above the list shows them,
+   struck through; the choice is remembered on this device. The Open/Done/All filter is replaced by this switch.
+3. **Both note options for your own tasks.** The quick-add field has a destination menu: **Tasks** (the single
+   shared note, default) or **Today** (a per-day note, e.g. “Tasks · 25 Nov 2026”, created on first use) and, once
+   projects exist, **a project's tasks note**. The last choice is remembered. Tasks from every destination appear in
+   the same view.
+
+## Still open
+
+- Is the **Today** note created inside the **Tasks** note's folder, or at the top level? (Proposed: as children of
+  the Tasks note, so the sidebar stays tidy.)
