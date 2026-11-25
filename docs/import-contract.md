@@ -118,5 +118,5 @@ client (including the upload transport) and status text. The macOS app inherits 
 
 1. A Notes-menu entry point (there is no Notes menu yet). Done: the empty-workspace button, and `needsReview`
    (non-informational findings only) in the report; the report note has a separate "Changed on import" table.
-2. Done: a representative Obsidian-style vault in `internal/portability/markdown/testdata/vault` with a test (`vault_test.go`). Still to build: the scripted end-to-end browser check; wire `#note=` link navigation in the
-   editor (web and macOS); verify the zip picker in the Mac app.
+2. Done: a representative Obsidian-style vault in `internal/portability/markdown/testdata/vault` with a test (`vault_test.go`). Still to build: the scripted end-to-end browser check; `#note=` link navigation is wired in the web
+   editor (a click opens the note; not yet checked in a browser or the Mac app); verify the zip picker in the Mac app.

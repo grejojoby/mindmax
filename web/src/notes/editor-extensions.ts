@@ -11,6 +11,12 @@ export const safeLink = (url: string) =>
   !/[\u0000- \u007f]/.test(url) &&
   (!/^(?:\/\/|[a-z][a-z0-9+.-]*:)/i.test(url) || /^(?:https?:|mailto:|tel:)/i.test(url));
 
+/** The note ID in an internal link (`#note=<uuid>`, as written by the Markdown import), or null. */
+export const noteLinkTarget = (href: string | null | undefined): string | null => {
+  const m = /^#note=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(href ?? '');
+  return m ? m[1].toLowerCase() : null;
+};
+
 // A cell holds only paragraphs (no nested tables, lists or headings), matching the
 // server validator and the note contract. Cell paragraphs get IDs like any paragraph.
 // The stock cells also carry an `align` attribute; the note schema does not include it,

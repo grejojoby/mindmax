@@ -8,7 +8,7 @@ import type { DeferredChange } from '../offline/deferred';
 import { syncDeviceNotes } from '../offline/sync';
 import { lockLastProfile } from '../offline/device-store';
 import type { DeviceRecord, Profile } from '../offline/device-store';
-import { buildExtensions, safeLink } from "./editor-extensions";
+import { buildExtensions, noteLinkTarget, safeLink } from "./editor-extensions";
 import { MeetingBlock } from "../meetings/MeetingBlockView";
 import { meetingHost } from "../meetings/host";
 import { meetingsApi } from "../meetings/api";
@@ -718,6 +718,15 @@ export function Notes({
   meetingHost.online = () => !localMode;
   meetingHost.openNote = noteID => { setArea("notes"); void open({ id: noteID, title: "", revision: 0, updatedAt: "" }); };
   meetingHost.openSettings = () => showArea("settings");
+  // A link to another imported note opens that note. Other links keep the editor's behaviour.
+  function followNoteLink(e: React.MouseEvent) {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as HTMLElement).closest?.("a[href]");
+    const id = noteLinkTarget(a?.getAttribute("href"));
+    if (!id || remoteBlocked) return;
+    e.preventDefault();
+    meetingHost.openNote(id);
+  }
   useEffect(() => {
     if (!recordingMeeting) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -895,7 +904,7 @@ export function Notes({
                       setVersion((v) => v + 1);
                     }}
                   />
-                  <EditorContent editor={editor} className="notes-editor" data-empty={editor?.isEmpty ? "true" : "false"} />
+                  <EditorContent editor={editor} className="notes-editor" data-empty={editor?.isEmpty ? "true" : "false"} onClick={followNoteLink} />
                   <SlashMenu editor={editor} requestLink={() => {
                     const url = window.prompt("Link URL (http, https, mailto, tel or relative)");
                     if (!url) return null;
