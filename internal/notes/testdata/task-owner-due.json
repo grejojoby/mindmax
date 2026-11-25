@@ -1,0 +1,25 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "taskList",
+      "attrs": { "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001" },
+      "content": [
+        {
+          "type": "taskItem",
+          "attrs": { "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000002", "checked": false, "owner": "Asha K", "due": "2026-12-01" },
+          "content": [
+            { "type": "paragraph", "attrs": { "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000003" }, "content": [{ "type": "text", "text": "Send the report" }] }
+          ]
+        },
+        {
+          "type": "taskItem",
+          "attrs": { "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000004", "checked": true },
+          "content": [
+            { "type": "paragraph", "attrs": { "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000005" }, "content": [{ "type": "text", "text": "Old-style item without owner or due" }] }
+          ]
+        }
+      ]
+    }
+  ]
+}

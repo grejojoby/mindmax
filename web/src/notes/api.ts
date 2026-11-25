@@ -1,5 +1,5 @@
 import { type JSONContent } from "@tiptap/core";
-import { schemaVersionFor, type SchemaVersion } from "./schema-version.ts";
+import { isSchemaVersion, schemaVersionFor, type SchemaVersion } from "./schema-version.ts";
 export type Note = {
   id: string;
   title: string;
@@ -26,7 +26,7 @@ export function validNote(value: unknown): value is Note {
   if (!validSummary(value)) return false;
   const n = value as unknown as Record<string, unknown>;
   const content = n.content as Record<string, unknown> | null;
-  return (n.schemaVersion === 1 || n.schemaVersion === 2) && !!content && content.type === "doc" && Array.isArray(content.content) && n.schemaVersion === schemaVersionFor(content as never);
+  return isSchemaVersion(n.schemaVersion) && !!content && content.type === "doc" && Array.isArray(content.content) && n.schemaVersion === schemaVersionFor(content as never);
 }
 export function validList(value: unknown): value is {notes: Summary[]; nextCursor: string | null} {
   if (!value || typeof value !== "object") return false;

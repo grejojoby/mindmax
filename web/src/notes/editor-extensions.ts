@@ -25,6 +25,14 @@ function withoutAlign(this: { parent?: () => Record<string, unknown> }) {
   const { align: _align, ...attributes } = this.parent?.() ?? {};
   return attributes;
 }
+// A task item may carry an owner and a due date (note schema version 3). Both default to
+// null, which the editor strips from saved JSON (see withoutEmptyTaskAttrs). There are no
+// controls for them yet; they round-trip unchanged through the editor.
+const Task = TaskItem.extend({
+  addAttributes() {
+    return { ...this.parent?.(), owner: { default: null, rendered: false }, due: { default: null, rendered: false } };
+  },
+});
 const Cell = TableCell.extend({ content: 'paragraph+', addAttributes: withoutAlign });
 const Header = TableHeader.extend({ content: 'paragraph+', addAttributes: withoutAlign });
 
@@ -37,7 +45,7 @@ export function buildExtensions(newID: () => string = () => crypto.randomUUID(),
       link: { openOnClick: false, HTMLAttributes: { target: null, rel: null, class: null }, isAllowedUri: safeLink },
     }),
     TaskList,
-    TaskItem.configure({ nested: false }),
+    Task.configure({ nested: false }),
     Table.configure({ resizable: false }),
     TableRow,
     Header,

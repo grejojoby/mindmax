@@ -62,7 +62,7 @@ Versioned IndexedDB schema 1 stores profiles and records. Global safety bounds a
 including pending/conflicting content. These limits are not capacity benchmarks.
 Reject excess writes rather than evict drafts. Validate identity, keys, exact shape,
 schema, supported editor content (including tables and meeting blocks at note schema
-version 2, whose stated version must match the content), stable unique block IDs,
+version 2, and task owner/due at version 3; the stated version must match the content), stable unique block IDs,
 node (200,000)/text/depth and JSON traversal (2,000,000 visits) budgets. Fail closed for unsupported/corrupt schemas or data; preserve
 open memory/export. Queue recovery must allow a later retry after a failed write.
 

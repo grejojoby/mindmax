@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -47,6 +48,8 @@ type documentMark struct {
 }
 
 // Schema versions: 1 is the original node set. 2 adds table nodes and meetingBlock.
+// 3 adds the optional taskItem owner and due attributes (a null or absent value does
+// not need version 3).
 // A document's version is derived from its content and must be stated exactly, so a
 // client that only knows version 1 refuses to open (and therefore cannot rewrite
 // without) tables or meeting blocks, instead of silently dropping them.
@@ -188,6 +191,21 @@ func documentSchema(raw json.RawMessage) (int, error) {
 				if v, ok := n.Attrs["checked"]; !ok || string(v) == "null" || json.Unmarshal(v, &checked) != nil {
 					return false
 				}
+				allowed["owner"], allowed["due"] = true, true
+				if v, ok := n.Attrs["owner"]; ok && string(v) != "null" {
+					var owner string
+					if json.Unmarshal(v, &owner) != nil || !validTaskOwner(owner) {
+						return false
+					}
+					version = max(version, 3)
+				}
+				if v, ok := n.Attrs["due"]; ok && string(v) != "null" {
+					var due string
+					if json.Unmarshal(v, &due) != nil || !validTaskDue(due) {
+						return false
+					}
+					version = max(version, 3)
+				}
 			}
 			if n.Type == "horizontalRule" && len(n.Content) > 0 {
 				return false
@@ -202,7 +220,7 @@ func documentSchema(raw json.RawMessage) (int, error) {
 			if n.Text != nil || len(n.Attrs) > 0 || len(n.Content) == 0 {
 				return false
 			}
-			version = 2
+			version = max(version, 2)
 			if n.Type == "table" {
 				tables++
 				if tables > maxTablesPerNote || len(n.Content) > maxTableRows {
@@ -223,7 +241,7 @@ func documentSchema(raw json.RawMessage) (int, error) {
 				}
 			}
 		case "tableCell", "tableHeader":
-			version = 2
+			version = max(version, 2)
 			if n.Text != nil || len(n.Content) == 0 {
 				return false
 			}
@@ -248,7 +266,7 @@ func documentSchema(raw json.RawMessage) (int, error) {
 				}
 			}
 		case "meetingBlock":
-			version = 2
+			version = max(version, 2)
 			allowed["meetingId"] = true
 			if n.Text != nil || len(n.Content) > 0 {
 				return false
@@ -330,6 +348,22 @@ func documentSchema(raw json.RawMessage) (int, error) {
 	}
 	return version, nil
 }
+
+// validTaskOwner accepts a non-empty, already trimmed name of at most 100 characters
+// without control characters.
+func validTaskOwner(s string) bool {
+	return s != "" && strings.TrimSpace(s) == s && utf8.ValidString(s) && utf8.RuneCountInString(s) <= 100 && !strings.ContainsFunc(s, unicode.IsControl)
+}
+
+// validTaskDue accepts only a real calendar date written YYYY-MM-DD.
+func validTaskDue(s string) bool {
+	if len(s) != 10 {
+		return false
+	}
+	d, err := time.Parse("2006-01-02", s)
+	return err == nil && d.Format("2006-01-02") == s
+}
+
 func safeLink(s string) bool {
 	if s == "" || len(s) > 4096 || strings.TrimSpace(s) != s || strings.ContainsAny(s, "\\") || strings.ContainsFunc(s, unicode.IsControl) {
 		return false

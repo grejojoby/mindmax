@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 import type { Note } from './api';
-import { meetingLabel, plainText, type MeetingLookup } from './plain-text.ts';
+import { meetingLabel, plainText, taskDetails, type MeetingLookup } from './plain-text.ts';
 
 export type ExportFormat = 'json' | 'markdown' | 'text';
 const extensions: Record<ExportFormat, string> = { json: 'json', markdown: 'md', text: 'txt' };
@@ -67,7 +67,7 @@ function list(node: JSONContent): string {
     let body = '';
     (item.content || []).forEach((child, childIndex) => {
       const nested = ['bulletList', 'orderedList', 'taskList'].includes(child.type || '');
-      body += (childIndex ? (nested ? '\n' : '\n\n') : '') + block(child);
+      body += (childIndex ? (nested ? '\n' : '\n\n') : '') + block(child) + (childIndex === 0 && node.type === 'taskList' ? taskDetails(item, escapeText) : '');
     });
     return prefix + body.replace(/\n/g, `\n${indent}`).replace(/^ +$/gm, '');
   }).join('\n');

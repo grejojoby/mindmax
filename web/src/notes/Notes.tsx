@@ -13,7 +13,7 @@ import { MeetingBlock } from "../meetings/MeetingBlockView";
 import { meetingHost } from "../meetings/host";
 import { meetingsApi } from "../meetings/api";
 import { recordingActive, watchSessions } from "../meetings/session";
-import { schemaVersionFor } from "./schema-version";
+import { schemaVersionFor, withoutEmptyTaskAttrs } from "./schema-version";
 import { SlashMenu } from './SlashMenu';
 import { Attachments } from './Attachments';
 import { Recovery, type RecoveryProps } from './Recovery';
@@ -211,7 +211,7 @@ export function Notes({
     },
     onUpdate: ({ editor }) => {
       if (!current.current || recoveryOpen.current) return;
-      { const json = editor.getJSON(); current.current = { ...current.current, content: json, schemaVersion: schemaVersionFor(json) }; }
+      { const json = withoutEmptyTaskAttrs(editor.getJSON()); current.current = { ...current.current, content: json, schemaVersion: schemaVersionFor(json) }; }
       dirty.current = true;
       setNote({ ...current.current });
       setStatus("Unsaved changes");

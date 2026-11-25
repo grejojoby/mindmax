@@ -12,6 +12,13 @@ export function meetingLabel(node: JSONContent, meetings?: MeetingLookup): { tit
 
 const oneLine = (value: string) => value.replace(/[\t\r\n]+/g, ' ').trim();
 
+/** " (owner: X, due: 2026-12-01)" for a task item that has either; otherwise "". */
+export function taskDetails(node: JSONContent, escape: (value: string) => string = value => value): string {
+  if (node.type !== 'taskItem') return '';
+  const parts = [typeof node.attrs?.owner === 'string' && node.attrs.owner ? `owner: ${escape(node.attrs.owner)}` : '', typeof node.attrs?.due === 'string' && node.attrs.due ? `due: ${node.attrs.due}` : ''].filter(Boolean);
+  return parts.length ? ` (${parts.join(', ')})` : '';
+}
+
 // Separate block children while keeping adjacent inline text together. Tables become
 // tab-separated cells, one row per line; a meeting block becomes "Meeting: <title>".
 export function plainText(node: JSONContent, meetings?: MeetingLookup): string {
@@ -23,6 +30,10 @@ export function plainText(node: JSONContent, meetings?: MeetingLookup): string {
   if (node.type === 'tableRow') return (node.content || []).map(cell => oneLine(plainText(cell, meetings))).join('\t');
   if (node.type === 'tableCell' || node.type === 'tableHeader') return children.map(child => plainText(child, meetings)).join(' ');
   const blockContainer = ['doc', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem', 'blockquote'].includes(node.type || '');
+  if (node.type === 'taskItem') {
+    // The owner and due date follow the task's first line, before any nested items.
+    return children.map((child, index) => plainText(child, meetings) + (index === 0 ? taskDetails(node) : '')).join('\n');
+  }
   return children.map(child => plainText(child, meetings)).join(blockContainer ? '\n' : '');
 }
 

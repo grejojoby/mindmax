@@ -3,6 +3,7 @@ package notes
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
@@ -159,5 +160,90 @@ func TestExistingNodeBudgetRaisedForTables(t *testing.T) {
 	}
 	if _, err := schemaOf(t, doc(table(rows...))); err != nil {
 		t.Fatalf("1,500 transcript rows must fit: %v", err)
+	}
+}
+
+func taskItemJSON(attrs string) string {
+	return `{"type":"taskList","attrs":{"id":"` + pid() + `"},"content":[{"type":"taskItem","attrs":{"id":"` + pid() + `",` + attrs + `},"content":[` + para("Ship it") + `]}]}`
+}
+func taskDoc(attrs string) string { return doc(taskItemJSON(attrs)) }
+
+func TestTaskOwnerDueRequireSchemaVersionThree(t *testing.T) {
+	for attrs, want := range map[string]int{
+		`"checked":false`:                                            1,
+		`"checked":false,"owner":null,"due":null`:                    1,
+		`"checked":false,"owner":"Asha K","due":null`:                3,
+		`"checked":true,"due":"2026-12-01"`:                          3,
+		`"checked":true,"owner":"नेहा","due":"2028-02-29"`:           3,
+		`"checked":false,"owner":"` + strings.Repeat("é", 100) + `"`: 3,
+	} {
+		if v, err := schemaOf(t, taskDoc(attrs)); err != nil || v != want {
+			t.Errorf("%s: got %d %v, want %d", attrs, v, err, want)
+		}
+	}
+	withDue := taskDoc(`"checked":false,"due":"2026-12-01"`)
+	if documentMatchesSchema(json.RawMessage(withDue), 1) || documentMatchesSchema(json.RawMessage(withDue), 2) || !documentMatchesSchema(json.RawMessage(withDue), 3) {
+		t.Fatal("owner/due must require exactly version 3")
+	}
+	// A note with both a table and a task owner needs version 3; either alone keeps its version.
+	mixed := doc(table(row(cell("tableCell", "", "x"))), taskItemJSON(`"checked":false,"owner":"A"`))
+	if v, err := schemaOf(t, mixed); err != nil || v != 3 {
+		t.Fatalf("mixed table and task owner: %d %v", v, err)
+	}
+	if v, err := schemaOf(t, doc(taskItemJSON(`"checked":false,"owner":"A"`), table(row(cell("tableCell", "", "x"))))); err != nil || v != 3 {
+		t.Fatalf("task owner before table: %d %v", v, err)
+	}
+	if ValidateContent("t", 3, json.RawMessage(withDue)) != nil || ValidateContent("t", 2, json.RawMessage(withDue)) == nil {
+		t.Fatal("stored snapshots must use the same rule")
+	}
+}
+
+func TestTaskOwnerDueRejections(t *testing.T) {
+	for name, attrs := range map[string]string{
+		"empty owner":         `"checked":false,"owner":""`,
+		"blank owner":         `"checked":false,"owner":"   "`,
+		"untrimmed owner":     `"checked":false,"owner":" Asha"`,
+		"101 character owner": `"checked":false,"owner":"` + strings.Repeat("a", 101) + `"`,
+		"control character":   `"checked":false,"owner":"A\u0007B"`,
+		"newline":             `"checked":false,"owner":"A\nB"`,
+		"owner not a string":  `"checked":false,"owner":5`,
+		"owner object":        `"checked":false,"owner":{"name":"A"}`,
+		"due not a string":    `"checked":false,"due":20261201`,
+		"due wrong format":    `"checked":false,"due":"2026-1-5"`,
+		"due slashes":         `"checked":false,"due":"2026/12/01"`,
+		"due with time":       `"checked":false,"due":"2026-12-01T00:00:00Z"`,
+		"due not a real day":  `"checked":false,"due":"2026-02-30"`,
+		"due not leap year":   `"checked":false,"due":"2027-02-29"`,
+		"due month 13":        `"checked":false,"due":"2026-13-01"`,
+		"due empty":           `"checked":false,"due":""`,
+		"unknown attribute":   `"checked":false,"assignee":"A"`,
+	} {
+		if v, err := schemaOf(t, taskDoc(attrs)); err == nil {
+			t.Errorf("%s: accepted as version %d", name, v)
+		}
+	}
+	// owner and due belong only to task items.
+	if _, err := schemaOf(t, doc(`{"type":"paragraph","attrs":{"id":"`+pid()+`","owner":"A"}}`)); err == nil {
+		t.Error("owner on a paragraph was accepted")
+	}
+	if _, err := schemaOf(t, doc(`{"type":"taskList","attrs":{"id":"`+pid()+`","due":"2026-12-01"},"content":[]}`)); err == nil {
+		t.Error("due on a taskList was accepted")
+	}
+}
+
+// The web tests (web/tests/task-owner-due.test.mjs) load the same fixtures, so the Go
+// validator and the client validators are checked against identical documents.
+func TestSharedTaskFixturesAgreeWithClient(t *testing.T) {
+	for file, want := range map[string]int{"testdata/task-owner-due.json": 3, "testdata/task-plain.json": 1} {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v, err := documentSchema(raw); err != nil || v != want {
+			t.Fatalf("%s: version %d, %v; want %d", file, v, err, want)
+		}
+		if !documentMatchesSchema(raw, want) || documentMatchesSchema(raw, want%3+1) {
+			t.Fatalf("%s: stated version must equal %d exactly", file, want)
+		}
 	}
 }

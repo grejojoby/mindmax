@@ -39,7 +39,7 @@ a request or replace session/Host/Origin checks.
   New notes use a client-generated UUID and expectedRevision 0; updates use the
   acknowledged revision. A successful save is 200 (including create/replay).
 
-NoteSummary: `{id, title, revision, updatedAt}`. Note adds `{schemaVersion:1|2,content}`.
+NoteSummary: `{id, title, revision, updatedAt}`. Note adds `{schemaVersion:1|2|3,content}`.
 Dates are RFC3339 UTC, revision starts at 1. Title may be empty (UI: Untitled),
 at most 300 Unicode code points; request at most 4 MiB (raised from 1 MiB on
 23 November 2026 so a long meeting transcript table fits), depth at most 32, 200,000
@@ -121,3 +121,31 @@ reads them (`schemaVersion !== 1`) and so cannot load them into an editor that w
 drop the unknown nodes and save the damage back. The device store applies the same
 check and the same node, table and size limits. A note that loses its last table goes
 back to version 1. Clients that cannot render a node must preserve it unchanged.
+
+## Task owner and due date, schema version 3 (25 November 2026)
+
+A `taskItem` may carry two optional attributes besides `id` and `checked` (groundwork for the
+Tasks view, backlog P2.9; there are no editor controls for them yet):
+
+- `owner`: text, already trimmed, 1–100 characters (Unicode code points), no control
+  characters. An empty, blank, untrimmed or longer value is rejected, not normalised.
+- `due`: a calendar date written `YYYY-MM-DD` that exists (no `2026-02-30`, no time part).
+
+`null` or absence means "not set". No other attribute is accepted on a task item, and these
+two are accepted on no other node.
+
+**Schema version.** The version is the highest any node requires: 3 exactly when some task
+item has a non-null `owner` or `due`, else 2 when the content has a table or meeting block,
+else 1. A task list that sets neither stays at its old version and remains readable by older
+clients. Migration 0013 widens the stored check to 1, 2 and 3; the stated-version rule, history
+snapshots and the device store are the same as for version 2, so an older client refuses a
+version 3 note rather than rewriting it without the attributes. Queued drafts are never
+stranded: a pending save states the version its own content requires and the device store
+accepts versions 1–3. The editor reports unset attributes as `null`, and the web app removes
+those before saving so notes that do not use them are stored exactly as before.
+
+**Exports.** Markdown writes them as text after the task's first line, e.g.
+`- [ ] Send the report (owner: Asha K, due: 2026-12-01)` (only the parts that are set; the owner
+is escaped like other text). Plain text writes the same ` (owner: …, due: …)` suffix. JSON
+export keeps the attributes. Shared fixtures `internal/notes/testdata/task-*.json` are
+validated by both the Go validator and the web validators.
