@@ -1,7 +1,7 @@
-# Markdown export contract (P2.7, increment 1)
+# Export contract (P2.7)
 
-25 November 2026 · Built: the Markdown/files archive, its endpoint and a Settings button. Not built: the complete
-native format (revisions, meeting transcripts), see the end.
+25 November 2026 · Built: the Markdown/files archive (increment 1) and the complete native archive (increment 2),
+their endpoints and Settings buttons. Not built: importing the native archive, see the end.
 
 ## Endpoint
 
@@ -28,9 +28,20 @@ An attachment is written only if its bytes match the stored checksum and size. A
 
 `internal/portability/export` unit tests (serializer, paths, names) and `TestExportRoundTripIntegration`: exports an account with a nested note, a link, a task with owner/due, an attachment, duplicate titles, a trashed note and a second account's note; checks the layout, the manifest checksums, no cross-account or trashed data, then imports the archive into the other account and checks hierarchy, content, link resolution and the attachment checksum.
 
+## Native archive (increment 2)
+
+`GET /api/v1/exports/native` streams `mindmax-archive-YYYY-MM-DD.zip`, the account's data as stored:
+
+- `notes/<id>.json`: id, parentId, title, schemaVersion, revision, updatedAt, the exact stored document, and `versions` (every revision kept by note history, oldest first, with title, schema version, time and document).
+- `meetings/<id>.json`: title, source, timezone, the note holding it, its minutes note, times, duration, and the stored transcript and minutes JSON. **Meeting audio is not included.**
+- `files/<attachment id>`: the attachment bytes, written only if they match the stored checksum.
+- `mindmax-native.json`: format `mindmax-native` version 1, and every entry (kind, id, path, sha256; files also note, name, media type, size) plus `problems`.
+
+Trashed notes, their history and their files are left out. Tested in `TestExportRoundTripIntegration`: an edited note carries its earlier revision, the meeting's transcript and minutes are present, every checksum matches, a trashed note is absent and another account's archive holds only its own note.
+
 ## Not built
 
-- The complete native format with revision history and meeting transcripts/minutes JSON (the rest of P2.7), and a per-note or per-folder export.
+- Importing the native archive (restore into Mindmax with IDs and history); a per-note or per-folder export.
 - A reader for `mindmax-export.json` on import (a Markdown import ignores it); tables wider than 8 columns and merged cells flatten as in the web exporter.
 - Large accounts are built in one request and attachments are buffered one at a time (25 MiB max); there is no background job or progress.
 - Not exercised in the Mac app (the download uses the web view).

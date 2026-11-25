@@ -140,6 +140,78 @@ func TestExportRoundTripIntegration(t *testing.T) {
 		t.Fatalf("other account export %v %+v", keys(theirs), tm)
 	}
 
+	// Native archive: history, meetings and files, all checksummed, nothing from another account or the trash.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var alphaRev int64
+	if err := tx.QueryRow(ctx, `SELECT revision FROM public.mindmax_notes WHERE id=$1`, alpha).Scan(&alphaRev); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := notes.ReplaceIfRevision(ctx, tx, owner.UserID, owner.WorkspaceID, alpha, alphaRev, "Alpha", doc(para(text("Second draft")))); err != nil || !ok {
+		t.Fatalf("edit Alpha: %v %v", ok, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	const meetingID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,transcript,minutes) VALUES($1,'user0','workspace0','Weekly sync','upload',$2,'{"segments":[{"text":"hello"}]}','{"summary":"short"}')`, meetingID, projects); err != nil {
+		t.Fatal(err)
+	}
+	native := func(p identity.Principal) (map[string][]byte, export.NativeManifest) {
+		t.Helper()
+		var buf bytes.Buffer
+		nm, err := ex.WriteNative(ctx, p.UserID, p.WorkspaceID, &buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string][]byte{}
+		for _, f := range zr.File {
+			rc, _ := f.Open()
+			out[f.Name], _ = io.ReadAll(rc)
+			rc.Close()
+		}
+		return out, nm
+	}
+	nz, nm := native(owner)
+	kinds := map[string]int{}
+	for _, e := range nm.Entries {
+		kinds[e.Kind]++
+		sum := sha256.Sum256(nz[e.Path])
+		if hex.EncodeToString(sum[:]) != e.SHA256 {
+			t.Fatalf("native checksum %s", e.Path)
+		}
+	}
+	if kinds["note"] != 4 || kinds["meeting"] != 1 || kinds["file"] != 1 || len(nm.Problems) != 0 {
+		t.Fatalf("native manifest %+v", nm)
+	}
+	if _, ok := nz["notes/"+gone+".json"]; ok {
+		t.Fatal("a trashed note must not be in the native archive")
+	}
+	var an export.NativeNote
+	if err := json.Unmarshal(nz["notes/"+alpha+".json"], &an); err != nil || an.ParentID == nil || *an.ParentID != projects || an.Revision != alphaRev+1 || !strings.Contains(string(an.Content), "Second draft") {
+		t.Fatalf("native Alpha %+v %v", an, err)
+	}
+	if len(an.Versions) == 0 || !strings.Contains(string(an.Versions[len(an.Versions)-1].Content), "Ship it") {
+		t.Fatalf("native Alpha must keep the earlier revision in its history: %+v", an.Versions)
+	}
+	var mt export.NativeMeeting
+	if err := json.Unmarshal(nz["meetings/"+meetingID+".json"], &mt); err != nil || mt.Title != "Weekly sync" || !strings.Contains(string(mt.Transcript), "hello") || !strings.Contains(string(mt.Minutes), "short") {
+		t.Fatalf("native meeting %+v %v", mt, err)
+	}
+	if string(nz["files/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]) != png {
+		t.Fatal("native file bytes must match")
+	}
+	_, om := native(other)
+	if len(om.Entries) != 1 || om.Entries[0].Kind != "note" {
+		t.Fatalf("other account native export %+v", om)
+	}
+
 	// Round trip: import the archive into the other account and compare.
 	var zbuf bytes.Buffer
 	zw := zip.NewWriter(&zbuf)
