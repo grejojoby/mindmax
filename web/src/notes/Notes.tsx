@@ -14,6 +14,7 @@ import { meetingHost } from "../meetings/host";
 import { meetingsApi } from "../meetings/api";
 import { recordingActive, watchSessions } from "../meetings/session";
 import { schemaVersionFor, withoutEmptyTaskAttrs } from "./schema-version";
+import { changeRecord, tasksFromRecords } from "../tasks/device";
 import { SlashMenu } from './SlashMenu';
 import { Attachments } from './Attachments';
 import { Recovery, type RecoveryProps } from './Recovery';
@@ -132,6 +133,21 @@ export function Notes({
     expired = useRef(false);
   const [version, setVersion] = useState(0);
   const updateConflict = (value: Note | null) => { conflictRef.current = value; setConflict(value); };
+  // Offline Tasks edit the cached note (never the one open in the editor); the note outbox syncs them.
+  const deviceTasksReady = !!profile && writer.ready && !pending && !accountLocked && !deviceAction;
+  const deviceTasks = {
+    tasks: tasksFromRecords(device.records, current.current?.id ?? null),
+    change: async (t: { noteId: string; itemId: string }, c: Parameters<typeof changeRecord>[2]) => {
+      if (!profile || t.noteId === current.current?.id) return false;
+      try {
+        const record = await device.read(t.noteId);
+        const changed = record && changeRecord(record, t.itemId, c);
+        if (!changed) return false;
+        await device.flush(changed);
+        return true;
+      } catch { return false; }
+    },
+  };
   const snapshot = (value = current.current): DeviceRecord => {
     if (!value) throw new Error('No note is open.');
     return { note: value, dirty: dirty.current, pending: pendingPayload.current, conflict: conflictRef.current };
@@ -757,7 +773,7 @@ export function Notes({
             localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} />
         </fieldset>
         <div className="notes-sidebar-footer">
-          <button type="button" className="recovery-sidebar" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("tasks")}>Tasks</button>
+          <button type="button" className="recovery-sidebar" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}>Tasks</button>
           <button type="button" className="recovery-sidebar" aria-current={area === "settings" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("settings")}>Settings{recordingMeeting ? " · ● Recording" : ""}</button>
           {!remoteBlocked && <button type="button" className="recovery-sidebar" onClick={() => showRecovery('trash')}>Trash</button>}
           <div className="notes-account">
@@ -795,7 +811,7 @@ export function Notes({
           <span>Tasks</span>
         </header>
         <main tabIndex={-1} className="notes-page">
-          <Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} openNote={id => meetingHost.openNote(id)} /></Suspense>
+          <Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} device={deviceTasksReady ? deviceTasks : undefined} openNote={id => meetingHost.openNote(id)} /></Suspense>
         </main>
       </section>}
       <section className="notes-main" hidden={area !== "notes"}>

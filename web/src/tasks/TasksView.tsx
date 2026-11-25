@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { TaskError, tasksApi, type Destination, type Task, type TasksApi } from './api.ts';
+import { TaskError, tasksApi, type Change, type Destination, type Task, type TasksApi } from './api.ts';
 import { applyResult, dueOk, errorText, groupTasks, localDate, ownerOk, type GroupBy } from './logic.ts';
 import './tasks.css';
 
@@ -10,7 +10,10 @@ const store = {
 };
 
 /** The Tasks section (docs/design/tasks-storyboard.md): every to-do from every note in one list. */
-export function TasksView({ api: given, active, offline = false, openNote }: { api?: TasksApi; active: boolean; offline?: boolean; openNote: (id: string) => void }) {
+/** Offline, the tasks held on this device; `change` edits the cached note and returns false if it could not. */
+export type DeviceTasks = { tasks: Task[]; change: (t: Task, c: Change) => Promise<boolean> };
+
+export function TasksView({ api: given, active, offline = false, device, openNote }: { api?: TasksApi; active: boolean; offline?: boolean; device?: DeviceTasks; openNote: (id: string) => void }) {
   const api = useRef(given ?? tasksApi()).current;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -37,7 +40,13 @@ export function TasksView({ api: given, active, offline = false, openNote }: { a
   // Changes run one at a time so each carries the note's latest revision.
   const run = (fn: () => Promise<void>) => { queue.current = queue.current.then(fn, fn); };
 
-  const change = (t: Task, c: Parameters<TasksApi['update']>[1], said = '') => run(async () => {
+  const local = offline && !!device;
+  const change = (t: Task, c: Change, said = '') => run(async () => {
+    if (local) {
+      if (await device.change(t, c)) { setError(''); if (said) setAnnounce(said); }
+      else setError('This task could not be changed on this device. Reconnect and try again.');
+      return;
+    }
     const current = tasksRef.current.find(x => x.noteId === t.noteId && x.itemId === t.itemId) ?? t;
     try {
       const updated = await api.update(current, c);
@@ -63,23 +72,25 @@ export function TasksView({ api: given, active, offline = false, openNote }: { a
     } catch (err) { setError(messageOf(err)); } finally { setBusy(false); }
   }
 
-  const groups = groupTasks(tasks, by, showClosed, localDate());
-  const disabled = offline;
+  const shown = local ? device.tasks : tasks;
+  const groups = groupTasks(shown, by, showClosed, localDate());
+  const disabled = offline && !local;
 
   return (
     <div className="tk">
       <h1 tabIndex={-1} ref={heading} className="tk-title">Tasks</h1>
       <p role="status" className="tk-live">{announce}</p>
-      {offline && <p role="status">Tasks need a connection. Reconnect to see and change them.</p>}
+      {offline && !local && <p role="status">Tasks need a connection. Reconnect to see and change them.</p>}
+      {local && <p role="status">Showing this device's copy. Changes sync when you are back online. New tasks need a connection.</p>}
       <form className="tk-add" onSubmit={e => void add(e)}>
         <label className="tk-sr" htmlFor="tk-new">Add a task</label>
-        <input id="tk-new" value={text} maxLength={500} placeholder="Add a task" disabled={disabled} onChange={e => setText(e.target.value)} />
+        <input id="tk-new" value={text} maxLength={500} placeholder="Add a task" disabled={offline} onChange={e => setText(e.target.value)} />
         <label className="tk-sr" htmlFor="tk-dest">Add to</label>
-        <select id="tk-dest" value={destination} disabled={disabled} onChange={e => { const v = e.target.value === 'today' ? 'today' : 'shared'; setDestination(v); store.set('tasks.destination', v); }}>
+        <select id="tk-dest" value={destination} disabled={offline} onChange={e => { const v = e.target.value === 'today' ? 'today' : 'shared'; setDestination(v); store.set('tasks.destination', v); }}>
           <option value="shared">Tasks</option>
           <option value="today">Today</option>
         </select>
-        <button type="submit" disabled={disabled || busy || !text.trim()}>Add</button>
+        <button type="submit" disabled={offline || busy || !text.trim()}>Add</button>
       </form>
       <div className="tk-controls">
         <label><input type="checkbox" role="switch" checked={showClosed} onChange={e => { setShowClosed(e.target.checked); store.set('tasks.showClosed', e.target.checked ? 'yes' : 'no'); }} /> Show closed tasks</label>
@@ -89,7 +100,7 @@ export function TasksView({ api: given, active, offline = false, openNote }: { a
       </div>
       {error && <p role="alert" className="tk-error">{error} <button type="button" onClick={() => void load()}>Retry</button></p>}
       {!loaded && !offline && <p role="status">Loading tasks…</p>}
-      {loaded && !error && groups.length === 0 && <p>{tasks.length === 0 ? 'No tasks yet. Add one above, or use the to-do checkbox in any note.' : 'No open tasks. Turn on “Show closed tasks” to see finished ones.'}</p>}
+      {(loaded || local) && !error && groups.length === 0 && <p>{shown.length === 0 ? 'No tasks yet. Add one above, or use the to-do checkbox in any note.' : 'No open tasks. Turn on “Show closed tasks” to see finished ones.'}</p>}
       {groups.map(g => (
         <section key={g.key} className="tk-group" aria-label={g.title}>
           <h2>{by === 'source' ? <button type="button" className="tk-link" onClick={() => openNote(g.key)}>{g.title}</button> : g.title}</h2>

@@ -29,10 +29,17 @@ Errors are `{code, error}`; codes: `unauthorized, invalid, not_found, conflict, 
 the destination and the grouping (note or due date) are remembered per device. Changes run one at a time so
 each carries the latest revision. A conflict refreshes the list and shows "This note changed".
 
+## Offline
+
+With device notes enabled, the view offline lists the tasks in the notes cached on this device (`web/src/tasks/device.ts`)
+and says "Showing this device's copy". Ticking, owner and due date edit the cached note and mark it as an unsent edit;
+the existing note outbox then saves it with the revision check, so conflicts behave exactly as for note edits. Adding a task
+needs a connection. The note open in the editor and any note in conflict are left out (the editor owns the former).
+Only cached notes appear, so offline the list may be shorter than online. Back online the list reloads from the server
+when the view is opened; an edit not yet synced shows after the outbox has saved it. Not exercised in a real offline browser yet.
+
 ## Not built yet
 
-- **Offline:** the view needs a connection (it says so). The storyboard asks for offline toggling; that needs the
-  task index in the device store and queued item changes in the outbox.
 - **Meeting action items:** minutes write them as task items with owner and due date (see the [meeting contract](meeting-ai-contract.md)), so they appear here. Quality of the extracted owner/deadline is P4.6's gate. Regenerating minutes rewrites the list, so ticks on an unedited minutes note are lost; an edited note is never rewritten.
 - **Project grouping and destination:** needs Projects (P7).
 - The Tasks note can be created twice if two devices add the very first task at the same moment.
