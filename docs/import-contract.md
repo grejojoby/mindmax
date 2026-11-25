@@ -22,7 +22,7 @@ picker is later work: it would need a client-side zip step. Notion exports are P
   breaks become spaces (CommonMark); hard breaks are kept. Raw HTML blocks become code blocks.
 - Links: `http(s)`, `mailto`, `tel` stay links. A relative link to an imported note, and an
   Obsidian `[[Page]]` / `[[Page|label]]` / `[[Page#Heading]]`, become a link whose href is
-  `#note=<note id>`. **The editor does not navigate that form yet** (web and macOS); it keeps the
+  `#note=<note id>`. **The web editor opens the target note on a plain click** (macOS inherits it, unchecked); it keeps the
   target so links survive and can be wired later. Same-note heading links, unresolved links and
   unsafe schemes stay as text and are reported.
 - Images and linked files cannot be inline (the editor has no image node). They are recorded as
