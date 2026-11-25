@@ -1,7 +1,7 @@
 import { prepareSave, acknowledgeSave } from '../notes/save-state.ts';
 import { mergeDeferred, validateDeferred, validFeedCursor, type DeferredChange } from './deferred.ts';
 import type { Note, Payload } from '../notes/api';
-import { schemaVersionFor } from '../notes/schema-version.ts';
+import { isSchemaVersion, schemaVersionFor, validTaskDue, validTaskOwner } from '../notes/schema-version.ts';
 
 export type Profile = {
   scope: string;
@@ -63,7 +63,7 @@ function json(value: unknown, ancestors = new Set<object>(), depth = 0, budget =
 const nodeAttrs: Record<string, string[]> = {
   doc: [], text: [], hardBreak: [], paragraph: ['id'], heading: ['id', 'level'],
   blockquote: ['id'], listItem: ['id'], bulletList: ['id'], orderedList: ['id', 'start', 'type'],
-  codeBlock: ['id', 'language'], horizontalRule: ['id'], taskList: ['id'], taskItem: ['id', 'checked'],
+  codeBlock: ['id', 'language'], horizontalRule: ['id'], taskList: ['id'], taskItem: ['id', 'checked', 'owner', 'due'],
   table: [], tableRow: [], tableHeader: ['colspan', 'rowspan', 'colwidth'], tableCell: ['colspan', 'rowspan', 'colwidth'], meetingBlock: ['meetingId'],
 };
 const MAX_NODES = 200000, MAX_TABLE_COLUMNS = 8, MAX_TABLE_ROWS = 5000, MAX_TABLES = 20;
@@ -102,6 +102,8 @@ function content(value: unknown) {
     if ('type' in attrs && attrs.type !== null) throw invalid();
     if ('language' in attrs && attrs.language !== null && (typeof attrs.language !== 'string' || new TextEncoder().encode(attrs.language).byteLength > 100 || /[\p{Cc}]/u.test(attrs.language))) throw invalid();
     if ('checked' in attrs && typeof attrs.checked !== 'boolean') throw invalid();
+    if ('owner' in attrs && attrs.owner !== null && !validTaskOwner(attrs.owner)) throw invalid();
+    if ('due' in attrs && attrs.due !== null && !validTaskDue(attrs.due)) throw invalid();
     for (const span of ['colspan', 'rowspan']) {
       if (span in attrs && (!Number.isInteger(attrs[span]) || (attrs[span] as number) < 1 || (attrs[span] as number) > 8)) throw invalid();
     }
@@ -154,7 +156,7 @@ function content(value: unknown) {
   walk(value, 1, '');
 }
 function note(value: unknown, accepted = false): asserts value is Note {
-  if (!object(value) || !uuid(value.id) || !title(value.title) || !revision(value.revision) || !(value.schemaVersion === 1 || value.schemaVersion === 2) ||
+  if (!object(value) || !uuid(value.id) || !title(value.title) || !revision(value.revision) || !isSchemaVersion(value.schemaVersion) ||
       (value.revision === 0 ? accepted || value.updatedAt !== '' : !date(value.updatedAt))) throw fail('Device note identity or revision is invalid.');
   exact(value, ['id', 'title', 'revision', 'updatedAt', 'schemaVersion', 'content']);
   content(value.content);
@@ -169,7 +171,7 @@ export function validateRecord(value: unknown): DeviceRecord {
   if (value.pending !== null) {
     const pending = value.pending;
     if (!object(pending) || !uuid(pending.mutationId) || !revision(pending.expectedRevision) || pending.expectedRevision !== value.note.revision ||
-        !title(pending.title) || !(pending.schemaVersion === 1 || pending.schemaVersion === 2) || !value.dirty) throw fail('Device pending save is invalid.');
+        !title(pending.title) || !isSchemaVersion(pending.schemaVersion) || !value.dirty) throw fail('Device pending save is invalid.');
     exact(pending, ['mutationId', 'expectedRevision', 'title', 'schemaVersion', 'content']);
     content(pending.content);
     if (pending.schemaVersion !== schemaVersionFor(pending.content as never)) throw fail('Device pending save schema version does not match its content.');

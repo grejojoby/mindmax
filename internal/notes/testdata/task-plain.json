@@ -1,0 +1,18 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "taskList",
+      "attrs": { "id": "cccccccc-cccc-4ccc-8ccc-000000000001" },
+      "content": [
+        {
+          "type": "taskItem",
+          "attrs": { "id": "cccccccc-cccc-4ccc-8ccc-000000000002", "checked": false },
+          "content": [
+            { "type": "paragraph", "attrs": { "id": "cccccccc-cccc-4ccc-8ccc-000000000003" }, "content": [{ "type": "text", "text": "Client from before owner and due" }] }
+          ]
+        }
+      ]
+    }
+  ]
+}

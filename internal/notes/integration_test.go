@@ -174,4 +174,12 @@ func TestNotesIntegration(t *testing.T) {
 	if got := request("GET", "/"+tid, "", 1); !strings.Contains(got.Body.String(), `"schemaVersion":1`) {
 		t.Fatalf("expected version 1 after the table was removed: %s", got.Body.String())
 	}
+	// Schema version 3 (task owner and due date) is stored by the widened database check.
+	taskDoc := `{"type":"doc","content":[{"type":"taskList","attrs":{"id":"99999999-9999-4999-8999-999999999991"},"content":[{"type":"taskItem","attrs":{"id":"99999999-9999-4999-8999-999999999992","checked":false,"owner":"Asha K","due":"2026-12-01"},"content":[{"type":"paragraph","attrs":{"id":"99999999-9999-4999-8999-999999999993"}}]}]}]}`
+	assert(request("PUT", "/"+tid, versioned(4, 2, 1, taskDoc), 1), 422)
+	assert(request("PUT", "/"+tid, versioned(4, 2, 2, taskDoc), 1), 422)
+	assert(request("PUT", "/"+tid, versioned(4, 2, 3, taskDoc), 1), 200)
+	if got := request("GET", "/"+tid, "", 1); !strings.Contains(got.Body.String(), `"schemaVersion":3`) || !strings.Contains(got.Body.String(), `"due":"2026-12-01"`) {
+		t.Fatalf("task note not stored as version 3: %s", got.Body.String())
+	}
 }
