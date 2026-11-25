@@ -41,7 +41,7 @@ func TestMeetingsIntegration(t *testing.T) {
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP FUNCTION IF EXISTS public.mindmax_record_note_change() CASCADE; DROP TABLE IF EXISTS public.mindmax_meeting_jobs,public.mindmax_meeting_chunks,public.mindmax_meetings,public.mindmax_meeting_settings,public.mindmax_sync_changes,public.mindmax_sync_counters,public.mindmax_note_versions,public.mindmax_attachments,public.mindmax_notes,public.mindmax_sessions,public.mindmax_auth_limits,public.mindmax_memberships,public.mindmax_workspaces,public.mindmax_users,public.mindmax_installation,public.mindmax_metadata,public.mindmax_schema_migrations`); err != nil {
+		if _, err := pool.Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -394,7 +394,7 @@ func TestMeetingsIntegration(t *testing.T) {
 		t.Fatalf("%+v", nm)
 	}
 	natNote := readNote(*nm.MinutesNoteID)
-	if natNote.Schema != 2 || !strings.HasPrefix(natNote.Title, "Meeting ") || strings.Contains(natNote.Content, "~0") || strings.Contains(natNote.Content, "Times are estimated") {
+	if natNote.Schema != 3 || !strings.HasPrefix(natNote.Title, "Meeting ") || strings.Contains(natNote.Content, "~0") || strings.Contains(natNote.Content, "Times are estimated") {
 		t.Fatalf("exact timing must not be marked estimated: %+v", natNote)
 	}
 	again2 := js("POST", "/"+nat+"/results", good, 0)

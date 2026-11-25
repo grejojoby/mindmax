@@ -33,6 +33,6 @@ each carries the latest revision. A conflict refreshes the list and shows "This 
 
 - **Offline:** the view needs a connection (it says so). The storyboard asks for offline toggling; that needs the
   task index in the device store and queued item changes in the outbox.
-- **Meeting action items:** appear only as checkboxes until P4.6 extracts structured items.
+- **Meeting action items:** minutes write them as task items with owner and due date (see the [meeting contract](meeting-ai-contract.md)), so they appear here. Quality of the extracted owner/deadline is P4.6's gate. Regenerating minutes rewrites the list, so ticks on an unedited minutes note are lost; an edited note is never rewritten.
 - **Project grouping and destination:** needs Projects (P7).
 - The Tasks note can be created twice if two devices add the very first task at the same moment.

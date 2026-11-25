@@ -122,7 +122,7 @@ When a meeting finishes, a **child note of the note containing the block** is cr
 1. Heading 1 = the title; a paragraph with date, duration, provider label, spoken language
    (`auto` or code), output language, and, if `timing` is `estimated`, "Times are estimated".
 2. Heading 2 **Summary**, table `# | Point | Source`.
-3. Heading 2 **Action items**, table `Task | Owner | Deadline | Source`. Empty owner/deadline cells stay empty.
+3. Heading 2 **Action items**, a to-do list (task items, unchecked), so they appear in the Tasks view. A clean owner becomes the item's `owner`; a deadline written `YYYY-MM-DD` becomes its `due` (a note with either is schema version 3). A deadline that is not a date ("next Friday") or an owner that does not fit stays in the text as `(deadline next Friday; source ~00:12)`, never guessed. The cited source times are appended to the text the same way. Empty owner/deadline stay empty.
 4. Heading 2 **Conclusions**, table `Type | Conclusion | Source` (`Decision`, `Proposal`, `Open`).
 5. Heading 2 **Transcript**, table `Time | Text`, one row per segment.
 

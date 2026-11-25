@@ -11,7 +11,7 @@ import (
 )
 
 // The minutes note is an ordinary note: heading, a facts paragraph, then Summary,
-// Action items, Conclusions and Transcript as tables. See "Minutes are a child
+// Action items (as to-do items), Conclusions and Transcript (tables). See "Minutes are a child
 // note" in docs/meeting-ai-contract.md. Segment IDs stay on the meeting record;
 // the note carries only readable source times.
 
@@ -113,6 +113,36 @@ func truncate(s string, max int) string {
 	return string([]rune(s)[:max])
 }
 
+// actionTaskItem writes an action item as a to-do, so it appears in the Tasks view. A clean owner
+// and a YYYY-MM-DD deadline become the item's owner and due date; anything else (a name with odd
+// characters, "next Friday") stays readable in the text rather than being guessed or dropped.
+func actionTaskItem(a ActionItem, t Transcript) map[string]any {
+	text := clean(a.Task)
+	attrs := map[string]any{"id": notes.NewID(), "checked": false}
+	var extra []string
+	if a.Owner != nil {
+		if o := clean(*a.Owner); notes.ValidTaskOwner(o) {
+			attrs["owner"] = o
+		} else if o != "" {
+			extra = append(extra, "owner "+o)
+		}
+	}
+	if a.Deadline != nil {
+		if d := clean(*a.Deadline); notes.ValidTaskDue(d) {
+			attrs["due"] = d
+		} else if d != "" {
+			extra = append(extra, "deadline "+d)
+		}
+	}
+	if src := sourceCell(a.Evidence, t); src != "" {
+		extra = append(extra, "source "+src)
+	}
+	if len(extra) > 0 {
+		text += " (" + strings.Join(extra, "; ") + ")"
+	}
+	return map[string]any{"type": "taskItem", "attrs": attrs, "content": []any{paragraphNode(text)}}
+}
+
 var kindLabel = map[string]string{"decision": "Decision", "proposal": "Proposal", "open": "Open"}
 
 // buildMinutesNote returns the note title and document. minutes may be nil when only
@@ -148,18 +178,11 @@ func buildMinutesNote(meta noteMeta, t Transcript, m *Minutes, durationSeconds f
 		if len(m.ActionItems) == 0 {
 			content = append(content, paragraphNode("None found."))
 		} else {
-			rows := [][]string{}
+			items := []any{}
 			for _, a := range m.ActionItems {
-				owner, deadline := "", ""
-				if a.Owner != nil {
-					owner = *a.Owner
-				}
-				if a.Deadline != nil {
-					deadline = *a.Deadline
-				}
-				rows = append(rows, []string{a.Task, owner, deadline, sourceCell(a.Evidence, t)})
+				items = append(items, actionTaskItem(a, t))
 			}
-			content = append(content, tableNode([]string{"Task", "Owner", "Deadline", "Source"}, rows))
+			content = append(content, map[string]any{"type": "taskList", "attrs": map[string]any{"id": notes.NewID()}, "content": items})
 		}
 		content = append(content, headingNode(2, "Conclusions"))
 		if len(m.Conclusions) == 0 {

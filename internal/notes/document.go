@@ -351,6 +351,11 @@ func documentSchema(raw json.RawMessage) (int, error) {
 
 // validTaskOwner accepts a non-empty, already trimmed name of at most 100 characters
 // without control characters.
+// ValidTaskOwner and ValidTaskDue let server features that write task items (meeting minutes)
+// decide whether a value fits the schema before writing it.
+func ValidTaskOwner(s string) bool { return validTaskOwner(s) }
+func ValidTaskDue(s string) bool   { return validTaskDue(s) }
+
 func validTaskOwner(s string) bool {
 	return s != "" && strings.TrimSpace(s) == s && utf8.ValidString(s) && utf8.RuneCountInString(s) <= 100 && !strings.ContainsFunc(s, unicode.IsControl)
 }
