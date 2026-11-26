@@ -179,6 +179,7 @@ footer { padding-top: 64px; }
 .notes-empty p { color: var(--secondary); font-size: 14px; line-height: 22px; }
 .notes-empty .notes-label { font-size: 11px; line-height: 16px; letter-spacing: .08em; }
 .notes-workspace .notes-empty button { min-height: 36px; margin-top: 20px; font-size: 14px; line-height: 20px; }
+.notes-workspace .notes-empty button + button { margin-left: 8px; }
 .notes-conflict button { background: transparent; border: 0; border-radius: 4px; padding: 7px; }
 .notes-workspace .notes-title { display: block; width: 100%; min-width: 0; border: 0; border-radius: 0; resize: none; overflow: hidden; background: transparent; color: var(--text); font-family: inherit; font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: normal; margin: 0 0 16px; padding: 0 8px; }
 .notes-page .tiptap { display: flow-root; min-height: 300px; padding: 0 6px; font-size: 16px; line-height: 24px; overflow-wrap: anywhere; }
