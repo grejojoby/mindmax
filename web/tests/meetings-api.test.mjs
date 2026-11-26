@@ -34,7 +34,8 @@ test('meeting validation rejects forged shapes and minutes without evidence', ()
   const minutes = { provider: 'fastrouter:m', language: 'en', createdAt: '2026-11-23T09:00:00Z', summary: [{ text: 'x', evidence: ['s0001'] }], actionItems: [{ task: 't', owner: null, deadline: null, evidence: ['s0001'] }], conclusions: [{ kind: 'open', text: 'x', evidence: ['s0001'] }] };
   const transcript = { provider: 'fastrouter:m', locale: 'auto', timing: 'estimated', createdAt: '2026-11-23T09:00:00Z', durationSeconds: 5, segments: [{ id: 's0001', start: 0, end: 5, text: 'Hi.' }] };
   assert.ok(validMeeting({ ...meeting, transcript, minutes }));
-  for (const change of [{ id: 'x' }, { status: 'done' }, { waiting: ['x'] }, { source: 'phone' }, { transcript: { ...transcript, timing: 'exact' } },
+  assert.ok(validMeeting({ ...meeting, transcript: { ...transcript, timing: 'exact' }, minutes }), 'Mac results carry exact times');
+  for (const change of [{ id: 'x' }, { status: 'done' }, { waiting: ['x'] }, { source: 'phone' }, { transcript: { ...transcript, timing: 'approximate' } },
     { transcript, minutes: { ...minutes, summary: [{ text: 'x', evidence: [] }] } }, { transcript, minutes: { ...minutes, conclusions: [{ kind: 'maybe', text: 'x', evidence: ['s0001'] }] } }]) {
     assert.equal(validMeeting({ ...meeting, ...change }), false, JSON.stringify(change));
   }

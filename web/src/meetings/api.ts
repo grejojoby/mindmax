@@ -3,7 +3,7 @@
 
 export type Waiting = 'api_key' | 'audio_consent' | 'text_consent' | 'summary_model';
 export type Segment = { id: string; start: number; end: number; text: string };
-export type Transcript = { provider: string; locale: string; timing: 'estimated'; createdAt: string; durationSeconds: number; segments: Segment[] };
+export type Transcript = { provider: string; locale: string; timing: 'estimated' | 'exact'; createdAt: string; durationSeconds: number; segments: Segment[] };
 export type SummaryPoint = { text: string; evidence: string[] };
 export type ActionItem = { task: string; owner: string | null; deadline: string | null; evidence: string[] };
 export type Conclusion = { kind: 'decision' | 'proposal' | 'open'; text: string; evidence: string[] };
@@ -61,7 +61,7 @@ const WAITING = ['api_key', 'audio_consent', 'text_consent', 'summary_model'];
 const LANGUAGES = ['en', 'hi', 'hinglish'];
 
 function validTranscript(v: unknown): v is Transcript {
-  return object(v) && str(v.provider) && str(v.locale) && v.timing === 'estimated' && when(v.createdAt) && num(v.durationSeconds) && Array.isArray(v.segments)
+  return object(v) && str(v.provider) && str(v.locale) && (v.timing === 'estimated' || v.timing === 'exact') && when(v.createdAt) && num(v.durationSeconds) && Array.isArray(v.segments)
     && v.segments.every(s => object(s) && str(s.id) && /^s\d{4,}$/.test(s.id) && num(s.start) && num(s.end) && str(s.text));
 }
 function validMinutes(v: unknown): v is Minutes {

@@ -49,7 +49,8 @@ test('conclusions are grouped decision, proposal, open and empty groups are drop
   assert.deepEqual(groupConclusions(minutes).map(g => g.label), ['Decision', 'Still open']);
 });
 test('provenance names the provider and the estimated timing', () => {
-  assert.match(provenance({ transcript: { provider: 'fastrouter:m', locale: 'auto', createdAt: '2026-11-23T09:00:00Z' } }), /fastrouter:m, language Auto, times estimated/);
+  assert.match(provenance({ transcript: { provider: 'fastrouter:m', locale: 'auto', timing: 'estimated', createdAt: '2026-11-23T09:00:00Z' } }), /fastrouter:m, language Auto, times estimated/);
+  assert.doesNotMatch(provenance({ transcript: { provider: 'apple-x', locale: 'en-IN', timing: 'exact', createdAt: '2026-11-23T09:00:00Z' } }), /estimated/);
   assert.equal(provenance({ transcript: null }), '');
   assert.equal(STATUS_LABEL.audio_saved, 'Recording saved');
 });

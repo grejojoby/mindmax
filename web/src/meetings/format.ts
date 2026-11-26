@@ -88,7 +88,7 @@ export function provenance(meeting: Meeting): string {
   const t = meeting.transcript;
   if (!t) return '';
   const date = new Date(t.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-  return `Transcript by ${t.provider}, language ${t.locale === 'auto' ? 'Auto' : t.locale}, times estimated · ${date}`;
+  return `Transcript by ${t.provider}, language ${t.locale === 'auto' ? 'Auto' : t.locale}${t.timing === 'estimated' ? ', times estimated' : ''} · ${date}`;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
