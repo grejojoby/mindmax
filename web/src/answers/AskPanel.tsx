@@ -12,6 +12,8 @@ export function AskPanel({ query, results, openSource }: { query: string; result
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const cancelled = useRef(false);
   const controller = useRef<AbortController | null>(null);
   const key = (r: SearchResult) => (r.shareId ?? '') + r.noteId;
   useEffect(() => { setTicked(new Set(results.slice(0, 5).map(key))); setAnswer(null); setError(''); }, [results]);
@@ -23,9 +25,13 @@ export function AskPanel({ query, results, openSource }: { query: string; result
   async function run() {
     const sources: Selected[] = results.filter(r => ticked.has(key(r))).map(r => r.shareId ? { noteId: r.noteId, shareId: r.shareId } : { noteId: r.noteId });
     controller.current = new AbortController();
-    setBusy(true); setError(''); setAnswer(null);
+    cancelled.current = false;
+    setBusy(true); setError(''); setNotice(''); setAnswer(null);
     try { setAnswer(await ask(question.trim(), sources, controller.current.signal)); }
-    catch (e) { if (!controller.current.signal.aborted) setError(e instanceof Error ? e.message : 'Ask AI could not answer.'); }
+    catch (e) {
+      if (!controller.current.signal.aborted) setError(e instanceof Error ? e.message : 'Ask AI could not answer.');
+      else if (cancelled.current) setNotice('Cancelled. If the question had already reached the provider, it still counts toward this month’s text budget.');
+    }
     finally { setBusy(false); }
   }
   const count = ticked.size;
@@ -41,11 +47,12 @@ export function AskPanel({ query, results, openSource }: { query: string; result
       <input id="ask-q" className="ask-q" value={question} maxLength={1000} onChange={e => setQuestion(e.target.value)} placeholder="Ask a question about the ticked notes" />
       <div className="ask-actions">
         <button type="submit" className="sr-meaning" disabled={busy || !question.trim() || count === 0}>{busy ? 'Asking…' : 'Ask'}</button>
-        {busy && <button type="button" className="sr-meaning" onClick={() => controller.current?.abort()}>Cancel</button>}
-        <button type="button" className="sr-meaning" onClick={() => { controller.current?.abort(); setOpen(false); setAnswer(null); }}>Close</button>
+        {busy && <button type="button" className="sr-meaning" onClick={() => { cancelled.current = true; controller.current?.abort(); }}>Cancel</button>}
+        <button type="button" className="sr-meaning" onClick={() => { controller.current?.abort(); setOpen(false); setAnswer(null); setNotice(''); }}>Close</button>
       </div>
     </form>
     {error && <p role="alert" className="sr-error">{error}</p>}
+    {notice && <p role="status" className="sr-hint">{notice}</p>}
     {answer && <div className="ask-answer" role="status">
       {answer.insufficient && <p className="sr-hint"><strong>Not enough evidence.</strong></p>}
       <p>{answerParts(answer.answer, answer.citations).map((part, i) => 'cite' in part

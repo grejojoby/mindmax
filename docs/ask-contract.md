@@ -7,7 +7,8 @@ migration `0021_ask_consent.sql`, `meetings.Handler.AskConfig/Chat`, web `src/an
 
 1. **Explicit.** Nothing is sent while searching. In search results, **Ask AI about these notes** opens a panel: the
    top five results are ticked (at most 8), the question starts as the search text, and **Ask** sends the request.
-   **Cancel** aborts it; the server stops the provider call when the request ends.
+   **Cancel** aborts it; the server stops the provider call when the request ends. The panel then says it was cancelled
+   and that a question already sent still counts toward the text budget.
 2. **Permission.** Each selected note is checked on the server: an own live note, or a note readable through a live share
    (the shared note, or a live sub-note when the share includes sub-notes). Any other note refuses the whole request
    before anything is sent (404). Trashed notes and revoked shares are refused the same way.

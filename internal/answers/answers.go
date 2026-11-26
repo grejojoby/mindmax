@@ -339,7 +339,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case meetings.ErrorCode(err) == "consent_required" || meetings.ErrorCode(err) == "not_configured":
 		fail(409, meetings.ErrorCode(err), err.Error())
 	case meetings.ErrorCode(err) == "budget_exceeded":
-		fail(409, "budget_exceeded", err.Error())
+		fail(409, "budget_exceeded", "This month's text budget in AI settings is used up, and Ask AI counts against it. Nothing was sent. Raise the budget or wait for next month.")
 	case meetings.ErrorCode(err) == "bad_output":
 		fail(502, "bad_output", err.Error())
 	default:

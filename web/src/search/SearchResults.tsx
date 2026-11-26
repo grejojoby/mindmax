@@ -13,7 +13,7 @@ export function SearchResults({ query, results, loading, error, offline, open, m
     <h1 className="sr-title">Search</h1>
     <p role="status" className="sr-status">{loading ? 'Searching…' : error ? '' : query.trim() ? `${results.length === 30 ? '30+' : results.length} ${results.length === 1 ? 'result' : 'results'}${offline ? ' in notes saved on this device' : ''}` : 'Type to search your notes and notes shared with you.'}</p>
     {error && <p role="alert" className="sr-error">{error}</p>}
-    {!offline && query.trim() && searchByMeaning && !meaning && <p><button type="button" className="sr-meaning" onClick={searchByMeaning} disabled={loading}>Also search by meaning</button> <span className="sr-hint">Finds related notes in other words or languages. Sends your query to the embedding provider.</span></p>}
+    {!offline && query.trim() && searchByMeaning && !meaning && <p className="sr-meaning-row"><button type="button" className="sr-meaning" onClick={searchByMeaning} disabled={loading}>Also search by meaning</button> <span className="sr-hint">Finds related notes in other words or languages. Sends your query to the embedding provider.</span></p>}
     {meaning && meaning.status !== 'used' && <p role="status" className="sr-hint">{meaning.reason}</p>}
     {meaning?.status === 'used' && <p role="status" className="sr-hint">Including notes related by meaning.</p>}
     {!offline && !loading && <AskPanel query={query} results={results} openSource={openSource} />}

@@ -135,7 +135,7 @@ func TestAskIntegration(t *testing.T) {
 	var prompts []string
 	reply := `{"answer":"The beta ships on Friday [S1].","insufficient":false}`
 	var block chan struct{}
-	allowed := true
+	allowed, overBudget := true, false
 	h := &Handler{Pool: pool,
 		Config: func(context.Context, string) (meetings.ProviderConfig, error) {
 			if !allowed {
@@ -144,6 +144,9 @@ func TestAskIntegration(t *testing.T) {
 			return meetings.ProviderConfig{Model: "chat-1"}, nil
 		},
 		Chat: func(ctx context.Context, _ meetings.ProviderConfig, _, user string) (string, error) {
+			if overBudget { // the provider's meter refuses before sending
+				return "", meetings.Failure("budget_exceeded", "This month's transcript text budget in AI settings is used up.")
+			}
 			mu.Lock()
 			prompts = append(prompts, user)
 			b := block
@@ -239,6 +242,17 @@ func TestAskIntegration(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	r.AddCookie(&http.Cookie{Name: "mindmax_session", Value: tokens[0]})
 	w := httptest.NewRecorder()
+	overBudget = true
+	routes.ServeHTTP(w, r)
+	if w.Code != 409 || !strings.Contains(w.Body.String(), "budget_exceeded") || !strings.Contains(w.Body.String(), "Ask AI counts against it") || strings.Contains(w.Body.String(), "transcript") {
+		t.Fatalf("over budget: %d %s", w.Code, w.Body.String())
+	}
+	overBudget = false
+	r = httptest.NewRequest("POST", "http://127.0.0.1:9766/api/v1/ask", bytes.NewReader(body))
+	r.Header.Set("Origin", "http://127.0.0.1:9766")
+	r.Header.Set("Content-Type", "application/json")
+	r.AddCookie(&http.Cookie{Name: "mindmax_session", Value: tokens[0]})
+	w = httptest.NewRecorder()
 	routes.ServeHTTP(w, r)
 	if w.Code != 504 || !strings.Contains(w.Body.String(), "took too long") {
 		t.Fatalf("timeout: %d %s", w.Code, w.Body.String())

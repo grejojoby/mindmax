@@ -43,4 +43,4 @@ the Mac's confirmation the page reserves the recording's remaining audio seconds
 Pipeline (fake provider): an exhausted budget sends nothing for transcription or minutes; every retry is reserved; a
 budget that runs out between retries stops them. PostgreSQL: atomic reservation at and over the budget, a single
 oversized request, no limit, per-workspace and per-month budgets, refused reservations not counted. Web: defaults from
-an older server and budget parsing. The settings screen has not been checked in a browser.
+an older server and budget parsing. The settings screen was checked in a browser with a local fake provider on 26 November 2026 ([pass](evaluations/phase3-browser-pass.md)).

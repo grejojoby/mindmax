@@ -104,6 +104,8 @@ export function Notes({
     [shareOpen, setShareOpen] = useState(false),
     [query, setQuery] = useState(""),
     [searchResults, setSearchResults] = useState<SearchResult[]>([]),
+    // The query the shown results belong to, so Enter never opens a result of an earlier query.
+    [resultsFor, setResultsFor] = useState(""),
     [searching, setSearching] = useState(false),
     [searchError, setSearchError] = useState(""),
     [meaning, setMeaning] = useState<Meaning | undefined>(undefined),
@@ -146,12 +148,12 @@ export function Notes({
   useEffect(() => {
     if (area !== "search") return;
     setMeaning(undefined);
-    if (!query.trim()) { setSearchResults([]); setSearchError(""); setSearching(false); return; }
-    if (localMode) { setSearchResults(searchCached(device.records, query)); setSearchError(""); setSearching(false); return; }
+    if (!query.trim()) { setSearchResults([]); setResultsFor(query); setSearchError(""); setSearching(false); return; }
+    if (localMode) { setSearchResults(searchCached(device.records, query)); setResultsFor(query); setSearchError(""); setSearching(false); return; }
     const controller = new AbortController();
     setSearching(true);
     const timer = setTimeout(() => {
-      search(query, controller.signal).then(r => { setSearchResults(r); setSearchError(""); }, e => { if (!controller.signal.aborted) setSearchError(e instanceof Error ? e.message : "Search is unavailable."); })
+      search(query, controller.signal).then(r => { setSearchResults(r); setResultsFor(query); setSearchError(""); }, e => { if (!controller.signal.aborted) setSearchError(e instanceof Error ? e.message : "Search is unavailable."); })
         .finally(() => { if (!controller.signal.aborted) setSearching(false); });
     }, 200);
     return () => { clearTimeout(timer); controller.abort(); };
@@ -846,7 +848,7 @@ export function Notes({
             onChange={e => { setQuery(e.target.value); setArea(e.target.value.trim() ? "search" : "notes"); }}
             onKeyDown={e => {
               if (e.key === "Escape") { setQuery(""); setArea("notes"); (e.target as HTMLInputElement).blur(); }
-              if (e.key === "Enter" && searchResults[0]) { e.preventDefault(); openResult(searchResults[0]); setDrawer(false); }
+              if (e.key === "Enter" && resultsFor === query && searchResults[0]) { e.preventDefault(); openResult(searchResults[0]); setDrawer(false); }
             }} />
         </label>
         <fieldset disabled={syncBusy} onClickCapture={() => setArea("notes")} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -903,7 +905,7 @@ export function Notes({
         </header>
         <main tabIndex={-1} className="notes-page">
           <SearchResults query={query} results={searchResults} loading={searching} error={searchError} offline={localMode} open={r => { setDrawer(false); openResult(r); }}
-            meaning={meaning} searchByMeaning={() => { setSearching(true); searchWith(query, true).then(r => { setSearchResults(r.results); setMeaning(r.meaning ?? { status: "unavailable", reason: "Meaning search is not available on this server." }); setSearchError(""); }, e => setSearchError(e instanceof Error ? e.message : "Search is unavailable.")).finally(() => setSearching(false)); }} />
+            meaning={meaning} searchByMeaning={() => { setSearching(true); searchWith(query, true).then(r => { setSearchResults(r.results); setResultsFor(query); setMeaning(r.meaning ?? { status: "unavailable", reason: "Meaning search is not available on this server." }); setSearchError(""); }, e => setSearchError(e instanceof Error ? e.message : "Search is unavailable.")).finally(() => setSearching(false)); }} />
         </main>
       </section>}
       {sharedVisited && <section className="notes-main" hidden={area !== "shared"} aria-label="Shared with me">
