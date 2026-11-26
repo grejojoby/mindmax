@@ -26,6 +26,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/portability/export"
 	"github.com/grejojoby/mindmax/internal/portability/importer"
+	"github.com/grejojoby/mindmax/internal/search"
 	"github.com/grejojoby/mindmax/internal/sharing"
 	"github.com/grejojoby/mindmax/internal/recovery"
 	"github.com/grejojoby/mindmax/internal/syncfeed"
@@ -170,6 +171,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	exportRoutes := api.RequireFileSession(&export.Handler{Exporter: exporter})
 	apiRoutes.Handle("/api/v1/exports/markdown", exportRoutes)
 	apiRoutes.Handle("/api/v1/exports/native", exportRoutes)
+	apiRoutes.Handle("/api/v1/search", api.RequireSession(&search.Handler{Pool: store.IdentityPool()}))
 	shares := &sharing.Handler{Pool: store.IdentityPool(), Blob: fileHandler.OpenBlob}
 	shareRoutes := api.RequireSession(shares)
 	apiRoutes.Handle("/api/v1/shares", shareRoutes)

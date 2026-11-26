@@ -1,0 +1,14 @@
+.sr { max-width: 720px; margin: 0 auto; padding: 32px 16px 96px; }
+.sr-title { margin: 0 0 4px; font-size: 32px; line-height: 40px; }
+.sr-status { color: var(--secondary); margin: 0 0 16px; }
+.sr-error { color: #b3261e; }
+.sr-list { list-style: none; padding: 0; margin: 0; }
+.sr-item { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--divider); padding: 12px 4px; color: var(--text); font: inherit; cursor: pointer; min-height: 44px; }
+.sr-item:hover, .sr-item:focus-visible { background: var(--selection); }
+.sr-note { display: block; font-weight: 600; }
+.sr-shared { font-weight: 400; color: var(--secondary); }
+.sr-snippet { display: block; color: var(--secondary); margin-top: 2px; font-size: 14px; line-height: 20px; }
+.sr-snippet mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); border-radius: 2px; }
+.notes-search { display: block; margin: 8px 12px 0; }
+.notes-search input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; font-size: 14px; }
+.notes-search > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

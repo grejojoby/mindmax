@@ -38,6 +38,8 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { EditorContent, useEditor } from "@tiptap/react";
 const AiSettings = lazy(() => import("../meetings/AiSettings").then(m => ({ default: m.AiSettings })));
 const TasksView = lazy(() => import("../tasks/TasksView").then(m => ({ default: m.TasksView })));
+import { search, searchCached, type SearchResult } from "../search/api";
+import { SearchResults } from "../search/SearchResults";
 const SharedWithMe = lazy(() => import("../sharing/SharedWithMe").then(m => ({ default: m.SharedWithMe })));
 const SharePanel = lazy(() => import("../sharing/SharePanel").then(m => ({ default: m.SharePanel })));
 const PeopleSettings = lazy(() => import("../sharing/PeopleSettings").then(m => ({ default: m.PeopleSettings })));
@@ -95,13 +97,18 @@ export function Notes({
     [error, setError] = useState(""),
     [conflict, setConflict] = useState<Note | null>(null),
     [drawer, setDrawer] = useState(false),
-    [area, setArea] = useState<"notes" | "settings" | "tasks" | "shared">("notes"),
+    [area, setArea] = useState<"notes" | "settings" | "tasks" | "shared" | "search">("notes"),
     [settingsVisited, setSettingsVisited] = useState(false),
     [tasksVisited, setTasksVisited] = useState(false),
     [sharedVisited, setSharedVisited] = useState(false),
-    [shareOpen, setShareOpen] = useState(false);
+    [shareOpen, setShareOpen] = useState(false),
+    [query, setQuery] = useState(""),
+    [searchResults, setSearchResults] = useState<SearchResult[]>([]),
+    [searching, setSearching] = useState(false),
+    [searchError, setSearchError] = useState(""),
+    [sharedTarget, setSharedTarget] = useState<{ shareId: string; noteId: string; ownerName: string; at: number } | undefined>(undefined);
   const recordingMeeting = useSyncExternalStore(watchSessions, recordingActive);
-  const showArea = (next: "notes" | "settings" | "tasks" | "shared") => { if (next === "settings") setSettingsVisited(true); if (next === "tasks") setTasksVisited(true); if (next === "shared") setSharedVisited(true); setArea(next); setDrawer(false); };
+  const showArea = (next: "notes" | "settings" | "tasks" | "shared" | "search") => { if (next === "settings") setSettingsVisited(true); if (next === "tasks") setTasksVisited(true); if (next === "shared") setSharedVisited(true); setArea(next); setDrawer(false); };
   const openImport = () => {
     showArea("settings");
     // The import section loads lazily; wait for its heading, then move focus there.
@@ -133,6 +140,30 @@ export function Notes({
   const serverMissing = useRef(false);
   const conflictRef = useRef<Note | null>(null);
   const localMode = offline || networkOffline;
+  // Search (docs/search-contract.md): server search online, the notes saved on this device offline.
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (area !== "search") return;
+    if (!query.trim()) { setSearchResults([]); setSearchError(""); setSearching(false); return; }
+    if (localMode) { setSearchResults(searchCached(device.records, query)); setSearchError(""); setSearching(false); return; }
+    const controller = new AbortController();
+    setSearching(true);
+    const timer = setTimeout(() => {
+      search(query, controller.signal).then(r => { setSearchResults(r); setSearchError(""); }, e => { if (!controller.signal.aborted) setSearchError(e instanceof Error ? e.message : "Search is unavailable."); })
+        .finally(() => { if (!controller.signal.aborted) setSearching(false); });
+    }, 200);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [query, area, localMode, device.records]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setDrawer(true); searchInput.current?.focus(); searchInput.current?.select(); } };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  const openResult = (r: SearchResult) => {
+    if (r.shareId) { setSharedTarget({ shareId: r.shareId, noteId: r.noteId, ownerName: r.ownerName ?? "", at: Date.now() }); showArea("shared"); return; }
+    if (localMode) { setArea("notes"); void openDevice(r.noteId); return; }
+    meetingHost.openNote(r.noteId);
+  };
   const writerBlocked = !!profile && !writer.ready;
   const remoteBlocked = localMode || sessionPaused || writerBlocked || pending || accountLocked;
   const live = useRef({ remoteBlocked, scope: profile?.scope, userId, workspaceId });
@@ -806,6 +837,16 @@ export function Notes({
         <button className="notes-new" onClick={() => { setArea("notes"); create(); }} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>
           ＋ New note
         </button>
+        <label className="notes-search">
+          <span className="sh-sr">Search notes</span>
+          <input ref={searchInput} type="search" placeholder="Search  ⌘K" value={query} maxLength={500} autoComplete="off" spellCheck={false}
+            onFocus={() => { if (query.trim()) setArea("search"); }}
+            onChange={e => { setQuery(e.target.value); setArea(e.target.value.trim() ? "search" : "notes"); }}
+            onKeyDown={e => {
+              if (e.key === "Escape") { setQuery(""); setArea("notes"); (e.target as HTMLInputElement).blur(); }
+              if (e.key === "Enter" && searchResults[0]) { e.preventDefault(); openResult(searchResults[0]); setDrawer(false); }
+            }} />
+        </label>
         <fieldset disabled={syncBusy} onClickCapture={() => setArea("notes")} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision}
             localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} />
@@ -853,13 +894,22 @@ export function Notes({
           <Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} device={deviceTasksReady ? deviceTasks : undefined} reloadKey={tasksReload} openNote={id => meetingHost.openNote(id)} /></Suspense>
         </main>
       </section>}
+      {area === "search" && <section className="notes-main" aria-label="Search results">
+        <header className="notes-top">
+          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={() => setDrawer(!drawer)}>☰</button>
+          <span>Search</span>
+        </header>
+        <main tabIndex={-1} className="notes-page">
+          <SearchResults query={query} results={searchResults} loading={searching} error={searchError} offline={localMode} open={r => { setDrawer(false); openResult(r); }} />
+        </main>
+      </section>}
       {sharedVisited && <section className="notes-main" hidden={area !== "shared"} aria-label="Shared with me">
         <header className="notes-top">
           <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={() => setDrawer(!drawer)}>☰</button>
           <span>Shared with me</span>
         </header>
         <main tabIndex={-1} className="notes-page">
-          <Suspense fallback={<p role="status">Loading…</p>}><SharedWithMe active={area === "shared"} offline={localMode} /></Suspense>
+          <Suspense fallback={<p role="status">Loading…</p>}><SharedWithMe active={area === "shared"} offline={localMode} target={sharedTarget} /></Suspense>
         </main>
       </section>}
       {shareOpen && note && note.revision > 0 && <Suspense fallback={null}><SharePanel noteId={note.id} noteTitle={note.title} onClose={() => setShareOpen(false)} /></Suspense>}

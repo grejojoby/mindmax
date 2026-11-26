@@ -5,11 +5,13 @@ import '../meetings/meetings.css';
 import './sharing.css';
 
 /** "Shared with me": notes other people on this server shared read-only with this account. */
-export function SharedWithMe({ api: given, active, offline = false }: { api?: SharesApi; active: boolean; offline?: boolean }) {
+export function SharedWithMe({ api: given, active, offline = false, target }: { api?: SharesApi; active: boolean; offline?: boolean; target?: { shareId: string; noteId: string; ownerName: string; at: number } }) {
   const api = useRef(given ?? sharesApi()).current;
   const [shares, setShares] = useState<Share[] | null>(null);
   const [open, setOpen] = useState<Share | null>(null);
   const [error, setError] = useState('');
+  // A search result opens its note directly.
+  useEffect(() => { if (target) setOpen({ id: target.shareId, noteId: target.noteId, noteTitle: '', kind: 'person', ownerName: target.ownerName, includeChildren: false, createdAt: '' }); }, [target]);
   useEffect(() => {
     if (!active || offline) return;
     api.sharedWithMe().then(s => { setShares(s); setError(''); }, e => setError(e instanceof Error ? e.message : 'Could not load shared notes.'));
