@@ -23,6 +23,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/portability/archive"
 	"github.com/grejojoby/mindmax/internal/portability/markdown"
+	"github.com/grejojoby/mindmax/internal/portability/notion"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -67,6 +68,8 @@ type Report struct {
 	NeedsReview  int               `json:"needsReview"`      // occurrences that are not informational
 	Entries      []Entry           `json:"entries,omitempty"`
 	Truncated    bool              `json:"truncated,omitempty"`
+	// SourceMap maps each Notion page ID to the note made from it (Notion imports only).
+	SourceMap map[string]string `json:"sourceMap,omitempty"`
 }
 
 type item struct {
@@ -91,7 +94,15 @@ func (im *Importer) Run(ctx context.Context, p identity.Principal, importID, sou
 		paths[i] = f.Path
 		files[f.Path] = f
 	}
-	plan := markdown.NewPlan(paths)
+	kind, planPaths := "markdown", paths
+	var nr *notionRun
+	if notion.Detect(paths) {
+		kind = "notion"
+		var csvFor map[string]string
+		planPaths, csvFor = notion.Prepare(paths)
+		nr = &notionRun{csvFor: csvFor}
+	}
+	plan := markdown.NewPlan(planPaths)
 	if len(plan.Items) == 0 {
 		return nil, errors.New("the archive contains no Markdown files")
 	}
@@ -103,7 +114,7 @@ func (im *Importer) Run(ctx context.Context, p identity.Principal, importID, sou
 		return p
 	}
 
-	if err := im.begin(ctx, p, importID, sourceName, plan); err != nil {
+	if err := im.beginKind(ctx, p, importID, sourceName, plan, kind); err != nil {
 		return nil, err
 	}
 	defer func() {
@@ -128,7 +139,11 @@ func (im *Importer) Run(ctx context.Context, p identity.Principal, importID, sou
 		if pi := items[i].it.Parent; pi >= 0 {
 			parent = items[pi].noteID
 		}
-		id, err := im.create(ctx, p, importID, items[i], parent)
+		title := titleOf(items[i])
+		if nr != nil {
+			title = notionTitle(title)
+		}
+		id, err := im.create(ctx, p, importID, items[i], parent, title)
 		if err != nil {
 			return nil, err
 		}
@@ -152,7 +167,7 @@ func (im *Importer) Run(ctx context.Context, p identity.Principal, importID, sou
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if err := im.fill(ctx, p, importID, x, plan, ids, files, archivePath); err != nil {
+		if err := im.fill(ctx, p, importID, x, plan, ids, files, archivePath, nr); err != nil {
 			return nil, err
 		}
 	}
@@ -249,7 +264,7 @@ func emptyDoc() json.RawMessage {
 	return json.RawMessage(`{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"` + notes.NewID() + `"}}]}`)
 }
 
-func (im *Importer) create(ctx context.Context, p identity.Principal, importID string, x item, parent string) (string, error) {
+func (im *Importer) create(ctx context.Context, p identity.Principal, importID string, x item, parent, title string) (string, error) {
 	tx, err := im.Pool.Begin(ctx)
 	if err != nil {
 		return "", err
@@ -262,7 +277,7 @@ func (im *Importer) create(ctx context.Context, p identity.Principal, importID s
 	if existing != nil { // another runner got here first
 		return *existing, nil
 	}
-	id, _, err := notes.CreateChild(ctx, tx, p.UserID, p.WorkspaceID, parent, titleOf(x), emptyDoc())
+	id, _, err := notes.CreateChild(ctx, tx, p.UserID, p.WorkspaceID, parent, title, emptyDoc())
 	if err != nil {
 		return "", err
 	}
@@ -313,12 +328,36 @@ func attachmentID(importID, noteID, key string) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-func (im *Importer) fill(ctx context.Context, p identity.Principal, importID string, x item, plan *markdown.Plan, ids []string, files map[string]archive.File, archivePath func(string) string) error {
-	src, ok := files[archivePath(x.it.Source)]
+func (im *Importer) fill(ctx context.Context, p identity.Principal, importID string, x item, plan *markdown.Plan, ids []string, files map[string]archive.File, archivePath func(string) string, nr *notionRun) error {
+	var pre []markdown.Warning
+	srcPath := archivePath(x.it.Source)
+	csvPath := ""
+	if nr != nil {
+		csvPath = nr.csvFor[srcPath]
+	}
+	if csvPath != "" {
+		srcPath = csvPath
+	}
+	src, ok := files[srcPath]
 	if !ok {
 		return im.mark(ctx, importID, x.idx, []markdown.Warning{{Kind: "missing-file", Detail: "The source file was not in the archive."}})
 	}
 	data, err := src.Read(MaxMarkdownBytes)
+	if err == nil && csvPath != "" {
+		// A Notion database: a table of its rows (its row pages nest under it); the full CSV is attached.
+		md, truncated, ok := notion.CSVMarkdown(notionTitle(titleOf(x)), data)
+		if !ok {
+			return im.mark(ctx, importID, x.idx, []markdown.Warning{{Kind: "not-converted", Detail: "The database CSV could not be read; the note was left empty."}})
+		}
+		data = []byte(md)
+		pre = append(pre, markdown.Warning{Kind: "database-as-table", Detail: path.Base(csvPath)})
+		if truncated {
+			pre = append(pre, markdown.Warning{Kind: "database-truncated", Detail: path.Base(csvPath)})
+		}
+		if kind := im.attach(ctx, p, importID, x.noteID, csvPath, src); kind != "" {
+			pre = append(pre, markdown.Warning{Kind: kind, Detail: path.Base(csvPath)})
+		}
+	}
 	if err != nil {
 		if errors.Is(err, archive.ErrTooLarge) {
 			return im.mark(ctx, importID, x.idx, []markdown.Warning{{Kind: "file-too-large", Detail: "The file is too large to import as one note; the note was left empty."}})
@@ -329,11 +368,14 @@ func (im *Importer) fill(ctx context.Context, p identity.Principal, importID str
 	if x.it.Folder {
 		name = x.it.Name
 	}
+	if nr != nil {
+		name = notion.CleanName(name)
+	}
 	res, err := markdown.Convert(data, markdown.Options{FileName: name, Resolver: plan.Resolver(x.idx, ids)})
 	if err != nil {
 		return im.mark(ctx, importID, x.idx, []markdown.Warning{{Kind: "not-converted", Detail: "The content could not be converted; the note was left empty."}})
 	}
-	warns := res.Warnings
+	warns := append(pre, res.Warnings...)
 	for _, key := range res.Assets {
 		f, ok := files[archivePath(key)]
 		if !ok {
@@ -403,6 +445,18 @@ func (im *Importer) mark(ctx context.Context, importID string, idx int, warns []
 
 func (im *Importer) finish(ctx context.Context, p identity.Principal, importID string, arc *archive.Archive) (*Report, error) {
 	rep := &Report{ImportID: importID, State: "done", Skipped: arc.Skipped, Counts: map[string]int{}}
+	var kind string
+	if err := im.Pool.QueryRow(ctx, `SELECT kind FROM public.mindmax_imports WHERE id=$1`, importID).Scan(&kind); err != nil {
+		return nil, err
+	}
+	addEntry := func(p, kind, detail string) {
+		rep.Counts[kind]++
+		if len(rep.Entries) < maxReportEntries {
+			rep.Entries = append(rep.Entries, Entry{p, kind, detail})
+		} else {
+			rep.Truncated = true
+		}
+	}
 	rows, err := im.Pool.Query(ctx, `SELECT path,folder,warnings,parent_idx,COALESCE(note_id::text,'') FROM public.mindmax_import_items WHERE import_id=$1 ORDER BY idx`, importID)
 	if err != nil {
 		return nil, err
@@ -428,17 +482,43 @@ func (im *Importer) finish(ctx context.Context, p identity.Principal, importID s
 		_ = json.Unmarshal(raw, &warns)
 		rep.Converted++
 		for _, w := range warns {
-			rep.Counts[w.Kind]++
-			if len(rep.Entries) < maxReportEntries {
-				rep.Entries = append(rep.Entries, Entry{p, w.Kind, w.Detail})
-			} else {
-				rep.Truncated = true
+			addEntry(p, w.Kind, w.Detail)
+		}
+		if kind == "notion" && noteID != "" {
+			if id := notion.PageID(p); id != "" {
+				if rep.SourceMap == nil {
+					rep.SourceMap = map[string]string{}
+				}
+				rep.SourceMap[id] = noteID
 			}
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	// A Notion page already brought in by an earlier import (not rolled back) is a likely duplicate.
+	if kind == "notion" && len(rep.SourceMap) > 0 {
+		prev, err := im.Pool.Query(ctx, `SELECT i.path FROM public.mindmax_import_items i JOIN public.mindmax_imports m ON m.id=i.import_id WHERE m.owner_id=$1 AND m.workspace_id=$2 AND m.kind='notion' AND m.state<>'rolled-back' AND m.id<>$3`, p.UserID, p.WorkspaceID, importID)
+		if err != nil {
+			return nil, err
+		}
+		seen := map[string]bool{}
+		for prev.Next() {
+			var path string
+			if err := prev.Scan(&path); err != nil {
+				prev.Close()
+				return nil, err
+			}
+			if id := notion.PageID(path); id != "" && rep.SourceMap[id] != "" && !seen[id] {
+				seen[id] = true
+				addEntry(path, "already-imported", "This Notion page was imported before; this import made another copy.")
+			}
+		}
+		prev.Close()
+		if err := prev.Err(); err != nil {
+			return nil, err
+		}
 	}
 	rep.NeedsReview = needsReview(rep.Counts)
 	if err := im.Pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_attachments a WHERE a.note_id IN (SELECT note_id FROM public.mindmax_import_items WHERE import_id=$1 AND note_id IS NOT NULL)`, importID).Scan(&rep.Attached); err != nil {
@@ -543,4 +623,15 @@ func (im *Importer) Rollback(ctx context.Context, p identity.Principal, importID
 		return 0, err
 	}
 	return trashed, tx.Commit(ctx)
+}
+
+// notionRun carries what a Notion export adds to a Markdown import: database CSVs read as pages.
+type notionRun struct{ csvFor map[string]string }
+
+// notionTitle removes a Notion page ID from a placeholder title.
+func notionTitle(title string) string {
+	if t := notion.CleanName(title); t != "" {
+		return t
+	}
+	return title
 }

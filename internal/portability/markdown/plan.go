@@ -225,6 +225,10 @@ func (r *planResolver) Note(target string, wiki bool) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	// A Notion database link names its CSV; the database is planned as a page of the same name.
+	if strings.HasSuffix(full, ".csv") {
+		full = strings.TrimSuffix(strings.TrimSuffix(full, ".csv"), "_all") + ".md"
+	}
 	for _, c := range []string{full, full + ".md"} {
 		if i, ok := r.p.noteByPath[c]; ok {
 			return r.id(i)

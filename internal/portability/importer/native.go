@@ -186,7 +186,7 @@ func (im *Importer) runNative(ctx context.Context, p identity.Principal, importI
 		if pi := items[i].it.Parent; pi >= 0 {
 			parent = items[pi].noteID
 		}
-		id, err := im.create(ctx, p, importID, items[i], parent)
+		id, err := im.create(ctx, p, importID, items[i], parent, titleOf(items[i]))
 		if err != nil {
 			return nil, err
 		}

@@ -163,4 +163,22 @@ func TestImportAPIIntegration(t *testing.T) {
 		t.Fatalf("second rollback body %s", w.Body.String())
 	}
 	want(do("PUT", "/api/v1/imports/"+id, "application/json", good, 0, "X-Filename", "v.zip"), 415)
+
+	// A zip holding only another zip (as Notion delivers large exports) imports the inner one.
+	const nested = "77777777-7777-4777-8777-777777777777"
+	w = put(nested, zipBytes(t, map[string]string{"Export-Part-1.zip": string(good), "__MACOSX/._x": "x"}), 0)
+	want(w, 202)
+	deadline = time.Now().Add(20 * time.Second)
+	for {
+		w = do("GET", "/api/v1/imports/"+nested, "", nil, 0)
+		s = Status{}
+		_ = json.Unmarshal(w.Body.Bytes(), &s)
+		if s.State != "running" || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if s.State != "done" || s.Created != 3 {
+		t.Fatalf("nested zip import %+v", s)
+	}
 }

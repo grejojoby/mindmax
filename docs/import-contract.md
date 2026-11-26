@@ -5,7 +5,7 @@ runner and HTTP API are built and tested. The web UI is built too; the remaining
 
 ## Scope
 
-A Mindmax complete archive is also accepted and restored instead of converted; see the [export contract](export-contract.md#restore-increment-3).
+A Notion export (Markdown & CSV) is also accepted; see Notion below. A Mindmax complete archive is also accepted and restored instead of converted; see the [export contract](export-contract.md#restore-increment-3).
 
 Import a folder tree of Markdown files, supplied as a `.zip` of the folder. A browser folder
 picker is later work: it would need a client-side zip step. Notion exports are P2.6.
@@ -128,3 +128,16 @@ client (including the upload transport) and status text. The macOS app inherits 
 3. `#note=` link navigation is wired in the web editor (a click opens the note) but not yet checked in a browser. In the Mac app the
    navigation policy allows same-origin URLs including fragments (unit-tested), the file picker is `runOpenPanelWith`, and a
    dropped file reaches the page's drop handler; none of these has been exercised in the running app.
+
+## Notion exports (P2.6, built 26 November 2026)
+
+`internal/portability/notion` adapts a Notion **Markdown & CSV** export to the same pipeline (an HTML export is not supported).
+An archive is treated as Notion when most Markdown files end in a 32-hex page ID (`Title 0123…ef.md`); the import's kind is `notion` (migration 0015).
+
+- **Nested zip:** a zip whose only entry is another zip (Notion's large-export wrapper; `__MACOSX` ignored) is replaced by the inner zip on upload and validated as usual.
+- **Names:** page IDs are removed from titles. A page file and its folder of sub-pages pair as in any Markdown import.
+- **Databases:** each `<db>.csv` (or `<db>_all.csv` when the plain one is missing) becomes a note holding a table of its rows (first 8 columns and 5,000 rows; `database-truncated` when cut); its row pages nest under it, and the full CSV is attached. Views, filters, formulas, relations and property types are not kept (`database-as-table`, informational). A link to the CSV opens the database note.
+- **Links and files:** Notion's URL-encoded relative links resolve to `#note=` links; images and files are attached as in a Markdown import.
+- **Source-ID map:** the report's `sourceMap` maps each Notion page ID to the note made from it.
+- **Duplicates:** a page whose Notion ID an earlier, not rolled-back Notion import already brought in is reported as `already-imported` (needs review); the import still makes the copy, and rolling it back removes only that copy.
+- **Tested:** `TestNotionImportIntegration` (hierarchy, titles, database table and CSV, links, image, source map, duplicate import, rollback scope), the nested-zip upload in `TestImportAPIIntegration`, and unit tests in `notion_test.go`. Not tried with a real Notion export yet.

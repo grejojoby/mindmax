@@ -38,6 +38,9 @@ var kindMeaning = map[string]string{
 	"not-converted":        "A file whose content could not be converted; the note was left empty.",
 	"missing-file":         "A planned file was not in the zip.",
 	"edited-during-import": "The note changed while importing, so its content was not replaced.",
+	"database-as-table":    "A Notion database became a table note; its rows' pages nest under it and the full CSV is attached. Views, filters, formulas and relations are not kept.",
+	"database-truncated":   "A Notion database had more than 8 columns or 5,000 rows; the table shows the first ones and the attached CSV has everything.",
+	"already-imported":     "A Notion page that an earlier import already brought in; this import made another copy.",
 	"history-restored":     "Earlier versions of the note were restored into its history (with the time of the restore).",
 	"history-skipped":      "Earlier versions this server does not accept were left out of the note's history.",
 	"meeting-restored":     "A meeting's transcript and minutes were restored; its audio is not in archives.",
@@ -102,7 +105,7 @@ func plural(n int, one, many string) string {
 // stay in the report but do not count as needing review.
 var informational = map[string]bool{
 	"image-not-inline": true, "file-link": true, "embed": true, "note-embed": true,
-	"remote-image": true, "front-matter": true, "history-restored": true, "meeting-restored": true,
+	"remote-image": true, "front-matter": true, "history-restored": true, "meeting-restored": true, "database-as-table": true,
 }
 
 // needsReview counts the occurrences a person may want to look at.

@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -248,6 +250,19 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p identity.Prin
 		fail(w, 503, "unavailable", "")
 		return
 	}
+	// Notion wraps large exports in a zip holding one zip; import the inner one in its place.
+	if size, unwrapped, uerr := h.unwrap(f, n, tmp.Name()); uerr != nil {
+		f.Close()
+		fail(w, 422, "archive_rejected", "This zip cannot be imported: "+uerr.Error())
+		return
+	} else if unwrapped {
+		f.Close()
+		n = size
+		if f, err = os.Open(tmp.Name()); err != nil {
+			fail(w, 503, "unavailable", "")
+			return
+		}
+	}
 	arc, err := archive.Open(f, n, h.limits)
 	f.Close()
 	var rej *archive.Rejected
@@ -485,4 +500,51 @@ func sweepDir(dir string, now time.Time, keep func(id string) bool) (removed int
 		}
 	}
 	return removed
+}
+
+// unwrap replaces the upload at dst with the zip inside it when that is the zip's only real entry
+// (ignoring macOS metadata). The inner zip is then validated like any upload.
+func (h *Handler) unwrap(f *os.File, size int64, dst string) (int64, bool, error) {
+	zr, err := zip.NewReader(f, size)
+	if err != nil {
+		return 0, false, nil // not a zip: archive.Open reports it
+	}
+	var only *zip.File
+	for _, e := range zr.File {
+		name := e.Name
+		if strings.HasSuffix(name, "/") || strings.HasPrefix(name, "__MACOSX/") || path.Base(name) == ".DS_Store" {
+			continue
+		}
+		if only != nil {
+			return 0, false, nil
+		}
+		only = e
+	}
+	if only == nil || !strings.EqualFold(path.Ext(only.Name), ".zip") {
+		return 0, false, nil
+	}
+	if only.UncompressedSize64 > uint64(h.limits.MaxArchiveBytes) {
+		return 0, false, errors.New("the zip inside the zip is larger than the upload limit")
+	}
+	rc, err := only.Open()
+	if err != nil {
+		return 0, false, errors.New("the zip inside the zip cannot be read")
+	}
+	defer rc.Close()
+	tmp, err := os.CreateTemp(h.dir, "upload-inner-*")
+	if err != nil {
+		return 0, false, err
+	}
+	defer os.Remove(tmp.Name())
+	n, err := io.Copy(tmp, io.LimitReader(rc, h.limits.MaxArchiveBytes+1))
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil || n > h.limits.MaxArchiveBytes {
+		return 0, false, errors.New("the zip inside the zip cannot be read")
+	}
+	return n, true, os.Rename(tmp.Name(), dst)
 }

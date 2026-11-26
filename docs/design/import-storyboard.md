@@ -97,3 +97,10 @@ Built as a section of the Settings page below AI settings (`web/src/imports/`). 
 Import heading). The Notes-menu item is not built (the app has no Notes menu yet). "Needs review" excludes
 informational findings (images/files/embeds attached instead of inline, remote images, unused front matter); the
 report note lists those separately under **Changed on import**.
+
+## Addendum (26 November 2026, built, awaiting review)
+
+There is no segmented Markdown/Notion choice: the server recognises a Notion Markdown & CSV export (and a Mindmax
+complete archive) from its contents, so the one **Choose zip file** button covers all three. The hint under the heading
+reads: "A zipped Markdown folder, a Notion export (Markdown & CSV), or a Mindmax complete archive to restore (notes with
+their history, meetings and files)." The report note explains Notion-specific findings (databases as tables, duplicates).
