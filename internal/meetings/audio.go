@@ -20,6 +20,9 @@ type Audio interface {
 	Decode(ctx context.Context, format, inPath string, w io.Writer) error
 	// EncodeM4A returns AAC in an .m4a container, mono, about 32 kbps.
 	EncodeM4A(ctx context.Context, pcm []byte, workDir string) ([]byte, error)
+	// EncodeM4AFile encodes a whole PCM file (as Decode writes it) to an .m4a file in workDir and returns its path;
+	// the caller removes it. Used for providers that take the recording as one file.
+	EncodeM4AFile(ctx context.Context, pcmPath, workDir string) (string, error)
 }
 
 var errUnsupportedFormat = errors.New("unsupported audio format")
@@ -68,6 +71,26 @@ func (f *FFmpeg) Decode(ctx context.Context, format, inPath string, w io.Writer)
 		return errors.New("the recording could not be decoded")
 	}
 	return nil
+}
+
+func (f *FFmpeg) EncodeM4AFile(ctx context.Context, pcmPath, workDir string) (string, error) {
+	out, err := os.CreateTemp(workDir, "whole-*.m4a")
+	if err != nil {
+		return "", err
+	}
+	name := out.Name()
+	out.Close()
+	cmd := exec.CommandContext(ctx, f.Binary, "-nostdin", "-y", "-v", "error", "-protocol_whitelist", "file",
+		"-f", "s16le", "-ar", "16000", "-ac", "1", "-i", pcmPath,
+		"-c:a", "aac", "-b:a", "32k", "-f", "mp4", name)
+	if err := cmd.Run(); err != nil {
+		os.Remove(name)
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", errors.New("the recording could not be encoded")
+	}
+	return filepath.Clean(name), nil
 }
 
 func (f *FFmpeg) EncodeM4A(ctx context.Context, pcm []byte, workDir string) ([]byte, error) {

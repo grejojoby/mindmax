@@ -8,7 +8,7 @@ const settings = { baseUrl: 'https://api.fastrouter.ai/api/v1', providerHost: 'a
 const reply = (body, status = 200) => async () => Response.json(body, { status });
 
 test('settings responses never need a key and reject malformed bodies', async () => {
-  assert.deepEqual(await meetingsApi(reply(settings)).settings(), { ...settings, embeddingModel: '', consentEmbeddings: false, consentAsk: false, budgetAudioMinutes: null, budgetTextRequests: null, budgetEmbeddingChars: null, audioRetentionDays: 30, usage: [] });
+  assert.deepEqual(await meetingsApi(reply(settings)).settings(), { ...settings, embeddingModel: '', consentEmbeddings: false, consentAsk: false, budgetAudioMinutes: null, budgetTextRequests: null, budgetEmbeddingChars: null, audioRetentionDays: 30, speechProvider: 'fastrouter', speechHost: 'api.fastrouter.ai', sarvamKeyConfigured: false, sarvamModel: 'saaras:v4', sarvamMode: 'transcribe', usage: [] });
   assert.equal((await meetingsApi(reply({ ...settings, audioRetentionDays: null })).settings()).audioRetentionDays, null, 'null keeps audio until deleted');
   await assert.rejects(meetingsApi(reply({ ...settings, consentAudio: 'yes' })).settings(), /read the server response/);
   assert.ok(!('apiKey' in settings));
@@ -92,4 +92,16 @@ test('retention calls use JSON requests the session middleware accepts', async (
     ['PUT', `/api/v1/meetings/${id}/keep-audio`, 'application/json'],
   ]);
   assert.equal(seen[2].body, '{"keepAudio":true}');
+});
+test('speech provider settings default to FastRouter and speaker labels are accepted on segments', async () => {
+  const s = await meetingsApi(reply(settings)).settings();
+  assert.equal(s.speechProvider, 'fastrouter');
+  assert.equal(s.speechHost, 'api.fastrouter.ai');
+  assert.deepEqual([s.sarvamKeyConfigured, s.sarvamModel, s.sarvamMode], [false, 'saaras:v4', 'transcribe']);
+  const sv = await meetingsApi(reply({ ...settings, speechProvider: 'sarvam', speechHost: 'api.sarvam.ai', sarvamKeyConfigured: true, sarvamModel: 'saaras:v4', sarvamMode: 'codemix' })).settings();
+  assert.deepEqual([sv.speechProvider, sv.speechHost, sv.sarvamMode], ['sarvam', 'api.sarvam.ai', 'codemix']);
+  const transcript = { provider: 'sarvam:saaras:v4:codemix', locale: 'hi-IN', timing: 'exact', createdAt: '2026-11-26T09:00:00Z', durationSeconds: 5, segments: [{ id: 's0001', start: 0, end: 5, text: 'Hi.', speaker: 'Speaker 1' }] };
+  assert.ok(validMeeting({ ...meeting, transcript }));
+  assert.equal(validMeeting({ ...meeting, transcript: { ...transcript, segments: [{ ...transcript.segments[0], speaker: 3 }] } }), false);
+  assert.ok(validMeeting({ ...meeting, waiting: ['sarvam_key'] }));
 });

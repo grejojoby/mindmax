@@ -180,7 +180,8 @@ export function MeetingBlockView(props: NodeViewProps) {
   // ---- views ----
   const privacy = native
     ? 'Recording stays on this Mac. Choose how it is processed afterwards.'
-    : settings?.keyConfigured ? <>Audio stays on this server until you choose Prepare transcript. Preparing sends the audio to <strong>{host}</strong> using <strong>{settings.transcriptionModel}</strong>.</>
+    : settings?.speechProvider === 'sarvam' && settings.sarvamKeyConfigured ? <>Audio stays on this server until you choose Prepare transcript. Preparing sends the audio to <strong>{settings.speechHost}</strong> using <strong>{settings.sarvamModel}</strong>.</>
+    : settings?.speechProvider !== 'sarvam' && settings?.keyConfigured ? <>Audio stays on this server until you choose Prepare transcript. Preparing sends the audio to <strong>{host}</strong> using <strong>{settings.transcriptionModel}</strong>.</>
     : 'No provider is set up. You can still record; the audio is kept on this server.';
   const settingsLink = <button type="button" className="secondary" onClick={() => meetingHost.openSettings()}>Open AI settings</button>;
   const failure = <p ref={errorRef} tabIndex={-1} role="alert" className="mt-alert">{error}</p>;
@@ -255,7 +256,9 @@ export function MeetingBlockView(props: NodeViewProps) {
           {(failed.errorCode === 'consent_required' || failed.errorCode === 'not_configured') && settingsLink}
           <button type="button" className="secondary" disabled={busy} onClick={() => void run(() => failed.kind === 'transcribe' ? api.process(meeting.id) : api.minutes(meeting.id, (failed.language as OutputLanguage) || 'en'))}>Try again</button></div></div>}
       {needsTranscript && !isBusy(meeting.status) && <div className="mt-panel">
-        <p>Send {formatBytes(meeting.audioBytes)} of audio to <strong>{host}</strong> for transcription with <strong>{settings?.transcriptionModel ?? 'the configured model'}</strong>. The provider returns text only: no speaker names and no exact times.</p>
+        {settings?.speechProvider === 'sarvam'
+          ? <p>Send {formatBytes(meeting.audioBytes)} of audio to <strong>{settings.speechHost}</strong> for transcription with <strong>{settings.sarvamModel}</strong>. Sarvam separates speakers (Speaker 1, Speaker 2…) and returns times; it does not know who they are.</p>
+          : <p>Send {formatBytes(meeting.audioBytes)} of audio to <strong>{host}</strong> for transcription with <strong>{settings?.transcriptionModel ?? 'the configured model'}</strong>. The provider returns text only: no speaker names and no exact times.</p>}
         {waitingT && <p role="status">{waitingText(meeting.waiting)} Your audio stays saved on this server and nothing has been sent.</p>}
         <div className="mt-actions"><button type="button" className="primary" disabled={busy || waitingT || !editable} onClick={() => void run(() => api.process(meeting.id))}>Send audio and prepare transcript</button>{waitingT && settingsLink}</div>
       </div>}

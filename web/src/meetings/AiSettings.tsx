@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
-import { ApiError, budgetValue, type MeetingsApi, type Settings } from './api.ts';
+import { ApiError, budgetValue, type MeetingsApi, type SarvamMode, type Settings } from './api.ts';
 import { RETENTION_CHOICES } from './format.ts';
 
 type Form = { baseUrl: string; transcriptionModel: string; summaryModel: string; language: string; consentAudio: boolean; consentText: boolean;
-  embeddingModel: string; consentEmbeddings: boolean; consentAsk: boolean; budgetAudioMinutes: string; budgetTextRequests: string; budgetEmbeddingChars: string; audioRetentionDays: number | null };
+  embeddingModel: string; consentEmbeddings: boolean; consentAsk: boolean; budgetAudioMinutes: string; budgetTextRequests: string; budgetEmbeddingChars: string; audioRetentionDays: number | null;
+  speechProvider: 'fastrouter' | 'sarvam'; sarvamModel: string; sarvamMode: SarvamMode };
+const SARVAM_MODES: { value: SarvamMode; label: string }[] = [
+  { value: 'transcribe', label: 'Original language and script' }, { value: 'codemix', label: 'Code-mixed (Hinglish as spoken)' },
+  { value: 'translit', label: 'Roman script' }, { value: 'verbatim', label: 'Word for word, with fillers' },
+];
 const str = (n: number | null) => n === null ? '' : String(n);
 const toForm = (s: Settings): Form => ({ baseUrl: s.baseUrl, transcriptionModel: s.transcriptionModel, summaryModel: s.summaryModel, language: s.language, consentAudio: s.consentAudio, consentText: s.consentText,
-  embeddingModel: s.embeddingModel, consentEmbeddings: s.consentEmbeddings, consentAsk: s.consentAsk, budgetAudioMinutes: str(s.budgetAudioMinutes), budgetTextRequests: str(s.budgetTextRequests), budgetEmbeddingChars: str(s.budgetEmbeddingChars), audioRetentionDays: s.audioRetentionDays });
+  embeddingModel: s.embeddingModel, consentEmbeddings: s.consentEmbeddings, consentAsk: s.consentAsk, budgetAudioMinutes: str(s.budgetAudioMinutes), budgetTextRequests: str(s.budgetTextRequests), budgetEmbeddingChars: str(s.budgetEmbeddingChars), audioRetentionDays: s.audioRetentionDays,
+  speechProvider: s.speechProvider, sarvamModel: s.sarvamModel, sarvamMode: s.sarvamMode });
 const usageLine = (u: Settings['usage'][number]) => {
   const used = u.capability === 'audio' ? `${Math.ceil(u.units / 60)} min` : u.capability === 'text' ? `${u.units} requests` : `${u.units.toLocaleString()} characters`;
   const cap = u.budget === null ? 'no limit' : u.capability === 'audio' ? `${Math.round(u.budget / 60)} min` : u.capability === 'text' ? `${u.budget} requests` : `${u.budget.toLocaleString()} characters`;
@@ -18,6 +24,8 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
   const [form, setForm] = useState<Form | null>(null);
   const [key, setKey] = useState('');
   const [replacing, setReplacing] = useState(false);
+  const [sarvamKey, setSarvamKey] = useState('');
+  const [replacingSarvam, setReplacingSarvam] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,15 +41,16 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
   if (!settings || !form) return <div className="mt"><h1>AI settings</h1>{error ? <><p role="alert" className="mt-alert">{error}</p><div className="mt-actions"><button className="secondary" onClick={() => setAttempt(a => a + 1)}>Retry</button></div></> : <p role="status">Loading AI settings…</p>}</div>;
 
   const showKeyInput = !settings.keyConfigured || replacing;
-  async function save(extra: { apiKey?: string; clearApiKey?: boolean } = {}) {
+  const showSarvamInput = !settings.sarvamKeyConfigured || replacingSarvam;
+  async function save(extra: { apiKey?: string; clearApiKey?: boolean; sarvamApiKey?: string; clearSarvamApiKey?: boolean } = {}) {
     if (!form) return;
     setBusy(true); setError(''); setStatus('');
     const budgets = { budgetAudioMinutes: budgetValue(form.budgetAudioMinutes), budgetTextRequests: budgetValue(form.budgetTextRequests), budgetEmbeddingChars: budgetValue(form.budgetEmbeddingChars) };
     if (Object.values(budgets).some(b => b === undefined)) { setError('Budgets are whole numbers; leave one empty for no limit.'); setBusy(false); return; }
     try {
       const saved = await api.saveSettings({ ...form, ...budgets as { budgetAudioMinutes: number | null; budgetTextRequests: number | null; budgetEmbeddingChars: number | null }, ...extra });
-      setSettings(saved); setForm(toForm(saved)); setKey(''); setReplacing(false);
-      setStatus(extra.clearApiKey ? 'Key removed.' : 'Settings saved.');
+      setSettings(saved); setForm(toForm(saved)); setKey(''); setReplacing(false); setSarvamKey(''); setReplacingSarvam(false);
+      setStatus(extra.clearApiKey || extra.clearSarvamApiKey ? 'Key removed.' : 'Settings saved.');
       onChanged?.(saved);
     } catch (e) { setError(e instanceof ApiError || e instanceof Error ? e.message : 'Could not save.'); }
     finally { setBusy(false); }
@@ -52,7 +61,7 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
     <h1>AI settings</h1>
     <p className="mt-hint">Meeting transcripts and minutes are made by a provider you configure. Nothing is sent until you turn on the matching permission below.</p>
     {!settings.audioToolAvailable && <p role="alert" className="mt-alert">This server cannot decode audio (ffmpeg was not found), so transcripts cannot be prepared here. Recordings are still saved.</p>}
-    <form onSubmit={e => { e.preventDefault(); void save(showKeyInput && key ? { apiKey: key } : {}); }}>
+    <form onSubmit={e => { e.preventDefault(); void save({ ...(showKeyInput && key ? { apiKey: key } : {}), ...(showSarvamInput && sarvamKey ? { sarvamApiKey: sarvamKey } : {}) }); }}>
       <label htmlFor="ai-base">Provider address</label>
       <input id="ai-base" type="url" required value={form.baseUrl} onChange={e => set('baseUrl', e.target.value)} autoComplete="off" />
       <p className="mt-hint">FastRouter by default. https is required, except for localhost.</p>
@@ -81,9 +90,35 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
       <input id="ai-lang" type="text" value={form.language === 'auto' ? '' : form.language} placeholder="Auto" maxLength={2} onChange={e => set('language', e.target.value.toLowerCase() || 'auto')} autoComplete="off" aria-describedby="ai-lang-hint" />
       <p id="ai-lang-hint" className="mt-hint">Leave empty for Auto (the provider decides per audio slice), or enter a two-letter code such as en or hi. Mixed Hindi and English within one slice is not yet measured.</p>
 
+      <h2>Transcription</h2>
+      <fieldset className="mt-fieldset"><legend>Transcribe with</legend>
+        <label className="mt-check"><input type="radio" name="ai-speech" checked={form.speechProvider === 'fastrouter'} onChange={() => set('speechProvider', 'fastrouter')} />
+          <span>FastRouter (text only: no speaker names, times are estimated)</span></label>
+        <label className="mt-check"><input type="radio" name="ai-speech" checked={form.speechProvider === 'sarvam'} onChange={() => set('speechProvider', 'sarvam')} />
+          <span>Sarvam (separates speakers and returns times)</span></label>
+      </fieldset>
+      {form.speechProvider === 'sarvam' && <>
+        <label htmlFor="ai-skey">Sarvam API key</label>
+        {settings.sarvamKeyConfigured && !replacingSarvam ? <div className="mt-actions">
+          <span role="status">Sarvam key saved. It is stored encrypted on the server and is never shown again.</span>
+          <button type="button" className="secondary" disabled={busy} onClick={() => setReplacingSarvam(true)}>Replace key</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm('Remove the saved Sarvam key? Meetings cannot be transcribed with Sarvam until you add one.')) void save({ clearSarvamApiKey: true }); }}>Remove key</button>
+        </div> : <>
+          <input id="ai-skey" type="password" value={sarvamKey} onChange={e => setSarvamKey(e.target.value)} autoComplete="off" spellCheck={false} disabled={!settings.encryptionAvailable} />
+          {replacingSarvam && <div className="mt-actions"><button type="button" className="secondary" onClick={() => { setReplacingSarvam(false); setSarvamKey(''); }}>Keep the saved key</button></div>}
+        </>}
+        <label htmlFor="ai-smodel2">Sarvam model</label>
+        <input id="ai-smodel2" type="text" value={form.sarvamModel} onChange={e => set('sarvamModel', e.target.value)} autoComplete="off" spellCheck={false} />
+        <label htmlFor="ai-smode">Output</label>
+        <select id="ai-smode" value={form.sarvamMode} onChange={e => set('sarvamMode', e.target.value as SarvamMode)}>
+          {SARVAM_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+        </select>
+        <p className="mt-hint">Sarvam receives the whole recording as one file. Speakers are labelled Speaker 1, Speaker 2…; Sarvam does not know their names. Minutes still use the summary model above.</p>
+      </>}
+
       <h2>What may be sent</h2>
       <label className="mt-check"><input type="checkbox" checked={form.consentAudio} onChange={e => set('consentAudio', e.target.checked)} />
-        <span>Send audio to the provider (needed for transcripts)</span></label>
+        <span>Send audio to the speech provider (needed for transcripts)</span></label>
       <label className="mt-check"><input type="checkbox" checked={form.consentText} onChange={e => set('consentText', e.target.checked)} />
         <span>Send transcript text to the provider (needed for minutes). This does not allow sending audio.</span></label>
       <label className="mt-check"><input type="checkbox" checked={form.consentEmbeddings} onChange={e => set('consentEmbeddings', e.target.checked)} />

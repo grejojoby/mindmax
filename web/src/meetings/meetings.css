@@ -53,3 +53,6 @@
 /* P4.8: keep-audio checkbox and Delete audio now on one aligned row. */
 .mt .mt-audio { align-items: center; }
 .mt .mt-audio .mt-check { margin: 0; align-items: center; }
+.mt .mt-fieldset { border: 0; padding: 0; margin: 8px 0; }
+.mt .mt-fieldset legend { font-weight: 600; margin-bottom: 4px; }
+.mt .mt-fieldset .mt-check { margin: 8px 0; }

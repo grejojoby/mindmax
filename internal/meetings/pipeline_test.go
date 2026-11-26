@@ -32,6 +32,19 @@ func (f *fakeAudio) Decode(_ context.Context, format, _ string, w io.Writer) err
 	_, err := w.Write(make([]byte, f.seconds*SampleRate*2))
 	return err
 }
+func (f *fakeAudio) EncodeM4AFile(_ context.Context, pcmPath, workDir string) (string, error) {
+	info, err := os.Stat(pcmPath)
+	if err != nil {
+		return "", err
+	}
+	out, err := os.CreateTemp(workDir, "whole-*.m4a")
+	if err != nil {
+		return "", err
+	}
+	defer out.Close()
+	_, err = out.WriteString(strings.Repeat("a", int(info.Size()/SampleRate/2))) // one byte per second
+	return out.Name(), err
+}
 func (f *fakeAudio) EncodeM4A(_ context.Context, pcm []byte, _ string) ([]byte, error) {
 	return []byte(strings.Repeat("a", len(pcm)/SampleRate/2)), nil // one byte per second
 }

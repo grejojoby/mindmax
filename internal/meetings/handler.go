@@ -28,6 +28,9 @@ type Handler struct {
 	wake     chan struct{}
 	uploads  chan struct{}
 	provider *Provider
+	// sarvamBase and sarvamPoll override Sarvam's address and poll interval (tests only).
+	sarvamBase string
+	sarvamPoll time.Duration
 }
 
 // New wires the meetings feature. sealer may be nil (provider keys cannot then be

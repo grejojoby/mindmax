@@ -33,7 +33,15 @@ type settingsRow struct {
 	BudgetEmbeddingChars *int64
 	// AudioRetentionDays: days meeting audio is kept after a transcript; nil keeps it until deleted.
 	AudioRetentionDays *int32
+	// P4.3: who transcribes audio. "fastrouter" (text only) or "sarvam" (speaker turns with times).
+	SpeechProvider      string
+	SarvamKeyCiphertext []byte
+	SarvamModel         string
+	SarvamMode          string
 }
+
+// sarvamKeyAAD binds a sealed Sarvam key to its workspace and purpose, so it can never be opened as the FastRouter key.
+func sarvamKeyAAD(workspace string) []byte { return []byte(workspace + "\x00sarvam") }
 
 // budget is a capability's monthly budget in metered units (audio seconds, text requests, embedding characters).
 func (s settingsRow) budget(capability string) *int64 {
@@ -53,13 +61,14 @@ func (s settingsRow) budget(capability string) *int64 {
 
 func defaultSettings() settingsRow {
 	days := int32(DefaultAudioRetentionDays)
-	return settingsRow{BaseURL: DefaultBaseURL, TranscriptionModel: DefaultTranscriptionModel, Language: "auto", AudioRetentionDays: &days}
+	return settingsRow{BaseURL: DefaultBaseURL, TranscriptionModel: DefaultTranscriptionModel, Language: "auto", AudioRetentionDays: &days,
+		SpeechProvider: "fastrouter", SarvamModel: "saaras:v4", SarvamMode: "transcribe"}
 }
 
 func (h *Handler) loadSettings(ctx context.Context, workspace string) (settingsRow, error) {
 	s := defaultSettings()
-	err := h.pool.QueryRow(ctx, `SELECT base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask,audio_retention_days FROM public.mindmax_meeting_settings WHERE workspace_id=$1`, workspace).
-		Scan(&s.BaseURL, &s.KeyCiphertext, &s.TranscriptionModel, &s.SummaryModel, &s.Language, &s.ConsentAudio, &s.ConsentText, &s.EmbeddingModel, &s.ConsentEmbeddings, &s.BudgetAudioMinutes, &s.BudgetTextRequests, &s.BudgetEmbeddingChars, &s.ConsentAsk, &s.AudioRetentionDays)
+	err := h.pool.QueryRow(ctx, `SELECT base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask,audio_retention_days,speech_provider,sarvam_key_ciphertext,sarvam_model,sarvam_mode FROM public.mindmax_meeting_settings WHERE workspace_id=$1`, workspace).
+		Scan(&s.BaseURL, &s.KeyCiphertext, &s.TranscriptionModel, &s.SummaryModel, &s.Language, &s.ConsentAudio, &s.ConsentText, &s.EmbeddingModel, &s.ConsentEmbeddings, &s.BudgetAudioMinutes, &s.BudgetTextRequests, &s.BudgetEmbeddingChars, &s.ConsentAsk, &s.AudioRetentionDays, &s.SpeechProvider, &s.SarvamKeyCiphertext, &s.SarvamModel, &s.SarvamMode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultSettings(), nil
 	}
@@ -69,7 +78,11 @@ func (h *Handler) loadSettings(ctx context.Context, workspace string) (settingsR
 // needs lists what must be configured before a stage may send data to the provider.
 func (s settingsRow) needs(stage string) []string {
 	out := []string{}
-	if len(s.KeyCiphertext) == 0 {
+	if stage == "transcribe" && s.SpeechProvider == "sarvam" {
+		if len(s.SarvamKeyCiphertext) == 0 {
+			out = append(out, "sarvam_key")
+		}
+	} else if len(s.KeyCiphertext) == 0 {
 		out = append(out, "api_key")
 	}
 	if stage == "transcribe" {
@@ -107,6 +120,11 @@ type SettingsView struct {
 	BudgetTextRequests        *int32  `json:"budgetTextRequests"`
 	BudgetEmbeddingChars      *int64  `json:"budgetEmbeddingChars"`
 	AudioRetentionDays        *int32  `json:"audioRetentionDays"`
+	SpeechProvider            string  `json:"speechProvider"`
+	SpeechHost                string  `json:"speechHost"`
+	SarvamKeyConfigured       bool    `json:"sarvamKeyConfigured"`
+	SarvamModel               string  `json:"sarvamModel"`
+	SarvamMode                string  `json:"sarvamMode"`
 	Usage                     []Usage `json:"usage"`
 }
 
@@ -122,8 +140,17 @@ func (h *Handler) settingsView(s settingsRow) SettingsView {
 		EncryptionAvailable: h.sealer != nil, AudioToolAvailable: h.audio.Available(),
 		EmbeddingModel: s.EmbeddingModel, ConsentEmbeddings: s.ConsentEmbeddings, ConsentAsk: s.ConsentAsk,
 		BudgetAudioMinutes: s.BudgetAudioMinutes, BudgetTextRequests: s.BudgetTextRequests, BudgetEmbeddingChars: s.BudgetEmbeddingChars,
-		AudioRetentionDays: s.AudioRetentionDays, Usage: []Usage{},
+		AudioRetentionDays: s.AudioRetentionDays, SpeechProvider: s.SpeechProvider, SpeechHost: speechHost(s, host),
+		SarvamKeyConfigured: len(s.SarvamKeyCiphertext) > 0, SarvamModel: s.SarvamModel, SarvamMode: s.SarvamMode, Usage: []Usage{},
 	}
+}
+
+// speechHost is where meeting audio goes for transcription.
+func speechHost(s settingsRow, fastRouterHost string) string {
+	if s.SpeechProvider == "sarvam" {
+		return "api.sarvam.ai"
+	}
+	return fastRouterHost
 }
 
 var languageCode = regexp.MustCompile(`^[a-z]{2}$`)
@@ -161,6 +188,12 @@ type settingsInput struct {
 	BudgetEmbeddingChars *int64  `json:"budgetEmbeddingChars"`
 	// AudioRetentionDays: absent keeps the current value (older clients), null keeps audio until deleted.
 	AudioRetentionDays json.RawMessage `json:"audioRetentionDays"`
+	// P4.3. Absent fields keep their current values.
+	SpeechProvider    *string `json:"speechProvider"`
+	SarvamModel       *string `json:"sarvamModel"`
+	SarvamMode        *string `json:"sarvamMode"`
+	SarvamAPIKey      *string `json:"sarvamApiKey"`
+	ClearSarvamAPIKey bool    `json:"clearSarvamApiKey"`
 }
 
 func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -238,6 +271,47 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 	if !retentionGiven {
 		retention = current.AudioRetentionDays
 	}
+	speech, sarvamModel, sarvamMode := current.SpeechProvider, current.SarvamModel, current.SarvamMode
+	if in.SpeechProvider != nil {
+		speech = *in.SpeechProvider
+	}
+	if in.SarvamModel != nil {
+		sarvamModel = strings.TrimSpace(*in.SarvamModel)
+	}
+	if in.SarvamMode != nil {
+		sarvamMode = *in.SarvamMode
+	}
+	if speech != "fastrouter" && speech != "sarvam" {
+		fail(w, 400, "invalid", "Choose FastRouter or Sarvam for transcription.")
+		return
+	}
+	if m, ok := validModel(sarvamModel, true); !ok || len(m) > 60 {
+		fail(w, 400, "invalid", "Enter an explicit Sarvam model ID, for example saaras:v4.")
+		return
+	}
+	if _, ok := SarvamModes[sarvamMode]; !ok {
+		fail(w, 400, "invalid", "Choose a Sarvam output mode.")
+		return
+	}
+	sarvamCipher := current.SarvamKeyCiphertext
+	switch {
+	case in.ClearSarvamAPIKey:
+		sarvamCipher = nil
+	case in.SarvamAPIKey != nil:
+		key := strings.TrimSpace(*in.SarvamAPIKey)
+		if len(key) < 8 || len(key) > 400 || strings.ContainsFunc(key, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+			fail(w, 400, "invalid", "That does not look like a Sarvam API key. Paste it again without spaces.")
+			return
+		}
+		if h.sealer == nil {
+			fail(w, 503, "encryption_unavailable", "The server has no encryption secret. Set MINDMAX_SECRET_KEY, restart Mindmax, then save the key.")
+			return
+		}
+		if sarvamCipher, err = h.sealer.Seal([]byte(key), sarvamKeyAAD(p.WorkspaceID)); err != nil {
+			fail(w, 503, "unavailable", "")
+			return
+		}
+	}
 	cipher := current.KeyCiphertext
 	switch {
 	case in.ClearAPIKey:
@@ -258,10 +332,10 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 			return
 		}
 	}
-	_, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meeting_settings(workspace_id,base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,updated_by,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask,audio_retention_days)
-		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16 WHERE EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$9 AND workspace_id=$1 AND role='owner')
-		ON CONFLICT(workspace_id) DO UPDATE SET base_url=$2,api_key_ciphertext=$3,transcription_model=$4,summary_model=$5,language=$6,consent_audio=$7,consent_text=$8,updated_by=$9,embedding_model=$10,consent_embeddings=$11,budget_audio_minutes=$12,budget_text_requests=$13,budget_embedding_chars=$14,consent_ask=$15,audio_retention_days=$16,updated_at=CURRENT_TIMESTAMP`,
-		p.WorkspaceID, base, cipher, tm, sm, lang, in.ConsentAudio, in.ConsentText, p.UserID, em, in.ConsentEmbeddings, in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars, in.ConsentAsk, retention)
+	_, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meeting_settings(workspace_id,base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,updated_by,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask,audio_retention_days,speech_provider,sarvam_key_ciphertext,sarvam_model,sarvam_mode)
+		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20 WHERE EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$9 AND workspace_id=$1 AND role='owner')
+		ON CONFLICT(workspace_id) DO UPDATE SET base_url=$2,api_key_ciphertext=$3,transcription_model=$4,summary_model=$5,language=$6,consent_audio=$7,consent_text=$8,updated_by=$9,embedding_model=$10,consent_embeddings=$11,budget_audio_minutes=$12,budget_text_requests=$13,budget_embedding_chars=$14,consent_ask=$15,audio_retention_days=$16,speech_provider=$17,sarvam_key_ciphertext=$18,sarvam_model=$19,sarvam_mode=$20,updated_at=CURRENT_TIMESTAMP`,
+		p.WorkspaceID, base, cipher, tm, sm, lang, in.ConsentAudio, in.ConsentText, p.UserID, em, in.ConsentEmbeddings, in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars, in.ConsentAsk, retention, speech, sarvamCipher, sarvamModel, sarvamMode)
 	if err != nil {
 		fail(w, 503, "unavailable", "")
 		return
@@ -279,6 +353,7 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 	current.EmbeddingModel, current.ConsentEmbeddings, current.ConsentAsk = em, in.ConsentEmbeddings, in.ConsentAsk
 	current.BudgetAudioMinutes, current.BudgetTextRequests, current.BudgetEmbeddingChars = in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars
 	current.AudioRetentionDays = retention
+	current.SpeechProvider, current.SarvamKeyCiphertext, current.SarvamModel, current.SarvamMode = speech, sarvamCipher, sarvamModel, sarvamMode
 	v := h.settingsView(current)
 	if v.Usage, err = h.usageThisMonth(r.Context(), p.WorkspaceID, current); err != nil {
 		fail(w, 503, "unavailable", "")

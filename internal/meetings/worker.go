@@ -100,6 +100,34 @@ func (h *Handler) providerFor(ctx context.Context, workspace, stage string) (Pro
 	return cfg, nil
 }
 
+// sarvamFor returns the Sarvam configuration when the workspace transcribes with Sarvam, nil otherwise. Like
+// providerFor it re-reads the settings when the job runs.
+func (h *Handler) sarvamFor(ctx context.Context, workspace string) (*SarvamConfig, error) {
+	s, err := h.loadSettings(ctx, workspace)
+	if err != nil {
+		return nil, err
+	}
+	if s.SpeechProvider != "sarvam" {
+		return nil, nil
+	}
+	if !s.ConsentAudio {
+		return nil, failure("consent_required", "Permission to send audio to the speech provider is turned off in AI settings. Nothing was sent.")
+	}
+	if len(s.SarvamKeyCiphertext) == 0 || h.sealer == nil {
+		return nil, failure("not_configured", "Save a Sarvam API key in AI settings. Nothing was sent.")
+	}
+	key, err := h.sealer.Open(s.SarvamKeyCiphertext, sarvamKeyAAD(workspace))
+	if err != nil {
+		return nil, failure("not_configured", "The saved Sarvam key cannot be read. Save it again in AI settings.")
+	}
+	base := h.sarvamBase
+	if base == "" {
+		base = DefaultSarvamBaseURL
+	}
+	meter := dbMeter{pool: h.pool, workspace: workspace, budgets: map[string]*int64{"audio": s.budget("audio")}}
+	return &SarvamConfig{BaseURL: base, Key: string(key), Model: s.SarvamModel, Mode: s.SarvamMode, Language: s.Language, Meter: meter, PollEvery: h.sarvamPoll}, nil
+}
+
 func (h *Handler) execute(ctx context.Context, j job) error {
 	var workspace string
 	var partsRaw, transcriptRaw []byte
@@ -113,9 +141,15 @@ func (h *Handler) execute(ctx context.Context, j job) error {
 	if j.kind == "minutes" {
 		return h.executeMinutes(ctx, j, workspace, transcriptRaw)
 	}
-	cfg, err := h.providerFor(ctx, workspace, "transcribe")
+	sarvam, err := h.sarvamFor(ctx, workspace)
 	if err != nil {
 		return err
+	}
+	var cfg ProviderConfig
+	if sarvam == nil {
+		if cfg, err = h.providerFor(ctx, workspace, "transcribe"); err != nil {
+			return err
+		}
 	}
 	var parts []partInfo
 	if json.Unmarshal(partsRaw, &parts) != nil || len(parts) == 0 {
@@ -134,7 +168,13 @@ func (h *Handler) execute(ctx context.Context, j job) error {
 		}
 		files = append(files, partFile{part.Format, path})
 	}
-	transcript, err := h.pipe.Transcribe(ctx, cfg, files, func() { h.extendLease(ctx, j.id) })
+	keepAlive := func() { h.extendLease(ctx, j.id) }
+	var transcript Transcript
+	if sarvam != nil {
+		transcript, err = h.pipe.TranscribeSarvam(ctx, *sarvam, files, keepAlive)
+	} else {
+		transcript, err = h.pipe.Transcribe(ctx, cfg, files, keepAlive)
+	}
 	if err != nil {
 		return err
 	}

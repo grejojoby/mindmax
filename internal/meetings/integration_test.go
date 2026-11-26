@@ -667,4 +667,54 @@ func TestMeetingsIntegration(t *testing.T) {
 	if n, err := h.SweepOrphanAudio(ctx, now.Add(-time.Hour)); err != nil || n != 2 || audioFiles(orphan) != 0 || audioFiles(fresh) != 1 || audioFiles(failedT) != 1 {
 		t.Fatalf("orphan sweep: %d %v", n, err)
 	}
+
+	// ---- Speech provider (P4.3): Sarvam returns speaker turns with times. ----
+	if got := js("GET", "/settings", "", 0).Body.String(); !strings.Contains(got, `"speechProvider":"fastrouter"`) || !strings.Contains(got, `"sarvamKeyConfigured":false`) || !strings.Contains(got, `"sarvamMode":"transcribe"`) {
+		t.Fatalf("speech defaults: %s", got)
+	}
+	sarvamBody := `{` + base + `,"consentAudio":true,"consentText":true,"speechProvider":"sarvam"%s}`
+	expect(settings(0, fmt.Sprintf(sarvamBody, `,"sarvamMode":"shout"`)), 400)
+	expect(settings(0, fmt.Sprintf(sarvamBody, `,"speechProvider":"other"`)), 400)
+	expect(settings(0, fmt.Sprintf(sarvamBody, `,"sarvamApiKey":"short"`)), 400)
+	expect(settings(0, fmt.Sprintf(sarvamBody, ``)), 200)
+	pendingT := newUUID()
+	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,parts,audio_bytes) VALUES($1,'user0','workspace0','Standup','upload',$2,'[{"part":0,"chunks":1,"format":"webm"}]',4)`, pendingT, noteA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_meeting_chunks VALUES($1,0,0,4,$2)`, pendingT, make([]byte, 32)); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(files.dir+"/"+chunkName(pendingT, 0, 0), []byte("abcd"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if m := decodeMeeting(js("GET", "/"+pendingT, "", 0)); len(m.Waiting) != 1 || m.Waiting[0] != "sarvam_key" {
+		t.Fatalf("Sarvam without a key must wait for it: %+v", m.Waiting)
+	}
+	expect(js("POST", "/"+pendingT+"/process", "{}", 0), 409)
+	expect(settings(0, fmt.Sprintf(sarvamBody, `,"sarvamMode":"codemix","sarvamApiKey":"`+sarvamKey+`"`)), 200)
+	var sarvamStored, routerStored []byte
+	if err = pool.QueryRow(ctx, `SELECT sarvam_key_ciphertext, api_key_ciphertext FROM public.mindmax_meeting_settings WHERE workspace_id='workspace0'`).Scan(&sarvamStored, &routerStored); err != nil || len(sarvamStored) == 0 || bytes.Contains(sarvamStored, []byte(sarvamKey)) || len(routerStored) == 0 {
+		t.Fatalf("the Sarvam key is stored sealed and the FastRouter key is kept: %v", err)
+	}
+	if _, err = sealer.Open(sarvamStored, []byte("workspace0")); err == nil {
+		t.Fatal("a Sarvam key must not open as the FastRouter key")
+	}
+	// An older client that omits the speech fields keeps them.
+	expect(settings(0, `{`+base+`,"consentAudio":true,"consentText":true}`), 200)
+	if got := js("GET", "/settings", "", 0).Body.String(); !strings.Contains(got, `"speechProvider":"sarvam"`) || !strings.Contains(got, `"sarvamKeyConfigured":true`) || !strings.Contains(got, `"speechHost":"api.sarvam.ai"`) {
+		t.Fatalf("speech settings must survive an older client: %s", got)
+	}
+	sv := newFakeSarvam(t)
+	h.sarvamBase, h.sarvamPoll = sv.URL, time.Millisecond
+	expect(js("POST", "/"+pendingT+"/process", "{}", 0), 202)
+	if !h.runOne(ctx) {
+		t.Fatal("the transcription job must run")
+	}
+	viaSarvam := decodeMeeting(js("GET", "/"+pendingT, "", 0))
+	if viaSarvam.Transcript == nil || viaSarvam.Transcript.Provider != "sarvam:saaras:v4:codemix" || viaSarvam.Transcript.Segments[1].Speaker != "Speaker 2" || viaSarvam.AudioExpiresAt == nil {
+		t.Fatalf("Sarvam transcript: %+v %+v", viaSarvam.Transcript, viaSarvam.Job)
+	}
+	if sv.params["mode"] != "codemix" || sv.params["with_diarization"] != true {
+		t.Fatalf("job parameters: %v", sv.params)
+	}
 }

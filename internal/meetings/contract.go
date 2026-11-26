@@ -32,6 +32,8 @@ type Segment struct {
 	End      float64 `json:"end"`
 	Text     string  `json:"text"`
 	Language *string `json:"language,omitempty"`
+	// Speaker is an anonymous label such as "Speaker 1" from a provider that separates speakers (P4.3).
+	Speaker string `json:"speaker,omitempty"`
 }
 
 type Transcript struct {
@@ -189,7 +191,11 @@ var OutputLanguages = map[string]string{"en": "English", "hi": "Hindi", "hinglis
 func transcriptLines(segments []Segment) string {
 	var b strings.Builder
 	for _, s := range segments {
-		b.WriteString("[" + s.ID + "] " + s.Text + "\n")
+		if s.Speaker != "" {
+			b.WriteString("[" + s.ID + "] " + s.Speaker + ": " + s.Text + "\n")
+		} else {
+			b.WriteString("[" + s.ID + "] " + s.Text + "\n")
+		}
 	}
 	return b.String()
 }
@@ -202,9 +208,19 @@ func transcriptLength(segments []Segment) int {
 	return n
 }
 
+// speakerNote is added to the system message when the transcript has speaker labels: they are anonymous, so they
+// must not become owners.
+const speakerNote = " Lines may start with an anonymous speaker label such as \"Speaker 1\"; never use such a label as an owner's name."
+
 func minutesMessages(language string, segments []Segment) (system, user string) {
-	return fmt.Sprintf(minutesSystem, OutputLanguages[language]),
-		minutesSchema + "\n\nTranscript:\n" + transcriptLines(segments)
+	system = fmt.Sprintf(minutesSystem, OutputLanguages[language])
+	for _, s := range segments {
+		if s.Speaker != "" {
+			system += speakerNote
+			break
+		}
+	}
+	return system, minutesSchema + "\n\nTranscript:\n" + transcriptLines(segments)
 }
 
 // parseMinutes takes the text from the first "{" to the last "}", decodes it and

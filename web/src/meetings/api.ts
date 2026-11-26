@@ -1,8 +1,9 @@
 // Client for /api/v1/meetings. The provider key is never sent to or read by the browser
 // after it is saved: Settings has no key field, only keyConfigured.
 
-export type Waiting = 'api_key' | 'audio_consent' | 'text_consent' | 'summary_model';
-export type Segment = { id: string; start: number; end: number; text: string };
+export type Waiting = 'api_key' | 'audio_consent' | 'text_consent' | 'summary_model' | 'sarvam_key';
+/** speaker: an anonymous label such as "Speaker 1" when the speech provider separates speakers (P4.3). */
+export type Segment = { id: string; start: number; end: number; text: string; speaker?: string };
 export type Transcript = { provider: string; locale: string; timing: 'estimated' | 'exact'; createdAt: string; durationSeconds: number; segments: Segment[] };
 export type SummaryPoint = { text: string; evidence: string[] };
 export type ActionItem = { task: string; owner: string | null; deadline: string | null; evidence: string[] };
@@ -28,10 +29,14 @@ export type Settings = {
   budgetAudioMinutes: number | null; budgetTextRequests: number | null; budgetEmbeddingChars: number | null;
   // P4.8: days meeting audio is kept after its transcript; null keeps it until deleted.
   audioRetentionDays: number | null;
+  // P4.3: who transcribes audio. Sarvam separates speakers; its key is separate and write-only.
+  speechProvider: 'fastrouter' | 'sarvam'; speechHost: string; sarvamKeyConfigured: boolean; sarvamModel: string; sarvamMode: SarvamMode;
   usage: Usage[];
 };
+export type SarvamMode = 'transcribe' | 'codemix' | 'translit' | 'verbatim';
 export type Usage = { capability: 'audio' | 'text' | 'embedding'; units: number; requests: number; budget: number | null };
-export type SettingsInput = Omit<Settings, 'providerHost' | 'keyConfigured' | 'encryptionAvailable' | 'audioToolAvailable' | 'usage' | 'transcriptionModelRetires'> & { apiKey?: string; clearApiKey?: boolean };
+export type SettingsInput = Omit<Settings, 'providerHost' | 'keyConfigured' | 'encryptionAvailable' | 'audioToolAvailable' | 'usage' | 'transcriptionModelRetires' | 'speechHost' | 'sarvamKeyConfigured'>
+  & { apiKey?: string; clearApiKey?: boolean; sarvamApiKey?: string; clearSarvamApiKey?: boolean };
 const nullableNumber = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null;
 /** An empty budget means no limit; anything else must be a whole number. */
 export function budgetValue(v: string): number | null | undefined {
@@ -45,6 +50,9 @@ export function withDefaults(s: Settings): Settings {
   return { ...s, embeddingModel: typeof v.embeddingModel === 'string' ? v.embeddingModel : '', consentEmbeddings: v.consentEmbeddings === true, consentAsk: v.consentAsk === true,
     budgetAudioMinutes: nullableNumber(v.budgetAudioMinutes), budgetTextRequests: nullableNumber(v.budgetTextRequests), budgetEmbeddingChars: nullableNumber(v.budgetEmbeddingChars),
     audioRetentionDays: v.audioRetentionDays === undefined ? 30 : nullableNumber(v.audioRetentionDays),
+    speechProvider: v.speechProvider === 'sarvam' ? 'sarvam' : 'fastrouter', speechHost: typeof v.speechHost === 'string' && v.speechHost ? v.speechHost : s.providerHost,
+    sarvamKeyConfigured: v.sarvamKeyConfigured === true, sarvamModel: typeof v.sarvamModel === 'string' && v.sarvamModel ? v.sarvamModel : 'saaras:v4',
+    sarvamMode: (['transcribe', 'codemix', 'translit', 'verbatim'] as const).includes(v.sarvamMode) ? v.sarvamMode : 'transcribe',
     usage: Array.isArray(v.usage) ? v.usage.filter(u => object(u) && typeof u.units === 'number') : [] };
 }
 export type Part = { part: number; chunks: number };
@@ -64,12 +72,12 @@ const uuid = (v: unknown): v is string => str(v) && /^[0-9a-f]{8}-[0-9a-f]{4}-[0
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(str);
 const when = (v: unknown): v is string => str(v) && Number.isFinite(Date.parse(v));
 const STATUSES = ['recording', 'audio_saved', 'queued', 'preparing_transcript', 'preparing_minutes', 'transcript_ready', 'ready', 'failed', 'audio_deleted'];
-const WAITING = ['api_key', 'audio_consent', 'text_consent', 'summary_model'];
+const WAITING = ['api_key', 'audio_consent', 'text_consent', 'summary_model', 'sarvam_key'];
 const LANGUAGES = ['en', 'hi', 'hinglish'];
 
 function validTranscript(v: unknown): v is Transcript {
   return object(v) && str(v.provider) && str(v.locale) && (v.timing === 'estimated' || v.timing === 'exact') && when(v.createdAt) && num(v.durationSeconds) && Array.isArray(v.segments)
-    && v.segments.every(s => object(s) && str(s.id) && /^s\d{4,}$/.test(s.id) && num(s.start) && num(s.end) && str(s.text));
+    && v.segments.every(s => object(s) && str(s.id) && /^s\d{4,}$/.test(s.id) && num(s.start) && num(s.end) && str(s.text) && (s.speaker === undefined || str(s.speaker)));
 }
 function validMinutes(v: unknown): v is Minutes {
   const ev = (x: unknown) => object(x) && strings(x.evidence) && (x.evidence as string[]).length > 0;

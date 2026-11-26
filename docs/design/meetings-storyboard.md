@@ -102,6 +102,25 @@ Starting a meeting no longer needs the `/meeting` command (which stays).
 - **Note action row:** **Add meeting** next to **Share** and **History** for a saved note. It appends a meeting block at
   the end of the note and scrolls to it. Disabled for a note that is not saved yet, offline, or read-only.
 
+## 11. Speech provider and speakers (P4.3, 26 November 2026, **awaiting review**)
+
+**Settings → AI settings**, new heading **Transcription** under the key and models:
+
+- Radio **Transcribe with**: *FastRouter (text only: no speaker names, times are estimated)* (default) ·
+  *Sarvam (separates speakers and returns times)*.
+- With Sarvam: write-only **Sarvam API key** (same pattern as the FastRouter key: "Key saved…", **Replace key**,
+  **Remove key**; stored encrypted, separate from the FastRouter key), **Sarvam model** (default `saaras:v4`) and
+  **Output** select: *Original language and script* · *Code-mixed (Hinglish as spoken)* · *Roman script* ·
+  *Word for word, with fillers*. Hint: "Sarvam receives the whole recording as one file. Speakers are labelled
+  Speaker 1, Speaker 2…; Sarvam does not know their names. Minutes still use the summary model above."
+- The audio permission now reads "Send audio to the speech provider (needed for transcripts)".
+- A model that is being retired shows a warning under the transcription model with **Use openai/gpt-transcribe**.
+
+**Meeting block:** the send panel names where the audio goes: "Send 4 MiB of audio to **api.sarvam.ai** for
+transcription with **saaras:v4**. Sarvam separates speakers (Speaker 1, Speaker 2…) and returns times; it does not
+know who they are." Missing key: "A Sarvam API key is not saved." **Minutes note:** the Transcript table gains a
+**Speaker** column when the transcript has speakers, and times lose the `~` (they come from the provider).
+
 ## Accessibility and verification still to do
 
 Visible focus, labelled controls, live regions for state changes, 44 px targets, light/dark tokens, Devanagari wrapping. To verify in real

@@ -203,11 +203,23 @@ func buildMinutesNote(meta noteMeta, t Transcript, m *Minutes, durationSeconds f
 		if t.Timing == timingEstimated {
 			prefix = "~"
 		}
+		speakers := false
+		for _, s := range t.Segments {
+			speakers = speakers || s.Speaker != ""
+		}
 		rows := make([][]string, 0, len(t.Segments))
 		for _, s := range t.Segments {
-			rows = append(rows, []string{prefix + clockText(s.Start), s.Text})
+			if speakers {
+				rows = append(rows, []string{prefix + clockText(s.Start), s.Speaker, s.Text})
+			} else {
+				rows = append(rows, []string{prefix + clockText(s.Start), s.Text})
+			}
 		}
-		content = append(content, tableNode([]string{"Time", "Text"}, rows))
+		if speakers {
+			content = append(content, tableNode([]string{"Time", "Speaker", "Text"}, rows))
+		} else {
+			content = append(content, tableNode([]string{"Time", "Text"}, rows))
+		}
 	}
 	raw, err := json.Marshal(map[string]any{"type": "doc", "content": content})
 	return title, raw, err

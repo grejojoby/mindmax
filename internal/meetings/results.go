@@ -71,11 +71,15 @@ func (in resultsInput) validate(now time.Time) (Transcript, *Minutes, error) {
 		if s.Language != nil && (len(*s.Language) > 35 || !localeLabel.MatchString(*s.Language)) {
 			return Transcript{}, nil, errResults
 		}
+		speaker := strings.TrimSpace(s.Speaker)
+		if utf8.RuneCountInString(speaker) > 40 || strings.ContainsAny(speaker, "\x00\r\n") || !utf8.ValidString(speaker) {
+			return Transcript{}, nil, errResults
+		}
 		if total += n; total > maxTranscriptRune {
 			return Transcript{}, nil, errResults
 		}
 		seen[s.ID], prev = true, s.Start
-		segs = append(segs, Segment{ID: s.ID, Start: round3(s.Start), End: round3(s.End), Text: text, Language: s.Language})
+		segs = append(segs, Segment{ID: s.ID, Start: round3(s.Start), End: round3(s.End), Text: text, Language: s.Language, Speaker: speaker})
 	}
 	out := Transcript{Provider: t.Provider, Locale: t.Locale, Timing: t.Timing, CreatedAt: now.UTC().Format(time.RFC3339), DurationSeconds: segs[len(segs)-1].End, Segments: segs}
 	if in.Minutes == nil {

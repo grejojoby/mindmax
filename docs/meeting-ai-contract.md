@@ -238,3 +238,37 @@ Clarifications the web implementation had to fix; none changes what the native a
   removed by the person ("Remove from note").
 - Rows change in one transaction before files are removed; chunk files without a row and older than an hour are
   removed by the hourly sweep (an upload writes its file just before its row).
+
+## Speech provider: Sarvam, with speakers (P4.3, 26 November 2026)
+
+AI settings choose who transcribes server audio: `speechProvider` = `fastrouter` (default; text only, estimated
+times) or `sarvam` (speaker turns with times). Minutes always use the FastRouter summary model. The OpenAI
+speaker model (`gpt-4o-transcribe-diarize`) is **not** used: it shuts down on 26 February 2027 and OpenAI documents
+no successor with speaker labels (decided with the owner 26 November 2026).
+
+- **Key:** a separate write-only Sarvam key (`sarvamApiKey`, `clearSarvamApiKey`), sealed with
+  `MINDMAX_SECRET_KEY` and bound to the workspace and purpose, so it cannot be opened as the FastRouter key. It goes
+  only in the `api-subscription-key` header of calls to `https://api.sarvam.ai`, never to storage URLs.
+- **Settings:** `sarvamModel` (default `saaras:v4`), `sarvamMode` (`transcribe` original script · `codemix` ·
+  `translit` Roman script · `verbatim`). The transcript language setting maps to `language_code` `<xx>-IN`; Auto
+  sends `unknown` (**unverified** for saaras:v4 batch). A settings save that omits these fields keeps them.
+  Missing key: waiting reason `sarvam_key`. The audio permission applies to whichever speech provider is chosen.
+- **Job (Batch API, docs read 26 November 2026; unverified against a real account):** the whole recording is
+  encoded once to AAC `.m4a` (mono, 32 kbps) on disk. `POST /speech-to-text/job/v1` with
+  `{"job_parameters":{"model","mode","language_code","with_diarization":true}}` → `job_id`;
+  `POST …/upload-files {"job_id","files":["meeting.m4a"]}` → presigned `file_url`; `PUT` the file there with
+  `x-ms-blob-type: BlockBlob` and `Content-Type: audio/mp4`; `POST …/{job_id}/start`; `GET …/{job_id}/status` every
+  5 s (extending the job lease) until `Completed`/`PartiallyCompleted` (or `Failed`); `POST …/download-files` for the
+  first output file; `GET` it. Storage URLs must be https (http only on loopback), carry no credentials, and are
+  never redirected. A job is bounded to 3 hours.
+- **Budget:** the recording's seconds are reserved once, before the upload (one job is one request).
+- **Result:** `diarized_transcript.entries[]` (`transcript`, `start_time_seconds`, `end_time_seconds`,
+  `speaker_id`) become segments `s0001…` with `speaker` "Speaker 1", "Speaker 2"… in order of first appearance; times
+  are clamped to the recording and kept in order. Without entries, `timestamps.chunks` (or `words`) with their times
+  are used, then the plain `transcript`. Provenance `sarvam:<model>:<mode>`, `timing: "exact"` (provider times,
+  shown without `~`), locale from `language_code`.
+- **Segments** may now carry an optional `speaker` (≤ 40 characters; also accepted in Mac results). The minutes
+  prompt prefixes lines with the speaker and adds: "Lines may start with an anonymous speaker label such as
+  "Speaker 1"; never use such a label as an owner's name." The minutes note's Transcript table gains a Speaker column.
+- Errors never show Sarvam's response text: a rejected key, rate limiting, a failed job and unreadable output each
+  have their own message, and the audio is kept.
