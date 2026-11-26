@@ -79,8 +79,16 @@ Parse: take the text from the first `{` to the last `}`; decode; anything else i
 bad-output failure (transcript unchanged, retry offered). Then **validate**: every
 summary point, action item and conclusion needs at least one evidence ID, and every ID
 must exist in the transcript. A conclusion `kind` other than `decision`, `proposal` or `open` is also rejected (web server, 23 Nov 2026). Output failing validation is rejected, never stored.
-Transcripts over about 100,000 characters are rejected with a clear message (no
-map-reduce yet). Output languages: English (default), Hindi, Hinglish.
+Transcripts up to 100,000 characters go in one request. **Longer ones (P4.5, web server, 26 November 2026)** are cut
+at line boundaries into windows of up to 60,000 characters; each window gets the request above, validated against its
+own lines; then one merge request sends the windows' minutes as JSON (`Parts:` after the schema) with: "You merge
+meeting minutes that were written separately for consecutive parts of one meeting, given in order. … Combine items
+that say the same thing into one item that keeps all of their evidence ids. When a later part changes, reverses or
+decides something that an earlier part proposed or decided, keep only the later outcome and say what changed. Keep
+anything still unresolved as kind "open". Do not add facts, owners or deadlines that are not in the parts. Use only
+evidence ids that appear in the parts. …" The merged minutes may cite **only lines the windows cited**; anything else
+is rejected. Each request reserves one text request and extends the job lease. Over about 500,000 characters is
+rejected. The Mac app still has a one-request limit. Output languages: English (default), Hindi, Hinglish.
 
 ## Stored provenance
 
@@ -90,7 +98,7 @@ Store with each transcript/minutes: provider label (`fastrouter:<model>`), local
 ## Known limits (both clients)
 
 No speaker labels, no word timestamps, no streaming, no live captions, no partial
-results, no map-reduce for long meetings, no verified retention/privacy guarantee.
+results, no verified retention/privacy guarantee. (Long meetings: windowed minutes on the server since 26 Nov 2026; not in the Mac app.)
 Quality is unmeasured; measure with consented audio and bilingual review before any claim.
 
 ## Web server notes (23 November 2026)

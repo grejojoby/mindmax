@@ -131,12 +131,67 @@ func providerMessage(err error, what string) string {
 	return fmt.Sprintf("Could not reach the provider for %s. Check the address in AI settings and try again. The audio is kept.", what)
 }
 
-// Minutes asks the summary model and validates the answer against the transcript.
-func (p *pipeline) Minutes(ctx context.Context, cfg ProviderConfig, language string, segments []Segment) (Minutes, error) {
-	if transcriptLength(segments) > maxTranscriptLen {
-		return Minutes{}, failure("transcript_too_long", "This transcript is too long to summarize in one request. Long meetings are not supported yet.")
+// Minutes asks the summary model and validates the answer against the transcript. A transcript longer than one
+// request allows is summarised per window and then merged (P4.5). progress is called before each request so a job
+// lease can be extended.
+func (p *pipeline) Minutes(ctx context.Context, cfg ProviderConfig, language string, segments []Segment, progress func()) (Minutes, error) {
+	length := transcriptLength(segments)
+	if length > maxLongTranscriptLen {
+		return Minutes{}, failure("transcript_too_long", "This transcript is too long to summarize (more than about 500,000 characters).")
 	}
+	if length <= maxTranscriptLen {
+		progress()
+		return p.minutesOnce(ctx, cfg, language, segments)
+	}
+	var parts []Minutes
+	evidence := map[string]bool{}
+	for _, w := range windows(segments, windowLen) {
+		progress()
+		m, err := p.minutesOnce(ctx, cfg, language, w)
+		if err != nil {
+			return Minutes{}, err
+		}
+		for _, ids := range evidenceLists(m) {
+			for _, id := range ids {
+				evidence[id] = true
+			}
+		}
+		parts = append(parts, m)
+	}
+	progress()
+	// The merge may cite only lines the parts cited, so it cannot introduce new evidence.
+	var cited []Segment
+	for _, s := range segments {
+		if evidence[s.ID] {
+			cited = append(cited, s)
+		}
+	}
+	system, user := mergeMessages(language, parts)
+	return p.ask(ctx, cfg, language, system, user, cited)
+}
+
+func evidenceLists(m Minutes) [][]string {
+	var out [][]string
+	for _, s := range m.Summary {
+		out = append(out, s.Evidence)
+	}
+	for _, a := range m.ActionItems {
+		out = append(out, a.Evidence)
+	}
+	for _, c := range m.Conclusions {
+		out = append(out, c.Evidence)
+	}
+	return out
+}
+
+// minutesOnce sends one minutes request for segments that fit in one request.
+func (p *pipeline) minutesOnce(ctx context.Context, cfg ProviderConfig, language string, segments []Segment) (Minutes, error) {
 	system, user := minutesMessages(language, segments)
+	return p.ask(ctx, cfg, language, system, user, segments)
+}
+
+// ask reserves one text request, sends it, and validates the answer's evidence against valid.
+func (p *pipeline) ask(ctx context.Context, cfg ProviderConfig, language, system, user string, valid []Segment) (Minutes, error) {
 	if err := cfg.reserve(ctx, "text", 1); err != nil {
 		return Minutes{}, err
 	}
@@ -152,7 +207,7 @@ func (p *pipeline) Minutes(ctx context.Context, cfg ProviderConfig, language str
 		}
 		return Minutes{}, failure("provider_error", providerMessage(err, "minutes"))
 	}
-	m, err := parseMinutes(raw, segments)
+	m, err := parseMinutes(raw, valid)
 	if err != nil {
 		return Minutes{}, failure("bad_output", "The summary was rejected because it was malformed or cited transcript lines that do not exist. The transcript is unchanged; try again.")
 	}

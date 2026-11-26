@@ -687,8 +687,8 @@ func (h *Handler) minutes(w http.ResponseWriter, r *http.Request, p identity.Pri
 		h.settingsRequired(w, m.Waiting)
 		return
 	}
-	if transcriptLength(m.Transcript.Segments) > maxTranscriptLen {
-		fail(w, 422, "transcript_too_long", "This transcript is too long to summarize in one request. Long meetings are not supported yet.")
+	if transcriptLength(m.Transcript.Segments) > maxLongTranscriptLen {
+		fail(w, 422, "transcript_too_long", "This transcript is too long to summarize (more than about 500,000 characters).")
 		return
 	}
 	if !h.enqueue(w, r, m, "minutes", in.Language) {

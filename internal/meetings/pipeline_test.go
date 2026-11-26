@@ -3,6 +3,7 @@ package meetings
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -10,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -56,6 +58,8 @@ type fakeRouter struct {
 	failFirst int // number of leading transcription calls answered with 502
 	texts     []string
 	chat      string
+	// chatFn, when set, answers each chat request from its user message (long-meeting windows and the merge).
+	chatFn func(user string) string
 }
 type routerRequest struct {
 	path, auth, model, language, format, filename string
@@ -117,7 +121,13 @@ func newFakeRouter(t *testing.T, texts []string) *fakeRouter {
 		case "/v1/chat/completions":
 			_ = json.NewDecoder(r.Body).Decode(&req.chatBody)
 			f.requests = append(f.requests, req)
-			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]any{"content": f.chat}}}})
+			reply := f.chat
+			if f.chatFn != nil {
+				msgs, _ := req.chatBody["messages"].([]any)
+				user, _ := msgs[len(msgs)-1].(map[string]any)["content"].(string)
+				reply = f.chatFn(user)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]any{"content": reply}}}})
 		default:
 			http.NotFound(w, r)
 		}
@@ -257,7 +267,7 @@ func TestMinutesRequestAndValidation(t *testing.T) {
 	router.chat = `{"summary":[{"text":"Ship","evidence":["s0001"]}],"actionItems":[],"conclusions":[{"kind":"open","text":"Date","evidence":["s0002"]}]}`
 	p, _ := testPipeline(t, 5)
 	cfg := ProviderConfig{BaseURL: router.URL + "/v1", Key: "sk-test-key", Model: "openai/gpt-5.1"}
-	m, err := p.Minutes(context.Background(), cfg, "hinglish", testSegments)
+	m, err := p.Minutes(context.Background(), cfg, "hinglish", testSegments, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,13 +287,60 @@ func TestMinutesRequestAndValidation(t *testing.T) {
 	}
 
 	router.chat = `{"summary":[{"text":"Invented","evidence":["s0042"]}],"actionItems":[],"conclusions":[]}`
-	if _, err = p.Minutes(context.Background(), cfg, "en", testSegments); err == nil || err.(*jobError).code != "bad_output" {
+	if _, err = p.Minutes(context.Background(), cfg, "en", testSegments, func() {}); err == nil || err.(*jobError).code != "bad_output" {
 		t.Fatalf("unknown evidence must be rejected: %v", err)
 	}
-	huge := []Segment{{ID: "s0001", Text: strings.Repeat("x", maxTranscriptLen+1)}}
+	huge := []Segment{{ID: "s0001", Text: strings.Repeat("x", maxLongTranscriptLen+1)}}
 	before := len(router.requests)
-	if _, err = p.Minutes(context.Background(), cfg, "en", huge); err == nil || err.(*jobError).code != "transcript_too_long" || len(router.requests) != before {
+	if _, err = p.Minutes(context.Background(), cfg, "en", huge, func() {}); err == nil || err.(*jobError).code != "transcript_too_long" || len(router.requests) != before {
 		t.Fatalf("over-long transcript must be rejected before any request: %v", err)
+	}
+}
+
+func TestLongMeetingMinutesAreWindowedThenMerged(t *testing.T) {
+	router := newFakeRouter(t, nil)
+	p, _ := testPipeline(t, 5)
+	// 150 lines of 1,000 characters: three windows (60 + 60 + 30 lines), then one merge.
+	var segs []Segment
+	for i := 1; i <= 150; i++ {
+		segs = append(segs, Segment{ID: fmt.Sprintf("s%04d", i), Start: float64(i), End: float64(i + 1), Text: strings.Repeat("बात ", 250)})
+	}
+	first := regexp.MustCompile(`\[(s\d{4})\]`)
+	merge := `{"summary":[{"text":"Plan changed to Monday","evidence":["s0061","s0121"]}],"actionItems":[],"conclusions":[{"kind":"decision","text":"Ship Monday, not Friday","evidence":["s0121"]}]}`
+	router.chatFn = func(user string) string {
+		if strings.Contains(user, "Parts:") {
+			return merge
+		}
+		id := first.FindStringSubmatch(user)[1]
+		return `{"summary":[{"text":"Part starting ` + id + `","evidence":["` + id + `"]}],"actionItems":[],"conclusions":[]}`
+	}
+	meter := &countingMeter{allow: 100}
+	cfg := ProviderConfig{BaseURL: router.URL + "/v1", Key: "k-12345678", Model: "m", Meter: meter}
+	beats := 0
+	m, err := p.Minutes(context.Background(), cfg, "en", segs, func() { beats++ })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chats []routerRequest
+	for _, r := range router.requests {
+		if r.path == "/v1/chat/completions" {
+			chats = append(chats, r)
+		}
+	}
+	if len(chats) != 4 || beats != 4 || meter.reserved["text"] != 4 {
+		t.Fatalf("three windows and a merge: %d requests, %d lease extensions, %+v", len(chats), beats, meter.reserved)
+	}
+	system := chats[3].chatBody["messages"].([]any)[0].(map[string]any)["content"].(string)
+	if !strings.Contains(system, "consecutive parts of one meeting") || m.Conclusions[0].Text != "Ship Monday, not Friday" || m.Provider != "fastrouter:m" {
+		t.Fatalf("merged minutes: %+v / %s", m, system)
+	}
+	// The merge may cite only lines the windows cited: s0002 is in the transcript but no window cited it.
+	merge = `{"summary":[{"text":"x","evidence":["s0002"]}],"actionItems":[],"conclusions":[]}`
+	if _, err = p.Minutes(context.Background(), cfg, "en", segs, func() {}); ErrorCode(err) != "bad_output" {
+		t.Fatalf("a merge citing uncited lines must be rejected: %v", err)
+	}
+	if got := windows(segs, windowLen); len(got) != 3 || len(got[0]) != 60 || len(got[2]) != 30 {
+		t.Fatalf("windows by characters: %d", len(got))
 	}
 }
 

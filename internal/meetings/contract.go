@@ -19,9 +19,13 @@ const (
 	sliceLookbackSec = 8
 	quietWindowSamps = SampleRate / 20 // 50 ms
 	quietHopSamps    = SampleRate / 100
-	maxTranscriptLen = 100_000
-	MaxDurationSecs  = 2 * 60 * 60
-	timingEstimated  = "estimated"
+	maxTranscriptLen = 100_000 // longest transcript sent in one minutes request
+	// P4.5: longer transcripts are summarised in windows of up to windowLen characters, then merged; up to
+	// maxLongTranscriptLen characters in all (at most 10 windows and one merge request).
+	windowLen            = 60_000
+	maxLongTranscriptLen = 500_000
+	MaxDurationSecs      = 2 * 60 * 60
+	timingEstimated      = "estimated"
 )
 
 // Segment is one sentence. Start and End are estimated by character position
@@ -186,6 +190,44 @@ const minutesSchema = `{"summary":[{"text":"","evidence":["s0001"]}],
  "conclusions":[{"kind":"decision|proposal|open","text":"","evidence":["s0001"]}]}`
 
 const minutesSystem = "You write meeting minutes from a transcript. Write all output text in %s, keeping names, numbers and negations exact. Only state what the transcript says. Never invent an owner or deadline: leave them null unless a speaker names them. Every item must cite the transcript segment ids it relies on, such as s0003. A proposal that was not accepted is kind \"proposal\", an agreed outcome is \"decision\", and anything unresolved is \"open\". Reply with one JSON object and nothing else."
+
+// mergeSystem merges per-window minutes of a long meeting (P4.5). Later decisions replace earlier ones; evidence IDs
+// may only come from the parts.
+const mergeSystem = "You merge meeting minutes that were written separately for consecutive parts of one meeting, given in order. Write all output text in %s, keeping names, numbers and negations exact. Combine items that say the same thing into one item that keeps all of their evidence ids. When a later part changes, reverses or decides something that an earlier part proposed or decided, keep only the later outcome and say what changed. Keep anything still unresolved as kind \"open\". Do not add facts, owners or deadlines that are not in the parts. Use only evidence ids that appear in the parts. Reply with one JSON object and nothing else."
+
+// mergeMessages builds the merge request: the schema, then the parts as JSON in meeting order.
+func mergeMessages(language string, parts []Minutes) (system, user string) {
+	type part struct {
+		Part        int            `json:"part"`
+		Summary     []SummaryPoint `json:"summary"`
+		ActionItems []ActionItem   `json:"actionItems"`
+		Conclusions []Conclusion   `json:"conclusions"`
+	}
+	list := make([]part, len(parts))
+	for i, m := range parts {
+		list[i] = part{i + 1, m.Summary, m.ActionItems, m.Conclusions}
+	}
+	b, _ := json.Marshal(list)
+	return fmt.Sprintf(mergeSystem, OutputLanguages[language]), minutesSchema + "\n\nParts:\n" + string(b)
+}
+
+// windows cuts segments into consecutive groups of at most windowLen characters, at segment boundaries.
+func windows(segments []Segment, limit int) [][]Segment {
+	var out [][]Segment
+	start, size := 0, 0
+	for i, s := range segments {
+		n := utf8.RuneCountInString(s.Text)
+		if size > 0 && size+n > limit {
+			out = append(out, segments[start:i])
+			start, size = i, 0
+		}
+		size += n
+	}
+	if start < len(segments) {
+		out = append(out, segments[start:])
+	}
+	return out
+}
 
 // OutputLanguages maps the API code to the language name used in the prompt.
 var OutputLanguages = map[string]string{"en": "English", "hi": "Hindi", "hinglish": "Hinglish"}

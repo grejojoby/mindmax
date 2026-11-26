@@ -215,7 +215,7 @@ func (h *Handler) executeMinutes(ctx context.Context, j job, workspace string, t
 	if err != nil {
 		return err
 	}
-	minutes, err := h.pipe.Minutes(ctx, cfg, j.language, transcript.Segments)
+	minutes, err := h.pipe.Minutes(ctx, cfg, j.language, transcript.Segments, func() { h.extendLease(ctx, j.id) })
 	if err != nil {
 		return err
 	}
