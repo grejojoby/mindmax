@@ -8,12 +8,27 @@ public struct FastRouterConfig: Codable, Equatable, Sendable {
     public var language: String?
 
     public init(baseURL: String = "https://api.fastrouter.ai/api/v1",
-                transcriptionModel: String = "openai/gpt-4o-transcribe",
+                transcriptionModel: String = "openai/gpt-transcribe",
                 summaryModel: String = "openai/gpt-5.1", language: String? = nil) {
         self.baseURL = baseURL
         self.transcriptionModel = transcriptionModel
         self.summaryModel = summaryModel
         self.language = language
+    }
+}
+
+public extension FastRouterConfig {
+    /// OpenAI's gpt-transcribe family takes a `languages[]` list instead of `language`, and needs no response_format.
+    static func usesLanguagesList(_ model: String) -> Bool {
+        let name = model.split(separator: "/").last.map(String.init) ?? model
+        return name == "gpt-transcribe" || name.hasPrefix("gpt-transcribe-")
+    }
+    /// Announced shutdown date (YYYY-MM-DD) of a transcription model, or nil. Source: OpenAI deprecations, notice
+    /// 26 August 2026 (read 26 November 2026). Same list as the server's RetirementDate.
+    static func retirementDate(_ model: String) -> String? {
+        let name = model.split(separator: "/").last.map(String.init) ?? model
+        let retiring = ["whisper-1", "gpt-4o-transcribe", "gpt-4o-transcribe-diarize", "gpt-4o-mini-transcribe"]
+        return retiring.contains(name) || name.hasPrefix("gpt-4o-mini-transcribe-") ? "2027-02-26" : nil
     }
 }
 
@@ -65,8 +80,9 @@ public struct FastRouterClient: Sendable {
         let base = try validate(model: config.transcriptionModel)
         var form = MultipartForm()
         form.field("model", config.transcriptionModel)
-        form.field("response_format", "json")
-        if let language = config.language, !language.isEmpty { form.field("language", language) }
+        let list = FastRouterConfig.usesLanguagesList(config.transcriptionModel)
+        if !list { form.field("response_format", "json") }
+        if let language = config.language, !language.isEmpty { form.field(list ? "languages[]" : "language", language) }
         form.file("file", filename: file.lastPathComponent, mime: "audio/mp4", data: try Data(contentsOf: file))
         var request = URLRequest(url: base.appendingPathComponent("audio/transcriptions"))
         request.httpMethod = "POST"

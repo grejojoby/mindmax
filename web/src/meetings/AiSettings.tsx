@@ -70,6 +70,10 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
 
       <label htmlFor="ai-tmodel">Transcription model</label>
       <input id="ai-tmodel" type="text" required value={form.transcriptionModel} onChange={e => set('transcriptionModel', e.target.value)} autoComplete="off" spellCheck={false} />
+      {settings.transcriptionModelRetires && form.transcriptionModel === settings.transcriptionModel && <div role="alert" className="mt-alert">
+        <p>{settings.transcriptionModel} stops working on {new Date(settings.transcriptionModelRetires + 'T00:00:00Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })}; the provider is retiring it. Switch to openai/gpt-transcribe, then save.</p>
+        <div className="mt-actions"><button type="button" className="secondary" onClick={() => set('transcriptionModel', 'openai/gpt-transcribe')}>Use openai/gpt-transcribe</button></div>
+      </div>}
       <label htmlFor="ai-smodel">Summary model</label>
       <input id="ai-smodel" type="text" value={form.summaryModel} onChange={e => set('summaryModel', e.target.value)} autoComplete="off" spellCheck={false} aria-describedby="ai-smodel-hint" />
       <p id="ai-smodel-hint" className="mt-hint">Required for minutes. Use an explicit model ID; automatic routing is not allowed. Model availability changes.</p>

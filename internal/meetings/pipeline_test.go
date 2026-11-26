@@ -47,6 +47,7 @@ type fakeRouter struct {
 type routerRequest struct {
 	path, auth, model, language, format, filename string
 	hasLanguage                                   bool
+	languages                                     []string
 	fileLen                                       int
 	chatBody                                      map[string]any
 }
@@ -77,6 +78,8 @@ func newFakeRouter(t *testing.T, texts []string) *fakeRouter {
 					req.language, req.hasLanguage = string(data), true
 				case "response_format":
 					req.format = string(data)
+				case "languages[]":
+					req.languages = append(req.languages, string(data))
 				case "file":
 					req.fileLen, req.filename = len(data), part.FileName()
 				}
@@ -165,6 +168,30 @@ func TestTranscribeSendsExplicitLanguage(t *testing.T) {
 	}
 	if !router.requests[0].hasLanguage || router.requests[0].language != "hi" || tr.Locale != "hi" || tr.DurationSeconds != 10 {
 		t.Fatalf("%+v %+v", router.requests[0], tr)
+	}
+}
+
+func TestTranscribeUsesLanguagesListForGPTTranscribe(t *testing.T) {
+	router := newFakeRouter(t, nil)
+	p, _ := testPipeline(t, 5)
+	for _, model := range []string{"openai/gpt-transcribe", "gpt-transcribe-2026-08-26"} {
+		router.requests = nil
+		cfg := ProviderConfig{BaseURL: router.URL + "/v1", Key: "k-12345678", Model: model, Language: "hi"}
+		if _, err := p.Transcribe(context.Background(), cfg, parts(t, "ogg"), func() {}); err != nil {
+			t.Fatal(err)
+		}
+		r := router.requests[0]
+		if r.hasLanguage || len(r.languages) != 1 || r.languages[0] != "hi" || r.format != "" {
+			t.Fatalf("%s: gpt-transcribe takes languages[] and no response_format: %+v", model, r)
+		}
+	}
+	if !usesLanguagesList("openai/gpt-transcribe") || usesLanguagesList("openai/gpt-4o-transcribe") || usesLanguagesList("x/gpt-transcriber") {
+		t.Fatal("usesLanguagesList")
+	}
+	for model, want := range map[string]string{"openai/gpt-4o-transcribe": "2027-02-26", "openai/gpt-4o-mini-transcribe-2025-12-15": "2027-02-26", "whisper-1": "2027-02-26", "openai/gpt-transcribe": "", "sarvam": ""} {
+		if RetirementDate(model) != want {
+			t.Fatalf("RetirementDate(%q)", model)
+		}
 	}
 }
 

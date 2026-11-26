@@ -16,7 +16,28 @@ import (
 )
 
 const DefaultBaseURL = "https://api.fastrouter.ai/api/v1"
-const DefaultTranscriptionModel = "openai/gpt-4o-transcribe"
+
+// DefaultTranscriptionModel is OpenAI's current file-transcription model. The earlier default, gpt-4o-transcribe,
+// shuts down on 26 February 2027 (RetirementDate).
+const DefaultTranscriptionModel = "openai/gpt-transcribe"
+
+// usesLanguagesList reports whether a model takes the `languages` list instead of the singular `language` field
+// (OpenAI's gpt-transcribe family). Its default response is JSON, so no response_format is sent either.
+func usesLanguagesList(model string) bool {
+	name := model[strings.LastIndex(model, "/")+1:]
+	return name == "gpt-transcribe" || strings.HasPrefix(name, "gpt-transcribe-")
+}
+
+// RetirementDate is the date a known transcription model stops working, or "" when none is announced.
+// Source: OpenAI's deprecations page (notice 26 August 2026), read 26 November 2026.
+func RetirementDate(model string) string {
+	name := model[strings.LastIndex(model, "/")+1:]
+	switch {
+	case name == "whisper-1", name == "gpt-4o-transcribe", name == "gpt-4o-transcribe-diarize", name == "gpt-4o-mini-transcribe", strings.HasPrefix(name, "gpt-4o-mini-transcribe-"):
+		return "2027-02-26"
+	}
+	return ""
+}
 
 // ProviderConfig is resolved per request from workspace settings. Key is secret:
 // it only ever goes into the Authorization header.
@@ -111,9 +132,16 @@ func (p *Provider) Transcribe(ctx context.Context, cfg ProviderConfig, m4a []byt
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	_ = w.WriteField("model", cfg.Model)
-	_ = w.WriteField("response_format", "json")
+	list := usesLanguagesList(cfg.Model)
+	if !list {
+		_ = w.WriteField("response_format", "json")
+	}
 	if cfg.Language != "" && cfg.Language != "auto" {
-		_ = w.WriteField("language", cfg.Language)
+		if list {
+			_ = w.WriteField("languages[]", cfg.Language)
+		} else {
+			_ = w.WriteField("language", cfg.Language)
+		}
 	}
 	h := textproto.MIMEHeader{}
 	h.Set("Content-Disposition", `form-data; name="file"; filename="slice.m4a"`)

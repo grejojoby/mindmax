@@ -88,24 +88,26 @@ func (s settingsRow) needs(stage string) []string {
 }
 
 type SettingsView struct {
-	BaseURL              string  `json:"baseUrl"`
-	ProviderHost         string  `json:"providerHost"`
-	KeyConfigured        bool    `json:"keyConfigured"`
-	TranscriptionModel   string  `json:"transcriptionModel"`
-	SummaryModel         string  `json:"summaryModel"`
-	Language             string  `json:"language"`
-	ConsentAudio         bool    `json:"consentAudio"`
-	ConsentText          bool    `json:"consentText"`
-	EncryptionAvailable  bool    `json:"encryptionAvailable"`
-	AudioToolAvailable   bool    `json:"audioToolAvailable"`
-	EmbeddingModel       string  `json:"embeddingModel"`
-	ConsentEmbeddings    bool    `json:"consentEmbeddings"`
-	ConsentAsk           bool    `json:"consentAsk"`
-	BudgetAudioMinutes   *int32  `json:"budgetAudioMinutes"`
-	BudgetTextRequests   *int32  `json:"budgetTextRequests"`
-	BudgetEmbeddingChars *int64  `json:"budgetEmbeddingChars"`
-	AudioRetentionDays   *int32  `json:"audioRetentionDays"`
-	Usage                []Usage `json:"usage"`
+	BaseURL            string `json:"baseUrl"`
+	ProviderHost       string `json:"providerHost"`
+	KeyConfigured      bool   `json:"keyConfigured"`
+	TranscriptionModel string `json:"transcriptionModel"`
+	// TranscriptionModelRetires is the announced shutdown date (YYYY-MM-DD) of the configured model, if any.
+	TranscriptionModelRetires string  `json:"transcriptionModelRetires,omitempty"`
+	SummaryModel              string  `json:"summaryModel"`
+	Language                  string  `json:"language"`
+	ConsentAudio              bool    `json:"consentAudio"`
+	ConsentText               bool    `json:"consentText"`
+	EncryptionAvailable       bool    `json:"encryptionAvailable"`
+	AudioToolAvailable        bool    `json:"audioToolAvailable"`
+	EmbeddingModel            string  `json:"embeddingModel"`
+	ConsentEmbeddings         bool    `json:"consentEmbeddings"`
+	ConsentAsk                bool    `json:"consentAsk"`
+	BudgetAudioMinutes        *int32  `json:"budgetAudioMinutes"`
+	BudgetTextRequests        *int32  `json:"budgetTextRequests"`
+	BudgetEmbeddingChars      *int64  `json:"budgetEmbeddingChars"`
+	AudioRetentionDays        *int32  `json:"audioRetentionDays"`
+	Usage                     []Usage `json:"usage"`
 }
 
 func (h *Handler) settingsView(s settingsRow) SettingsView {
@@ -115,7 +117,7 @@ func (h *Handler) settingsView(s settingsRow) SettingsView {
 	}
 	return SettingsView{
 		BaseURL: s.BaseURL, ProviderHost: host, KeyConfigured: len(s.KeyCiphertext) > 0,
-		TranscriptionModel: s.TranscriptionModel, SummaryModel: s.SummaryModel, Language: s.Language,
+		TranscriptionModel: s.TranscriptionModel, TranscriptionModelRetires: RetirementDate(s.TranscriptionModel), SummaryModel: s.SummaryModel, Language: s.Language,
 		ConsentAudio: s.ConsentAudio, ConsentText: s.ConsentText,
 		EncryptionAvailable: h.sealer != nil, AudioToolAvailable: h.audio.Available(),
 		EmbeddingModel: s.EmbeddingModel, ConsentEmbeddings: s.ConsentEmbeddings, ConsentAsk: s.ConsentAsk,
@@ -191,7 +193,7 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 	}
 	tm, ok := validModel(in.TranscriptionModel, true)
 	if !ok {
-		fail(w, 400, "invalid", "Enter an explicit transcription model ID, for example openai/gpt-4o-transcribe. Automatic routing is not allowed.")
+		fail(w, 400, "invalid", "Enter an explicit transcription model ID, for example openai/gpt-transcribe. Automatic routing is not allowed.")
 		return
 	}
 	sm, ok := validModel(in.SummaryModel, false)

@@ -50,16 +50,27 @@ final class FastRouterClientTests: XCTestCase {
         XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer \(secret)")
         XCTAssertTrue(req.value(forHTTPHeaderField: "Content-Type")!.hasPrefix("multipart/form-data; boundary="))
         let s = String(decoding: body, as: UTF8.self)
-        XCTAssertTrue(s.contains("name=\"model\"\r\n\r\nopenai/gpt-4o-transcribe"))
-        XCTAssertTrue(s.contains("name=\"response_format\"\r\n\r\njson"))
-        XCTAssertFalse(s.contains("name=\"language\""), "auto detection omits language")
+        XCTAssertTrue(s.contains("name=\"model\"\r\n\r\nopenai/gpt-transcribe"))
+        XCTAssertFalse(s.contains("name=\"response_format\""), "gpt-transcribe needs no response_format")
+        XCTAssertFalse(s.contains("name=\"language"), "auto detection omits the language")
         XCTAssertTrue(s.contains("filename=\"") && s.hasSuffix("--\r\n"))
     }
 
     func testTranscribeSendsExplicitLanguage() async throws {
         StubProtocol.handler = { _, _ in (200, Data(#"{"text":"x"}"#.utf8)) }
         _ = try await client(.init(language: "hi")).transcribe(audio: try tempFile("a.m4a"))
-        XCTAssertTrue(String(decoding: StubProtocol.requests[0].1, as: UTF8.self).contains("name=\"language\"\r\n\r\nhi"))
+        let s = String(decoding: StubProtocol.requests[0].1, as: UTF8.self)
+        XCTAssertTrue(s.contains("name=\"languages[]\"\r\n\r\nhi"), "gpt-transcribe takes a languages list")
+        XCTAssertFalse(s.contains("name=\"language\"\r\n"))
+    }
+
+    func testOlderModelKeepsLanguageAndJSONFormat() async throws {
+        StubProtocol.handler = { _, _ in (200, Data(#"{"text":"x"}"#.utf8)) }
+        _ = try await client(.init(transcriptionModel: "openai/gpt-4o-transcribe", language: "hi")).transcribe(audio: try tempFile("a.m4a"))
+        let s = String(decoding: StubProtocol.requests[0].1, as: UTF8.self)
+        XCTAssertTrue(s.contains("name=\"language\"\r\n\r\nhi") && s.contains("name=\"response_format\"\r\n\r\njson"))
+        XCTAssertEqual(FastRouterConfig.retirementDate("openai/gpt-4o-transcribe"), "2027-02-26")
+        XCTAssertNil(FastRouterConfig.retirementDate("openai/gpt-transcribe"))
     }
 
     func testClientErrorIsNotRetriedAndNeverLeaksKey() async throws {
@@ -189,7 +200,7 @@ final class TextAndAudioTests: XCTestCase {
         let out = try await Pipeline.transcribe(meeting, store: store, with: t, locale: Locale(identifier: "auto"))
         XCTAssertEqual(call, 2)
         XCTAssertEqual(out.transcript?.timing, .estimated)
-        XCTAssertEqual(out.transcript?.provider, "fastrouter:openai/gpt-4o-transcribe")
+        XCTAssertEqual(out.transcript?.provider, "fastrouter:openai/gpt-transcribe")
         XCTAssertEqual(out.transcript?.locale, "auto")
         XCTAssertEqual(out.transcript?.segments.map(\.id), ["s0001", "s0002", "s0003", "s0004"])
         XCTAssertEqual(out.transcript!.segments.last!.end, 6.0, accuracy: 0.1)

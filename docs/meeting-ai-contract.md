@@ -10,7 +10,10 @@ date; items marked **unverified** have not been run against a real account.
 
 - Base URL default `https://api.fastrouter.ai/api/v1`, configurable. `Authorization: Bearer <key>`.
 - Models are pinned by explicit ID. Never `fastrouter/auto`. Transcription default
-  `openai/gpt-4o-transcribe`. The summary model is a required setting (docs example
+  `openai/gpt-transcribe` (since 26 November 2026; previously `openai/gpt-4o-transcribe`). OpenAI shuts down
+  `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` and `gpt-4o-transcribe-diarize` on **26 February 2027**
+  (deprecations notice of 26 August 2026); settings on both clients warn when one of them is configured and offer
+  `openai/gpt-transcribe`. Whether FastRouter serves `gpt-transcribe` is **unverified**. The summary model is a required setting (docs example
   `openai/gpt-5.1`; check `GET /models`, availability changes).
 - Provider routing and retention per account are **unverified**; show that in settings.
 
@@ -31,8 +34,8 @@ date; items marked **unverified** have not been run against a real account.
 | --- | --- |
 | `model` | `openai/gpt-4o-transcribe` |
 | `file` | AAC `.m4a`, mono, about 32 kbps, one slice (gateway cap 64 MiB; keep slices far smaller) |
-| `response_format` | `json` (this model supports only `json`/`text`) |
-| `language` | **omitted when "Auto"**; otherwise an ISO-639-1 code (`en`, `hi`) |
+| `response_format` | `json` for the `gpt-4o-*` models; **not sent** for `gpt-transcribe` (its default response is JSON) |
+| `language` | **omitted when "Auto"**; otherwise an ISO-639-1 code (`en`, `hi`). For `gpt-transcribe` the field is `languages[]` (a list; never both) |
 
 Response `{"text": "..."}`. This model returns **no timestamps and no speaker labels**.
 

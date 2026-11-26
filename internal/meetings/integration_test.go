@@ -168,7 +168,7 @@ func TestMeetingsIntegration(t *testing.T) {
 	expect(js("GET", "/settings", "", -1), 401)
 	def := js("GET", "/settings", "", 0)
 	expect(def, 200)
-	if !strings.Contains(def.Body.String(), `"consentAudio":false`) || !strings.Contains(def.Body.String(), `"consentText":false`) || !strings.Contains(def.Body.String(), `"transcriptionModel":"openai/gpt-4o-transcribe"`) || !strings.Contains(def.Body.String(), `"keyConfigured":false`) {
+	if !strings.Contains(def.Body.String(), `"consentAudio":false`) || !strings.Contains(def.Body.String(), `"consentText":false`) || !strings.Contains(def.Body.String(), `"transcriptionModel":"openai/gpt-transcribe"`) || strings.Contains(def.Body.String(), "transcriptionModelRetires") || !strings.Contains(def.Body.String(), `"keyConfigured":false`) {
 		t.Fatalf("defaults: %s", def.Body.String())
 	}
 
@@ -614,7 +614,9 @@ func TestMeetingsIntegration(t *testing.T) {
 	if expire(now) != 1 || audioFiles(forever) != 0 {
 		t.Fatal("0 days must delete audio once transcribed")
 	}
-	expect(settings(0, fmt.Sprintf(settingsBody, "30")), 200)
+	if back := settings(0, fmt.Sprintf(settingsBody, "30")); back.Code != 200 || !strings.Contains(back.Body.String(), `"transcriptionModelRetires":"2027-02-26"`) {
+		t.Fatalf("a retiring transcription model must be flagged: %d %s", back.Code, back.Body.String())
+	}
 
 	// Delete audio now: the person's own meeting only; native meetings have no server audio.
 	manual := mk(time.Minute)

@@ -36,6 +36,13 @@ struct SettingsView: View {
                 }.disabled(newKey.trimmingCharacters(in: .whitespaces).isEmpty)
                 if let keyMessage { Text(keyMessage).font(.caption).foregroundStyle(.secondary) }
                 TextField("Transcription model", text: $settings.stored.config.transcriptionModel)
+                if let date = FastRouterConfig.retirementDate(settings.stored.config.transcriptionModel) {
+                    HStack {
+                        Text("\(settings.stored.config.transcriptionModel) stops working on \(date); the provider is retiring it.")
+                            .font(.caption).foregroundStyle(.orange)
+                        Button("Use openai/gpt-transcribe") { settings.stored.config.transcriptionModel = "openai/gpt-transcribe" }
+                    }
+                }
                 TextField("Summary model", text: $settings.stored.config.summaryModel)
                 Picker("Spoken language", selection: languageTag) {
                     Text("Auto-detect").tag("auto")

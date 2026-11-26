@@ -20,6 +20,8 @@ export type Meeting = {
 };
 export type Settings = {
   baseUrl: string; providerHost: string; keyConfigured: boolean; transcriptionModel: string; summaryModel: string; language: string;
+  /** Announced shutdown date (YYYY-MM-DD) of the configured transcription model; absent when none. */
+  transcriptionModelRetires?: string;
   consentAudio: boolean; consentText: boolean; encryptionAvailable: boolean; audioToolAvailable: boolean;
   // P3.1: embeddings consent, monthly budgets (null: no limit) and this month's usage.
   embeddingModel: string; consentEmbeddings: boolean; consentAsk: boolean;
@@ -29,7 +31,7 @@ export type Settings = {
   usage: Usage[];
 };
 export type Usage = { capability: 'audio' | 'text' | 'embedding'; units: number; requests: number; budget: number | null };
-export type SettingsInput = Omit<Settings, 'providerHost' | 'keyConfigured' | 'encryptionAvailable' | 'audioToolAvailable' | 'usage'> & { apiKey?: string; clearApiKey?: boolean };
+export type SettingsInput = Omit<Settings, 'providerHost' | 'keyConfigured' | 'encryptionAvailable' | 'audioToolAvailable' | 'usage' | 'transcriptionModelRetires'> & { apiKey?: string; clearApiKey?: boolean };
 const nullableNumber = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null;
 /** An empty budget means no limit; anything else must be a whole number. */
 export function budgetValue(v: string): number | null | undefined {
