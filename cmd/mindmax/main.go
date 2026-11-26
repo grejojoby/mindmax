@@ -19,6 +19,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/app"
 	"github.com/grejojoby/mindmax/internal/attachments"
 	"github.com/grejojoby/mindmax/internal/database"
+	"github.com/grejojoby/mindmax/internal/gitsync"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/navigation"
@@ -164,9 +165,19 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	meetingRoutes := meetingHandler.Routes(api.RequireSession, api.RequireFileSession)
 	apiRoutes.Handle("/api/v1/meetings", meetingRoutes)
 	apiRoutes.Handle("/api/v1/meetings/", meetingRoutes)
-	exportRoutes := api.RequireFileSession(&export.Handler{Exporter: &export.Exporter{Pool: store.IdentityPool(), Blob: func(key string) (io.ReadCloser, error) { return fileHandler.OpenBlob(key) }}})
+	exporter := &export.Exporter{Pool: store.IdentityPool(), Blob: func(key string) (io.ReadCloser, error) { return fileHandler.OpenBlob(key) }}
+	exportRoutes := api.RequireFileSession(&export.Handler{Exporter: exporter})
 	apiRoutes.Handle("/api/v1/exports/markdown", exportRoutes)
 	apiRoutes.Handle("/api/v1/exports/native", exportRoutes)
+	// A nil *Sealer must stay a nil interface, so Git sync refuses to store tokens without a key.
+	var gitSealer gitsync.Sealer
+	if sealer != nil {
+		gitSealer = sealer
+	}
+	gitSync := &gitsync.Service{Pool: store.IdentityPool(), Exporter: exporter, Sealer: gitSealer, Dir: dataDir}
+	gitRoutes := api.RequireSession(gitSync)
+	apiRoutes.Handle("/api/v1/gitsync", gitRoutes)
+	apiRoutes.Handle("/api/v1/gitsync/", gitRoutes)
 	importHandler, err := importer.NewHandler(&importer.Importer{Pool: store.IdentityPool(), Attachments: fileHandler}, dataDir)
 	if err != nil {
 		fmt.Fprintln(output, "Import storage is unavailable. Check MINDMAX_DATA_DIR permissions and available space.")
@@ -182,7 +193,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	go func() { defer close(workerDone); meetingHandler.Run(workerCtx) }()
 	compactDone := make(chan struct{})
 	go func() { defer close(compactDone); syncfeed.RunCompaction(workerCtx, store.IdentityPool(), 6*time.Hour) }()
-	defer func() { stopWorker(); <-workerDone; <-compactDone; <-importDone }()
+	gitDone := make(chan struct{})
+	go func() { defer close(gitDone); gitSync.Run(workerCtx) }()
+	defer func() { stopWorker(); <-workerDone; <-compactDone; <-importDone; <-gitDone }()
 	apiRoutes.Handle("/", api)
 	assets, err := web.Assets()
 	if err != nil {

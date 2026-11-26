@@ -38,6 +38,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { EditorContent, useEditor } from "@tiptap/react";
 const AiSettings = lazy(() => import("../meetings/AiSettings").then(m => ({ default: m.AiSettings })));
 const TasksView = lazy(() => import("../tasks/TasksView").then(m => ({ default: m.TasksView })));
+const GitSyncSettings = lazy(() => import("../gitsync/GitSyncSettings").then(m => ({ default: m.GitSyncSettings })));
 const ExportSettings = lazy(() => import("../exports/ExportSettings").then(m => ({ default: m.ExportSettings })));
 const ImportSettings = lazy(() => import("../imports/ImportSettings").then(m => ({ default: m.ImportSettings })));
 const id = () => crypto.randomUUID();
@@ -833,7 +834,7 @@ export function Notes({
           <span>Settings</span>
         </header>
         <main tabIndex={-1} className="notes-page meetings-page">
-          <Suspense fallback={<p role="status">Loading settings…</p>}><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} /><ExportSettings offline={localMode} /></Suspense>
+          <Suspense fallback={<p role="status">Loading settings…</p>}><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} /></Suspense>
         </main>
       </section>}
       {tasksVisited && <section className="notes-main" hidden={area !== "tasks"} aria-label="Tasks">

@@ -26,13 +26,14 @@ ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w" -o /out/mindmax ./cmd/mindmax
 
-# The final stage needs ffmpeg to decode meeting audio, so it is a minimal Alpine
+# The final stage needs ffmpeg to decode meeting audio and git for Git sync (P2.8), so it is a minimal Alpine
 # image instead of scratch. The Go binary is static and still runs as the same
 # non-root numeric user; the root filesystem stays read-only under Compose, and
 # ffmpeg only writes scratch files inside the /data volume.
 FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
-RUN apk add --no-cache ffmpeg ca-certificates \
+RUN apk add --no-cache ffmpeg ca-certificates git \
     && ffmpeg -hide_banner -version | head -n 1 \
+    && git --version \
     && rm -rf /var/cache/apk/*
 COPY --from=go-build /out/mindmax /mindmax
 COPY --from=go-build --chown=65532:65532 /data /data
