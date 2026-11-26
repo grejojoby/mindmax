@@ -128,6 +128,30 @@ func migrations() ([]migration, error) {
 	return result, nil
 }
 
+// Status reports, read-only, how many migrations the database has applied and how many this binary ships. A ledger
+// that does not match the embedded migrations (edited, missing or newer versions) is an error. A database with no
+// ledger yet has applied none.
+func (s *Store) Status(ctx context.Context) (applied, latest int, err error) {
+	expected, err := migrations()
+	if err != nil {
+		return 0, 0, err
+	}
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return 0, len(expected), fmt.Errorf("database unavailable: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	var exists bool
+	if err = tx.QueryRow(ctx, `SELECT pg_catalog.to_regclass('public.mindmax_schema_migrations') IS NOT NULL`).Scan(&exists); err != nil {
+		return 0, len(expected), err
+	}
+	if !exists {
+		return 0, len(expected), nil
+	}
+	applied, err = readLedger(ctx, tx, expected)
+	return applied, len(expected), err
+}
+
 // Ready checks both connectivity and an exact match with the embedded ledger.
 func (s *Store) Ready(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

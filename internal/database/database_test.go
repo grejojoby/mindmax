@@ -203,3 +203,45 @@ func TestNeedsVectorExtension(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusReportsPendingMigrationsIntegration(t *testing.T) {
+	databaseURL := os.Getenv("MINDMAX_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("set MINDMAX_TEST_DATABASE_URL to a disposable empty database")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	s, err := Open(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	t.Cleanup(func() {
+		c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		_, _ = s.pool.Exec(c, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`)
+	})
+	all, _ := migrations()
+	applied, latest, err := s.Status(ctx)
+	if err != nil || applied != 0 || latest != len(all) {
+		t.Fatalf("empty database: %d/%d %v", applied, latest, err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if applied, latest, err = s.Status(ctx); err != nil || applied != latest {
+		t.Fatalf("migrated: %d/%d %v", applied, latest, err)
+	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM public.mindmax_schema_migrations WHERE version=(SELECT max(version) FROM public.mindmax_schema_migrations)`); err != nil {
+		t.Fatal(err)
+	}
+	if applied, latest, err = s.Status(ctx); err != nil || applied != latest-1 {
+		t.Fatalf("one pending: %d/%d %v", applied, latest, err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE public.mindmax_schema_migrations SET checksum='drift' WHERE version=1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = s.Status(ctx); err == nil {
+		t.Fatal("a drifted ledger must be an error")
+	}
+}

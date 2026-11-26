@@ -37,6 +37,9 @@ npm --prefix web run dev              # Vite on 127.0.0.1:5173, proxies API to :
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.test_smoke -v
 python3 scripts/smoke.py              # also auth_/notes_/navigation_/attachments_/recovery_smoke.py
 dist/mindmax migrate && dist/mindmax serve      # needs MINDMAX_DATABASE_URL
+dist/mindmax migrate -check                     # preflight: exit 3 when migrations are pending
+go build -o mindmaxctl ./cmd/mindmaxctl        # backup / verify / restore -yes for the Compose deployment (docs/operations.md)
+MINDMAX_OPS_SMOKE=1 $GO test ./cmd/mindmaxctl   # opt-in backup/restore smoke (Docker)
 
 # macOS app (apps/macos, SwiftPM, Xcode 27 toolchain)
 swift test --package-path apps/macos            # core tests

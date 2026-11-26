@@ -74,6 +74,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	if command == "serve" {
 		flags.StringVar(&listen, "listen", listen, "HTTP listen address")
 	}
+	check := false
+	if command == "migrate" {
+		flags.BoolVar(&check, "check", false, "report pending migrations without applying them")
+	}
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | files-gc | sync-compact | healthcheck (fixed port 9766)")
@@ -92,6 +96,22 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		return 1
 	}
 	defer store.Close()
+	if command == "migrate" && check {
+		// Preflight (P6.3): read-only. Exit 0 when up to date, 3 when migrations are pending, 1 on errors.
+		statusCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		applied, latest, err := store.Status(statusCtx)
+		if err != nil {
+			fmt.Fprintln(output, "Migration check failed: the database is unreachable or its migration ledger does not match this version of Mindmax.")
+			return 1
+		}
+		if applied == latest {
+			fmt.Fprintf(output, "Database is at version %d. No migrations are pending.\n", applied)
+			return 0
+		}
+		fmt.Fprintf(output, "Database is at version %d. %d migrations are pending (%d to %d). Take a backup, stop the app, then run migrate.\n", applied, latest-applied, applied+1, latest)
+		return 3
+	}
 	if command == "migrate" {
 		// No deadline: an upgrade that rewrites a large table takes as long as the data needs. It runs in one
 		// transaction, so stopping it (Ctrl-C, docker stop) rolls everything back.

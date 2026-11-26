@@ -132,6 +132,9 @@ docker compose run --rm migrate
 docker compose up -d --wait
 ```
 
+**Backups, restore and upgrades:** see [operations.md](operations.md) (`mindmaxctl backup`, `restore`, and the
+`migrate -check` preflight).
+
 **pgvector (once, before migration 0022).** The app role cannot create extensions, so
 `migrate` stops with an explanation and changes nothing until an admin runs, for the
 bundled database:
