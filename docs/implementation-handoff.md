@@ -112,6 +112,20 @@ just been rerun, every platform is qualified, or the app is production-ready.
   A [browser pass](evaluations/phase3-browser-pass.md) with a fake model covered the AI settings, meaning search
   and Ask AI.
 
+- **Phase 4 status (26 November 2026).** Built and tested, all **unchecked** until a real recording is tried with
+  live providers (task V1) and evaluated:
+  - meeting audio retention and deletion (P4.8);
+  - always-visible **New meeting** / **Add meeting** buttons (M1);
+  - `openai/gpt-transcribe` as the default model (OpenAI retires `gpt-4o-transcribe` and its diarize model on
+    26 Feb 2027);
+  - Sarvam batch transcription with speaker labels (P4.3);
+  - transcript and speaker correction with stale-minutes marking (P4.4);
+  - windowed minutes for long meetings (P4.5).
+
+  See the [meeting AI contract](meeting-ai-contract.md) sections for each. Gaps for the Mac app's own processing
+  (speakers, long meetings, local audio retention) are in [parity](parity.md). Migrations 0023–0025 are not
+  deployed yet.
+
 ## What is not implemented yet
 
 Meeting speaker labels and quality qualification, real-model evaluation of search and answers, agent proposals, permanent deletion, and dedicated Projects are roadmap work. Evaluation prototypes and
