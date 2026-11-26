@@ -172,7 +172,7 @@ export const meetingsApi = (fetcher: typeof fetch = fetch) => ({
   },
   /** Deletes the meeting from the server; with 'trash' its minutes note also moves to the trash. */
   async deleteMeeting(id: string, minutes: 'trash' | 'keep'): Promise<{ minutesTrashed: boolean }> {
-    const body = await call(`${base}/${id}?minutes=${minutes}`, { method: 'DELETE', headers: { Accept: 'application/json' } }, fetcher);
+    const body = await call(`${base}/${id}?minutes=${minutes}`, json('DELETE'), fetcher);
     return { minutesTrashed: object(body) && body.minutesTrashed === true };
   },
 });

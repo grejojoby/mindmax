@@ -49,3 +49,7 @@
 .notes-page .tiptap th, .notes-page .tiptap td { border: 1px solid var(--divider); padding: 6px 10px; vertical-align: top; text-align: left; min-width: 3em; overflow-wrap: anywhere; }
 .notes-page .tiptap th { background: var(--selection); font-weight: 600; }
 .notes-page .tiptap td p, .notes-page .tiptap th p { margin: 0; }
+
+/* P4.8: keep-audio checkbox and Delete audio now on one aligned row. */
+.mt .mt-audio { align-items: center; }
+.mt .mt-audio .mt-check { margin: 0; align-items: center; }

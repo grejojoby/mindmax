@@ -79,3 +79,17 @@ test('settings from an older server get P3.1 defaults; budgets parse to numbers 
   assert.equal(budgetValue('-1'), undefined);
   assert.equal(budgetValue('1.5'), undefined);
 });
+test('retention calls use JSON requests the session middleware accepts', async () => {
+  const seen = [];
+  const fetcher = async (url, init) => { seen.push({ url, method: init.method, type: init.headers['Content-Type'], body: init.body }); return Response.json(url.includes('?minutes=') ? { deleted: true, minutesTrashed: true } : { meeting }); };
+  const client = meetingsApi(fetcher);
+  assert.deepEqual(await client.deleteMeeting(id, 'trash'), { minutesTrashed: true });
+  await client.deleteAudio(id);
+  await client.keepAudio(id, true);
+  assert.deepEqual(seen.map(s => [s.method, s.url, s.type]), [
+    ['DELETE', `/api/v1/meetings/${id}?minutes=trash`, 'application/json'],
+    ['POST', `/api/v1/meetings/${id}/delete-audio`, 'application/json'],
+    ['PUT', `/api/v1/meetings/${id}/keep-audio`, 'application/json'],
+  ]);
+  assert.equal(seen[2].body, '{"keepAudio":true}');
+});

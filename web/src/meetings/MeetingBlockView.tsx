@@ -242,7 +242,7 @@ export function MeetingBlockView(props: NodeViewProps) {
       <p><strong>{meeting.source === 'native' && meeting.status === 'recording' ? 'Waiting for the Mac app' : STATUS_LABEL[meeting.status]}</strong>{meeting.durationSeconds ? ` · ${formatClock(meeting.durationSeconds)}` : ''}{meeting.audioReady ? ` · ${formatBytes(meeting.audioBytes)} audio` : ''}</p>
       {retention && <p className="mt-hint">{retention}</p>}
       {meeting.status === 'audio_deleted' && <p className="mt-hint">The audio was deleted before a transcript was made.</p>}
-      {audioHere && editable && !isBusy(meeting.status) && <div className="mt-actions">
+      {audioHere && editable && !isBusy(meeting.status) && <div className="mt-actions mt-audio">
         <label className="mt-check"><input type="checkbox" checked={meeting.keepAudio} disabled={busy} onChange={e => { const keep = e.target.checked; void run(() => api.keepAudio(meeting.id, keep)); }} /><span>Keep this meeting's audio</span></label>
         <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm("Delete this meeting's audio now? The transcript and minutes stay. This cannot be undone.")) void run(() => api.deleteAudio(meeting.id)); }}>Delete audio now</button>
       </div>}
