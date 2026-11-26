@@ -444,6 +444,14 @@ func (s *Service) sync(ctx context.Context, p identity.Principal) (Report, error
 	if err != nil {
 		return rep, err
 	}
+	// The manifest records the export time, so it differs on every run. Alone, that is not a change.
+	manifest := strings.TrimSuffix(c.Directory, "/") + "/" + export.ManifestName
+	if strings.TrimSpace(status) == "M\t"+manifest {
+		if _, err := g.run(ctx, "reset", "--quiet", "--hard", "HEAD"); err != nil {
+			return rep, err
+		}
+		return rep, nil
+	}
 	for _, line := range strings.Split(strings.TrimSpace(status), "\n") {
 		switch {
 		case line == "":

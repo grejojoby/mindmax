@@ -202,7 +202,8 @@ func TestGitSyncIntegration(t *testing.T) {
 		t.Fatal("the token leaked into the working clone's config")
 	}
 
-	// Nothing changed: no commit.
+	// Nothing changed (only the manifest's export time, a second later): no commit.
+	time.Sleep(1100 * time.Millisecond)
 	rep, err = s.Sync(ctx, p)
 	if err != nil || rep.Committed || git(t, ".", "--git-dir", bare, "rev-parse", "mindmax") != first {
 		t.Fatalf("unchanged sync must not commit: %+v %v", rep, err)
