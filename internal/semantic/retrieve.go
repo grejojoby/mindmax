@@ -96,7 +96,7 @@ func (r *Retriever) Search(ctx context.Context, p identity.Principal, q string, 
 		maxC = 20000
 	}
 	const current = ` FROM public.mindmax_note_chunks c JOIN public.mindmax_notes n ON n.id=c.note_id AND n.revision=c.note_revision AND n.deleted_at IS NULL
-		WHERE c.owner_id=$1 AND c.workspace_id=$2 AND c.model=$3 AND cardinality(c.embedding)=$4`
+		WHERE c.owner_id=$1 AND c.workspace_id=$2 AND c.model=$3 AND public.vector_dims(c.embedding)=$4`
 	var count int
 	if err := r.Pool.QueryRow(ctx, `SELECT count(*)`+current, p.UserID, p.WorkspaceID, cfg.Model, len(qv)).Scan(&count); err != nil {
 		return nil, err
@@ -105,7 +105,7 @@ func (r *Retriever) Search(ctx context.Context, p identity.Principal, q string, 
 		return nil, ErrTooMany
 	}
 	rows, err := r.Pool.Query(ctx, `SELECT c.note_id::text, c.chunk_index, c.text,
-		(SELECT sum(a*b) FROM unnest(c.embedding, $5::real[]) AS t(a,b))::float8 AS score`+current+` ORDER BY score DESC LIMIT $6`,
+		(-(c.embedding OPERATOR(public.<#>) $5::real[]::public.halfvec))::float8 AS score`+current+` ORDER BY score DESC LIMIT $6`,
 		p.UserID, p.WorkspaceID, cfg.Model, len(qv), qv, limit)
 	if err != nil {
 		return nil, err

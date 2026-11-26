@@ -3,11 +3,14 @@ package database
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestOpenValidation(t *testing.T) {
@@ -182,5 +185,21 @@ func TestMigrationsIntegration(t *testing.T) {
 	}
 	if LockBusy(errors.New("other")) {
 		t.Fatal("LockBusy must recognise only lock timeouts")
+	}
+}
+
+func TestNeedsVectorExtension(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want bool
+	}{
+		{&pgconn.PgError{Code: "42501", Message: `permission denied to create extension "vector"`}, true},
+		{fmt.Errorf("apply migration 22: %w", &pgconn.PgError{Code: "0A000", Message: `extension "vector" is not available`}), true},
+		{&pgconn.PgError{Code: "42501", Message: `permission denied for table mindmax_notes`}, false},
+		{errors.New(`extension "vector"`), false},
+	} {
+		if got := NeedsVectorExtension(c.err); got != c.want {
+			t.Errorf("%v: got %v", c.err, got)
+		}
 	}
 }

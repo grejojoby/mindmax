@@ -9,13 +9,14 @@ keyword-only fallback. Code: `internal/semantic/retrieve.go`, `internal/search` 
   `GET /api/v1/search?q=…&mode=meaning`. Meaning search embeds the query (one provider request, reserved against the
   embedding budget); the vector is cached in memory for an hour per workspace, model and query, so repeating a search
   sends nothing.
-- **What:** exact cosine similarity, computed in PostgreSQL, over chunks of the person's **own live notes whose chunk
+- **What:** exact cosine similarity, computed by pgvector (`halfvec` inner product) in PostgreSQL, over chunks of the person's **own live notes whose chunk
   revision equals the note's current revision**, with the current embedding model and matching dimensions. Vectors are
   normalised when written, so a dot product is the cosine. Shared notes are matched by keywords only (their vectors may
   come from the owner's model).
 - **Bounded:** at most 20,000 candidate chunks per query are compared, and the best `3 × limit` chunks are returned. Above
   the bound, meaning search is skipped with a reason. No approximate index is used: the P0.4 benchmark showed HNSW with
-  poor recall under permission filtering, and pgvector cannot be installed by the app's non-superuser database role.
+  poor recall under permission filtering, and exact search per account is fast enough at the plan's scale
+  ([decision 0006](decisions/0006-pgvector-halfvec.md), [scale run](evaluations/search-app-scale.md)).
 
 ## Merge and citations
 

@@ -132,6 +132,19 @@ docker compose run --rm migrate
 docker compose up -d --wait
 ```
 
+**pgvector (once, before migration 0022).** The app role cannot create extensions, so
+`migrate` stops with an explanation and changes nothing until an admin runs, for the
+bundled database:
+
+```sh
+docker compose exec postgres psql -U postgres -d mindmax -c "CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public"
+```
+
+An external database needs pgvector 0.7 or later installed and the same statement run in
+the Mindmax database by a role allowed to create it. `migrate` has no overall time limit
+(a large upgrade takes as long as the data needs; stopping it changes nothing) but gives up
+after 30 s waiting for a lock: stop the app before migrating.
+
 The migration task does not pull an arbitrary remote application image. It uses
 the locally built shared image. A failed migration prevents app startup; correct
 the connection/schema problem and run the same `up --build -d --wait` command
@@ -164,8 +177,9 @@ running process merely because its database is temporarily unavailable.
 
 The Dockerfile supports `linux/amd64` and `linux/arm64` cross-compilation. It uses
 digest-pinned Node 24.22.3 and the repository-required Go 1.25.5 builder. The
-bundled database image pins PostgreSQL 17.11 with pgvector 0.8.7; the extension is
-available but is not activated by this foundation. Image pins need normal security
+bundled database image pins PostgreSQL 17.11 with pgvector 0.8.7. Meaning search
+(migration 0022) needs the extension: new bundled databases create it at initialisation;
+an existing database or an external one needs it created once by the database admin, as below. Image pins need normal security
 maintenance; the Go version follows the current repository requirement.
 
 ```sh

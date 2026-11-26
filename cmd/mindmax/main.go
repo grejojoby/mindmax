@@ -96,6 +96,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		// transaction, so stopping it (Ctrl-C, docker stop) rolls everything back.
 		fmt.Fprintln(output, "Applying database migrations. A large database can take several minutes; stopping changes nothing.")
 		if err := store.Migrate(ctx); err != nil {
+			if database.NeedsVectorExtension(err) {
+				fmt.Fprintln(output, "Database migration stopped: meaning search needs the PostgreSQL extension pgvector, which this database role cannot create. As the database admin, run once in the Mindmax database: CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public; then run migrate again. Nothing was changed.")
+				return 1
+			}
 			if database.LockBusy(err) {
 				fmt.Fprintln(output, "Database migration stopped: another connection held the tables for more than 30 seconds. Stop the Mindmax server, then run migrate again. Nothing was changed.")
 				return 1

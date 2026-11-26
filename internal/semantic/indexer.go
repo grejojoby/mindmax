@@ -87,7 +87,7 @@ func (ix *Indexer) index(ctx context.Context, c claimed) error {
 	}
 	// Reuse every stored vector whose chunk text and model are unchanged, wherever it was in the note.
 	known := map[string][]float32{}
-	rows, err := ix.Pool.Query(ctx, `SELECT content_hash, embedding FROM public.mindmax_note_chunks WHERE note_id=$1 AND model=$2`, c.note, cfg.Model)
+	rows, err := ix.Pool.Query(ctx, `SELECT content_hash, embedding::real[] FROM public.mindmax_note_chunks WHERE note_id=$1 AND model=$2`, c.note, cfg.Model)
 	if err != nil {
 		return err
 	}
@@ -162,7 +162,7 @@ func (ix *Indexer) write(ctx context.Context, c claimed, revision int64, rows []
 		return err
 	}
 	for i, r := range rows {
-		if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_note_chunks(note_id,owner_id,workspace_id,chunk_index,content_hash,text,model,embedding,note_revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_note_chunks(note_id,owner_id,workspace_id,chunk_index,content_hash,text,model,embedding,note_revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8::real[]::public.halfvec,$9)`,
 			c.note, c.owner, c.workspace, i, r.chunk.Hash[:], r.chunk.Text, model, Normalize(r.vector), revision); err != nil {
 			return err
 		}

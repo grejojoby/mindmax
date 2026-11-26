@@ -28,8 +28,9 @@ are P3.4. Code: migration `0020_semantic_index.sql`, `internal/semantic`, `meeti
 - Each chunk records its model, so a model change re-embeds every note; retrieval (P3.4) must use only the current model.
 - A provider failure keeps the previous chunks and retries with exponential backoff (1 minute doubling, at most 12 hours).
   An exhausted budget waits an hour without counting an attempt.
-- Vectors are `real[]` (any dimension up to 8,192). pgvector and any approximate index are decided in P3.4 with the
-  P0.4 benchmark; the app's database role may not be allowed to create extensions.
+- Vectors are pgvector `halfvec` (half precision, any dimension up to 8,192; migration 0022,
+  [decision 0006](decisions/0006-pgvector-halfvec.md)). They are normalised before writing; reused vectors are read
+  back as `real[]`. There is no approximate index.
 
 ## Tested
 

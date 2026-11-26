@@ -27,6 +27,14 @@ type Store struct {
 	lockWait time.Duration
 }
 
+// NeedsVectorExtension reports whether a migration stopped because the pgvector extension is missing and this role
+// may not create it (or the server does not have it installed). A database admin must run, once:
+// CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
+func NeedsVectorExtension(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && (pg.Code == "42501" || pg.Code == "58P01" || pg.Code == "0A000") && strings.Contains(pg.Message, `extension "vector"`)
+}
+
 // LockBusy reports whether a migration stopped because another connection held a lock it needed for longer than
 // the lock wait, typically a Mindmax server that is still running or another migration.
 func LockBusy(err error) bool {

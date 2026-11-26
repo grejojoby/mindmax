@@ -10,5 +10,7 @@ CREATE DATABASE mindmax OWNER mindmax;
 REVOKE ALL ON DATABASE mindmax FROM PUBLIC;
 \connect mindmax
 ALTER SCHEMA public OWNER TO mindmax;
+-- Meaning search uses pgvector (migration 0022). Only an admin may create the extension.
+CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 SQL
