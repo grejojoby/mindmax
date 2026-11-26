@@ -108,3 +108,62 @@ func NoteExists(ctx context.Context, tx pgx.Tx, owner, workspace, id string) (bo
 	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL)`, id, owner, workspace).Scan(&yes)
 	return yes, err
 }
+
+// ErrMoveConflict reports that a note's parent is no longer the expected one; ErrMoveInvalid that the move would put a
+// note inside itself, exceed 32 levels, or use a missing destination.
+var (
+	ErrMoveConflict = errors.New("the note has moved")
+	ErrMoveInvalid  = errors.New("the move is not possible")
+)
+
+// Move sets a live note's parent (nil: top level) when its current parent is still expectedParent, with the same
+// rules as the move action: no cycles, at most 32 levels including the note's sub-notes. The caller's transaction
+// holds the result.
+func Move(ctx context.Context, tx pgx.Tx, owner, workspace, id string, expectedParent, newParent *string) error {
+	if err := lockMember(ctx, tx, owner, workspace); err != nil {
+		return err
+	}
+	var current *string
+	err := tx.QueryRow(ctx, `SELECT parent_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL FOR UPDATE`, id, owner, workspace).Scan(&current)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrMoveInvalid
+	}
+	if err != nil {
+		return err
+	}
+	same := func(a, b *string) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
+	if !same(current, expectedParent) {
+		return ErrMoveConflict
+	}
+	if same(current, newParent) {
+		return nil
+	}
+	destinationDepth := 0
+	if newParent != nil {
+		if *newParent == id {
+			return ErrMoveInvalid
+		}
+		var depth int
+		var cycle bool
+		err := tx.QueryRow(ctx, `WITH RECURSIVE chain AS (
+			SELECT id,parent_id,1 AS depth FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
+			UNION ALL SELECT n.id,n.parent_id,c.depth+1 FROM public.mindmax_notes n JOIN chain c ON n.id=c.parent_id WHERE n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND c.depth<40)
+			SELECT coalesce(max(depth),0), coalesce(bool_or(id=$4::uuid),false) FROM chain`, *newParent, owner, workspace, id).Scan(&depth, &cycle)
+		if err != nil {
+			return err
+		}
+		if depth == 0 || cycle {
+			return ErrMoveInvalid
+		}
+		destinationDepth = depth
+	}
+	var height int
+	if err := tx.QueryRow(ctx, `WITH RECURSIVE subtree AS (SELECT id,1 AS depth FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL UNION ALL SELECT n.id,s.depth+1 FROM public.mindmax_notes n JOIN subtree s ON n.parent_id=s.id WHERE n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND s.depth<=32) SELECT max(depth) FROM subtree`, id, owner, workspace).Scan(&height); err != nil {
+		return err
+	}
+	if destinationDepth+height > 32 {
+		return ErrMoveInvalid
+	}
+	_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, owner, workspace, newParent)
+	return err
+}

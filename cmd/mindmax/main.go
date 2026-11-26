@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/agents"
 	"github.com/grejojoby/mindmax/internal/answers"
 	"github.com/grejojoby/mindmax/internal/app"
 	"github.com/grejojoby/mindmax/internal/attachments"
@@ -184,7 +185,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	apiRoutes.Handle("/api/v1/exports/native", exportRoutes)
 	apiRoutes.Handle("/api/v1/ask", api.RequireSession(&answers.Handler{Pool: store.IdentityPool(), Config: meetingHandler.AskConfig, Chat: meetingHandler.Chat}))
 	retriever := &semantic.Retriever{Pool: store.IdentityPool(), Config: meetingHandler.EmbeddingConfig, Embed: meetingHandler.Embed}
-	apiRoutes.Handle("/api/v1/search", api.RequireSession(&search.Handler{Pool: store.IdentityPool(), Meaning: retriever.Search}))
+	searchHandler := &search.Handler{Pool: store.IdentityPool(), Meaning: retriever.Search}
+	apiRoutes.Handle("/api/v1/search", api.RequireSession(searchHandler))
+	agentHandler := &agents.Handler{Pool: store.IdentityPool(), Config: meetingHandler.AgentConfig, Chat: meetingHandler.AgentChat, Search: searchHandler.Search, Background: ctx}
+	apiRoutes.Handle("/api/v1/agents/", agentHandler.Routes(api.RequireSession))
+	// Runs left running by a stopped server are marked interrupted (best effort: the database may not be migrated yet).
+	startedAt := time.Now()
+	go func() { _ = agentHandler.Recover(ctx, startedAt) }()
+	defer agentHandler.Wait()
 	shares := &sharing.Handler{Pool: store.IdentityPool(), Blob: fileHandler.OpenBlob}
 	shareRoutes := api.RequireSession(shares)
 	apiRoutes.Handle("/api/v1/shares", shareRoutes)
