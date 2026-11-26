@@ -75,7 +75,7 @@ func (p *pipeline) Transcribe(ctx context.Context, cfg ProviderConfig, parts []p
 			}
 			return Transcript{}, failure("audio_invalid", "The audio could not be prepared for the provider.")
 		}
-		text, err := p.sendSlice(ctx, cfg, m4a)
+		text, err := p.sendSlice(ctx, cfg, m4a, int64((sl.end-sl.start+SampleRate-1)/SampleRate))
 		if err != nil {
 			return Transcript{}, err
 		}
@@ -95,7 +95,7 @@ func (p *pipeline) Transcribe(ctx context.Context, cfg ProviderConfig, parts []p
 }
 
 // sendSlice tries a slice up to three times (two retries), as the contract says.
-func (p *pipeline) sendSlice(ctx context.Context, cfg ProviderConfig, m4a []byte) (string, error) {
+func (p *pipeline) sendSlice(ctx context.Context, cfg ProviderConfig, m4a []byte, seconds int64) (string, error) {
 	var last error
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 && p.retryDelay > 0 {
@@ -104,6 +104,10 @@ func (p *pipeline) sendSlice(ctx context.Context, cfg ProviderConfig, m4a []byte
 			case <-ctx.Done():
 				return "", ctx.Err()
 			}
+		}
+		// Every attempt sends the audio again, so every attempt is reserved.
+		if err := cfg.reserve(ctx, "audio", seconds); err != nil {
+			return "", err
 		}
 		callCtx, cancel := context.WithTimeout(ctx, 4*time.Minute)
 		text, err := p.provider.Transcribe(callCtx, cfg, m4a)
@@ -133,6 +137,9 @@ func (p *pipeline) Minutes(ctx context.Context, cfg ProviderConfig, language str
 		return Minutes{}, failure("transcript_too_long", "This transcript is too long to summarize in one request. Long meetings are not supported yet.")
 	}
 	system, user := minutesMessages(language, segments)
+	if err := cfg.reserve(ctx, "text", 1); err != nil {
+		return Minutes{}, err
+	}
 	callCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	raw, err := p.provider.Chat(callCtx, cfg, system, user)

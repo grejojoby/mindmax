@@ -92,7 +92,8 @@ func (h *Handler) providerFor(ctx context.Context, workspace, stage string) (Pro
 	if err != nil {
 		return ProviderConfig{}, failure("not_configured", "The saved provider key cannot be read. Save it again in AI settings.")
 	}
-	cfg := ProviderConfig{BaseURL: s.BaseURL, Key: string(key), Model: s.TranscriptionModel, Language: s.Language}
+	meter := dbMeter{pool: h.pool, workspace: workspace, budgets: map[string]*int64{"audio": s.budget("audio"), "text": s.budget("text"), "embedding": s.budget("embedding")}}
+	cfg := ProviderConfig{BaseURL: s.BaseURL, Key: string(key), Model: s.TranscriptionModel, Language: s.Language, Meter: meter}
 	if stage == "minutes" {
 		cfg.Model = s.SummaryModel
 	}

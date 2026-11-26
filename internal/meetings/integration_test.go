@@ -73,6 +73,42 @@ func TestMeetingsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+
+	// Budgets: reservations are atomic per workspace, month and capability; over budget sends nothing.
+	{
+		ten := int64(10)
+		now := time.Date(2026, 11, 30, 23, 0, 0, 0, time.UTC)
+		m := dbMeter{pool: pool, workspace: "workspace0", budgets: map[string]*int64{"audio": &ten}, now: func() time.Time { return now }}
+		if err := m.Reserve(ctx, "audio", 6); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Reserve(ctx, "audio", 5); err == nil || err.(*jobError).code != "budget_exceeded" {
+			t.Fatalf("over budget must be refused: %v", err)
+		}
+		if err := m.Reserve(ctx, "audio", 4); err != nil {
+			t.Fatalf("exactly at the budget is allowed: %v", err)
+		}
+		if err := m.Reserve(ctx, "audio", 11); err == nil {
+			t.Fatal("a single request larger than the budget must be refused")
+		}
+		if err := m.Reserve(ctx, "text", 1000); err != nil {
+			t.Fatalf("no budget means no limit: %v", err)
+		}
+		other := dbMeter{pool: pool, workspace: "workspace1", budgets: map[string]*int64{"audio": &ten}, now: func() time.Time { return now }}
+		if err := other.Reserve(ctx, "audio", 10); err != nil {
+			t.Fatalf("budgets are per workspace: %v", err)
+		}
+		next := dbMeter{pool: pool, workspace: "workspace0", budgets: map[string]*int64{"audio": &ten}, now: func() time.Time { return now.Add(2 * time.Hour) }}
+		if err := next.Reserve(ctx, "audio", 10); err != nil {
+			t.Fatalf("a new month starts a new budget: %v", err)
+		}
+		var units int64
+		var requests int
+		_ = pool.QueryRow(ctx, `SELECT units,requests FROM public.mindmax_ai_usage WHERE workspace_id='workspace0' AND capability='audio' AND month='2026-11-01'`).Scan(&units, &requests)
+		if units != 10 || requests != 2 {
+			t.Fatalf("refused reservations must not count: %d units, %d requests", units, requests)
+		}
+	}
 	auth, err := identity.New(pool, "")
 	if err != nil {
 		t.Fatal(err)

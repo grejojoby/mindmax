@@ -1,0 +1,40 @@
+# AI provider capability, privacy and budget settings (P3.1)
+
+26 November 2026 · Built on the workspace AI settings that meetings already used (`internal/meetings/settings.go`,
+`budget.go`, migration `0019_ai_budgets.sql`; web Settings → AI settings). Applies to every provider request Mindmax makes.
+
+## Capabilities and permissions
+
+| Capability | What leaves the server | Permission (off by default) | Model setting |
+|---|---|---|---|
+| Audio | Meeting audio slices, for transcripts | "Send audio" | Transcription model |
+| Transcript text | A transcript, for minutes | "Send transcript text" | Summary model |
+| Embeddings | Note text, for meaning-based search (P3.3, **not built**: nothing uses it yet) | "Send note text … embeddings" | Embedding model |
+
+Each permission covers only its own data. Models must be explicit IDs (no automatic routing). There is **no fallback**:
+a refused, failed or over-budget request is never retried on another provider or model.
+
+## Credentials
+
+One API key per workspace, sealed with `MINDMAX_SECRET_KEY` (AES-GCM, bound to the workspace), never returned; the
+settings show only whether a key is saved. Provider error messages keep the HTTP status only; keys are never logged
+(existing tests: no key in failure messages, no redirect with the key).
+
+## Budgets and usage
+
+- Optional monthly budgets per workspace (calendar month, UTC): audio **minutes**, transcript-text **requests**,
+  embedding **characters**. Empty means no limit; 0 sends nothing.
+- Every request **reserves** its size before it is sent (each transcription attempt, including retries, reserves its
+  slice's seconds; each minutes request reserves one request). The reservation is one atomic upsert that refuses to pass
+  the budget, so concurrent jobs cannot overspend. A refused reservation sends nothing and fails the job with
+  `budget_exceeded` ("This month's audio budget in AI settings is used up. Nothing more was sent; the audio and notes
+  are kept."). A transcript is all-or-nothing, so a budget that runs out midway fails that transcription.
+- Usage counts what was sent, including requests that then failed. It is shown in AI settings for the current month.
+- Costs in money are not tracked: providers price differently and Mindmax does not read their bills.
+
+## Tested
+
+Pipeline (fake provider): an exhausted budget sends nothing for transcription or minutes; every retry is reserved; a
+budget that runs out between retries stops them. PostgreSQL: atomic reservation at and over the budget, a single
+oversized request, no limit, per-workspace and per-month budgets, refused reservations not counted. Web: defaults from
+an older server and budget parsing. The settings screen has not been checked in a browser.

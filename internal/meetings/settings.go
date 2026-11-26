@@ -24,6 +24,28 @@ type settingsRow struct {
 	Language           string
 	ConsentAudio       bool
 	ConsentText        bool
+	EmbeddingModel     string
+	ConsentEmbeddings  bool
+	// Monthly budgets; nil means no limit.
+	BudgetAudioMinutes   *int32
+	BudgetTextRequests   *int32
+	BudgetEmbeddingChars *int64
+}
+
+// budget is a capability's monthly budget in metered units (audio seconds, text requests, embedding characters).
+func (s settingsRow) budget(capability string) *int64 {
+	var v int64
+	switch {
+	case capability == "audio" && s.BudgetAudioMinutes != nil:
+		v = int64(*s.BudgetAudioMinutes) * 60
+	case capability == "text" && s.BudgetTextRequests != nil:
+		v = int64(*s.BudgetTextRequests)
+	case capability == "embedding" && s.BudgetEmbeddingChars != nil:
+		v = *s.BudgetEmbeddingChars
+	default:
+		return nil
+	}
+	return &v
 }
 
 func defaultSettings() settingsRow {
@@ -32,8 +54,8 @@ func defaultSettings() settingsRow {
 
 func (h *Handler) loadSettings(ctx context.Context, workspace string) (settingsRow, error) {
 	s := defaultSettings()
-	err := h.pool.QueryRow(ctx, `SELECT base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text FROM public.mindmax_meeting_settings WHERE workspace_id=$1`, workspace).
-		Scan(&s.BaseURL, &s.KeyCiphertext, &s.TranscriptionModel, &s.SummaryModel, &s.Language, &s.ConsentAudio, &s.ConsentText)
+	err := h.pool.QueryRow(ctx, `SELECT base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars FROM public.mindmax_meeting_settings WHERE workspace_id=$1`, workspace).
+		Scan(&s.BaseURL, &s.KeyCiphertext, &s.TranscriptionModel, &s.SummaryModel, &s.Language, &s.ConsentAudio, &s.ConsentText, &s.EmbeddingModel, &s.ConsentEmbeddings, &s.BudgetAudioMinutes, &s.BudgetTextRequests, &s.BudgetEmbeddingChars)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultSettings(), nil
 	}
@@ -62,16 +84,22 @@ func (s settingsRow) needs(stage string) []string {
 }
 
 type SettingsView struct {
-	BaseURL             string `json:"baseUrl"`
-	ProviderHost        string `json:"providerHost"`
-	KeyConfigured       bool   `json:"keyConfigured"`
-	TranscriptionModel  string `json:"transcriptionModel"`
-	SummaryModel        string `json:"summaryModel"`
-	Language            string `json:"language"`
-	ConsentAudio        bool   `json:"consentAudio"`
-	ConsentText         bool   `json:"consentText"`
-	EncryptionAvailable bool   `json:"encryptionAvailable"`
-	AudioToolAvailable  bool   `json:"audioToolAvailable"`
+	BaseURL              string  `json:"baseUrl"`
+	ProviderHost         string  `json:"providerHost"`
+	KeyConfigured        bool    `json:"keyConfigured"`
+	TranscriptionModel   string  `json:"transcriptionModel"`
+	SummaryModel         string  `json:"summaryModel"`
+	Language             string  `json:"language"`
+	ConsentAudio         bool    `json:"consentAudio"`
+	ConsentText          bool    `json:"consentText"`
+	EncryptionAvailable  bool    `json:"encryptionAvailable"`
+	AudioToolAvailable   bool    `json:"audioToolAvailable"`
+	EmbeddingModel       string  `json:"embeddingModel"`
+	ConsentEmbeddings    bool    `json:"consentEmbeddings"`
+	BudgetAudioMinutes   *int32  `json:"budgetAudioMinutes"`
+	BudgetTextRequests   *int32  `json:"budgetTextRequests"`
+	BudgetEmbeddingChars *int64  `json:"budgetEmbeddingChars"`
+	Usage                []Usage `json:"usage"`
 }
 
 func (h *Handler) settingsView(s settingsRow) SettingsView {
@@ -84,6 +112,9 @@ func (h *Handler) settingsView(s settingsRow) SettingsView {
 		TranscriptionModel: s.TranscriptionModel, SummaryModel: s.SummaryModel, Language: s.Language,
 		ConsentAudio: s.ConsentAudio, ConsentText: s.ConsentText,
 		EncryptionAvailable: h.sealer != nil, AudioToolAvailable: h.audio.Available(),
+		EmbeddingModel: s.EmbeddingModel, ConsentEmbeddings: s.ConsentEmbeddings,
+		BudgetAudioMinutes: s.BudgetAudioMinutes, BudgetTextRequests: s.BudgetTextRequests, BudgetEmbeddingChars: s.BudgetEmbeddingChars,
+		Usage: []Usage{},
 	}
 }
 
@@ -106,14 +137,19 @@ func validModel(m string, required bool) (string, bool) {
 }
 
 type settingsInput struct {
-	BaseURL            string  `json:"baseUrl"`
-	TranscriptionModel string  `json:"transcriptionModel"`
-	SummaryModel       string  `json:"summaryModel"`
-	Language           string  `json:"language"`
-	ConsentAudio       bool    `json:"consentAudio"`
-	ConsentText        bool    `json:"consentText"`
-	APIKey             *string `json:"apiKey"`
-	ClearAPIKey        bool    `json:"clearApiKey"`
+	BaseURL              string  `json:"baseUrl"`
+	TranscriptionModel   string  `json:"transcriptionModel"`
+	SummaryModel         string  `json:"summaryModel"`
+	Language             string  `json:"language"`
+	ConsentAudio         bool    `json:"consentAudio"`
+	ConsentText          bool    `json:"consentText"`
+	APIKey               *string `json:"apiKey"`
+	ClearAPIKey          bool    `json:"clearApiKey"`
+	EmbeddingModel       string  `json:"embeddingModel"`
+	ConsentEmbeddings    bool    `json:"consentEmbeddings"`
+	BudgetAudioMinutes   *int32  `json:"budgetAudioMinutes"`
+	BudgetTextRequests   *int32  `json:"budgetTextRequests"`
+	BudgetEmbeddingChars *int64  `json:"budgetEmbeddingChars"`
 }
 
 func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -122,7 +158,12 @@ func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request, p identity
 		fail(w, 503, "unavailable", "")
 		return
 	}
-	reply(w, 200, h.settingsView(s))
+	v := h.settingsView(s)
+	if v.Usage, err = h.usageThisMonth(r.Context(), p.WorkspaceID, s); err != nil {
+		fail(w, 503, "unavailable", "")
+		return
+	}
+	reply(w, 200, v)
 }
 
 func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -147,6 +188,17 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 	sm, ok := validModel(in.SummaryModel, false)
 	if !ok {
 		fail(w, 400, "invalid", "Enter an explicit summary model ID. Automatic routing is not allowed.")
+		return
+	}
+	em, ok := validModel(in.EmbeddingModel, false)
+	if !ok {
+		fail(w, 400, "invalid", "Enter an explicit embedding model ID. Automatic routing is not allowed.")
+		return
+	}
+	if (in.BudgetAudioMinutes != nil && (*in.BudgetAudioMinutes < 0 || *in.BudgetAudioMinutes > 1000000)) ||
+		(in.BudgetTextRequests != nil && (*in.BudgetTextRequests < 0 || *in.BudgetTextRequests > 1000000)) ||
+		(in.BudgetEmbeddingChars != nil && (*in.BudgetEmbeddingChars < 0 || *in.BudgetEmbeddingChars > 1000000000000)) {
+		fail(w, 400, "invalid", "Budgets are whole numbers from 0 (send nothing) upward; leave a budget empty for no limit.")
 		return
 	}
 	lang := strings.ToLower(strings.TrimSpace(in.Language))
@@ -182,17 +234,24 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 			return
 		}
 	}
-	_, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meeting_settings(workspace_id,base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,updated_by)
-		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9 WHERE EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$9 AND workspace_id=$1 AND role='owner')
-		ON CONFLICT(workspace_id) DO UPDATE SET base_url=$2,api_key_ciphertext=$3,transcription_model=$4,summary_model=$5,language=$6,consent_audio=$7,consent_text=$8,updated_by=$9,updated_at=CURRENT_TIMESTAMP`,
-		p.WorkspaceID, base, cipher, tm, sm, lang, in.ConsentAudio, in.ConsentText, p.UserID)
+	_, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meeting_settings(workspace_id,base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,updated_by,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars)
+		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 WHERE EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$9 AND workspace_id=$1 AND role='owner')
+		ON CONFLICT(workspace_id) DO UPDATE SET base_url=$2,api_key_ciphertext=$3,transcription_model=$4,summary_model=$5,language=$6,consent_audio=$7,consent_text=$8,updated_by=$9,embedding_model=$10,consent_embeddings=$11,budget_audio_minutes=$12,budget_text_requests=$13,budget_embedding_chars=$14,updated_at=CURRENT_TIMESTAMP`,
+		p.WorkspaceID, base, cipher, tm, sm, lang, in.ConsentAudio, in.ConsentText, p.UserID, em, in.ConsentEmbeddings, in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars)
 	if err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
 	current.BaseURL, current.KeyCiphertext, current.TranscriptionModel, current.SummaryModel = base, cipher, tm, sm
 	current.Language, current.ConsentAudio, current.ConsentText = lang, in.ConsentAudio, in.ConsentText
-	reply(w, 200, h.settingsView(current))
+	current.EmbeddingModel, current.ConsentEmbeddings = em, in.ConsentEmbeddings
+	current.BudgetAudioMinutes, current.BudgetTextRequests, current.BudgetEmbeddingChars = in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars
+	v := h.settingsView(current)
+	if v.Usage, err = h.usageThisMonth(r.Context(), p.WorkspaceID, current); err != nil {
+		fail(w, 503, "unavailable", "")
+		return
+	}
+	reply(w, 200, v)
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {

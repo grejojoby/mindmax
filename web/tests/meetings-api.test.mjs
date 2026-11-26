@@ -8,7 +8,7 @@ const settings = { baseUrl: 'https://api.fastrouter.ai/api/v1', providerHost: 'a
 const reply = (body, status = 200) => async () => Response.json(body, { status });
 
 test('settings responses never need a key and reject malformed bodies', async () => {
-  assert.deepEqual(await meetingsApi(reply(settings)).settings(), settings);
+  assert.deepEqual(await meetingsApi(reply(settings)).settings(), { ...settings, embeddingModel: '', consentEmbeddings: false, budgetAudioMinutes: null, budgetTextRequests: null, budgetEmbeddingChars: null, usage: [] });
   await assert.rejects(meetingsApi(reply({ ...settings, consentAudio: 'yes' })).settings(), /read the server response/);
   assert.ok(!('apiKey' in settings));
 });
@@ -60,4 +60,18 @@ test('meeting records accept native source and minutes note links only as UUIDs'
   assert.ok(validMeeting({ ...meeting, source: 'native', minutesNoteId: '33333333-3333-4333-8333-333333333333' }));
   assert.equal(validMeeting({ ...meeting, minutesNoteId: '../notes/1' }), false);
   assert.equal(validMeeting({ ...meeting, noteId: undefined }), false);
+});
+
+import { withDefaults, budgetValue } from '../src/meetings/api.ts';
+
+test('settings from an older server get P3.1 defaults; budgets parse to numbers or no limit', () => {
+  const s = withDefaults({ baseUrl: 'https://x', providerHost: 'x', keyConfigured: false, transcriptionModel: 'm', summaryModel: '', language: 'auto', consentAudio: false, consentText: false, encryptionAvailable: true, audioToolAvailable: true });
+  assert.equal(s.consentEmbeddings, false);
+  assert.equal(s.budgetAudioMinutes, null);
+  assert.deepEqual(s.usage, []);
+  assert.equal(budgetValue(''), null);
+  assert.equal(budgetValue(' 120 '), 120);
+  assert.equal(budgetValue('0'), 0);
+  assert.equal(budgetValue('-1'), undefined);
+  assert.equal(budgetValue('1.5'), undefined);
 });

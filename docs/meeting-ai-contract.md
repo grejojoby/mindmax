@@ -4,6 +4,8 @@
 then both clients. Facts about FastRouter come from its public docs read on this
 date; items marked **unverified** have not been run against a real account.
 
+> **Budgets (P3.1):** every provider request first reserves usage against the workspace's monthly budget; see the [AI settings contract](ai-settings-contract.md). Over budget, nothing is sent (`budget_exceeded`).
+
 ## Provider
 
 - Base URL default `https://api.fastrouter.ai/api/v1`, configurable. `Authorization: Bearer <key>`.

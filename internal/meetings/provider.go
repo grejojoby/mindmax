@@ -26,6 +26,16 @@ type ProviderConfig struct {
 	Model   string
 	// Language is "auto" or an ISO-639-1 code. Auto omits the field.
 	Language string
+	// Meter reserves budgeted usage before each request (nil: unmetered, tests only).
+	Meter Meter
+}
+
+// reserve asks the meter, if any, before data leaves the server.
+func (c ProviderConfig) reserve(ctx context.Context, capability string, units int64) error {
+	if c.Meter == nil {
+		return nil
+	}
+	return c.Meter.Reserve(ctx, capability, units)
 }
 
 // providerError carries only the HTTP status. Response bodies are never kept

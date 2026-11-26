@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
-import { ApiError, type MeetingsApi, type Settings } from './api.ts';
+import { ApiError, budgetValue, type MeetingsApi, type Settings } from './api.ts';
 
-type Form = { baseUrl: string; transcriptionModel: string; summaryModel: string; language: string; consentAudio: boolean; consentText: boolean };
-const toForm = (s: Settings): Form => ({ baseUrl: s.baseUrl, transcriptionModel: s.transcriptionModel, summaryModel: s.summaryModel, language: s.language, consentAudio: s.consentAudio, consentText: s.consentText });
+type Form = { baseUrl: string; transcriptionModel: string; summaryModel: string; language: string; consentAudio: boolean; consentText: boolean;
+  embeddingModel: string; consentEmbeddings: boolean; budgetAudioMinutes: string; budgetTextRequests: string; budgetEmbeddingChars: string };
+const str = (n: number | null) => n === null ? '' : String(n);
+const toForm = (s: Settings): Form => ({ baseUrl: s.baseUrl, transcriptionModel: s.transcriptionModel, summaryModel: s.summaryModel, language: s.language, consentAudio: s.consentAudio, consentText: s.consentText,
+  embeddingModel: s.embeddingModel, consentEmbeddings: s.consentEmbeddings, budgetAudioMinutes: str(s.budgetAudioMinutes), budgetTextRequests: str(s.budgetTextRequests), budgetEmbeddingChars: str(s.budgetEmbeddingChars) });
+const usageLine = (u: Settings['usage'][number]) => {
+  const used = u.capability === 'audio' ? `${Math.ceil(u.units / 60)} min` : u.capability === 'text' ? `${u.units} requests` : `${u.units.toLocaleString()} characters`;
+  const cap = u.budget === null ? 'no limit' : u.capability === 'audio' ? `${Math.round(u.budget / 60)} min` : u.capability === 'text' ? `${u.budget} requests` : `${u.budget.toLocaleString()} characters`;
+  return `${{ audio: 'Audio', text: 'Transcript text', embedding: 'Embeddings' }[u.capability]}: ${used} of ${cap}`;
+};
 
 export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (s: Settings) => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -27,8 +35,10 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
   async function save(extra: { apiKey?: string; clearApiKey?: boolean } = {}) {
     if (!form) return;
     setBusy(true); setError(''); setStatus('');
+    const budgets = { budgetAudioMinutes: budgetValue(form.budgetAudioMinutes), budgetTextRequests: budgetValue(form.budgetTextRequests), budgetEmbeddingChars: budgetValue(form.budgetEmbeddingChars) };
+    if (Object.values(budgets).some(b => b === undefined)) { setError('Budgets are whole numbers; leave one empty for no limit.'); setBusy(false); return; }
     try {
-      const saved = await api.saveSettings({ ...form, ...extra });
+      const saved = await api.saveSettings({ ...form, ...budgets as { budgetAudioMinutes: number | null; budgetTextRequests: number | null; budgetEmbeddingChars: number | null }, ...extra });
       setSettings(saved); setForm(toForm(saved)); setKey(''); setReplacing(false);
       setStatus(extra.clearApiKey ? 'Key removed.' : 'Settings saved.');
       onChanged?.(saved);
@@ -71,7 +81,22 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
         <span>Send audio to the provider (needed for transcripts)</span></label>
       <label className="mt-check"><input type="checkbox" checked={form.consentText} onChange={e => set('consentText', e.target.checked)} />
         <span>Send transcript text to the provider (needed for minutes). This does not allow sending audio.</span></label>
-      <p className="mt-hint">Both are off by default. Mindmax does not verify the provider's routing or data retention; check them with your provider.</p>
+      <label className="mt-check"><input type="checkbox" checked={form.consentEmbeddings} onChange={e => set('consentEmbeddings', e.target.checked)} />
+        <span>Send note text to the provider to build embeddings (for meaning-based search, not built yet). This does not allow sending audio or transcripts for minutes.</span></label>
+      <p className="mt-hint">All are off by default. Each permission covers only its own kind of data, and Mindmax never falls back to another provider or model. Mindmax does not verify the provider's routing or data retention; check them with your provider.</p>
+      <label htmlFor="ai-emodel">Embedding model</label>
+      <input id="ai-emodel" type="text" value={form.embeddingModel} onChange={e => set('embeddingModel', e.target.value)} autoComplete="off" spellCheck={false} placeholder="Not set" />
+
+      <h2>Monthly budgets</h2>
+      <p className="mt-hint">What may be sent each calendar month (UTC). When a budget is used up, nothing more is sent until next month; the audio and notes are kept. Leave a field empty for no limit; 0 sends nothing.</p>
+      <label htmlFor="ai-b-audio">Audio minutes</label>
+      <input id="ai-b-audio" type="text" inputMode="numeric" value={form.budgetAudioMinutes} onChange={e => set('budgetAudioMinutes', e.target.value)} placeholder="No limit" />
+      <label htmlFor="ai-b-text">Transcript text requests (minutes)</label>
+      <input id="ai-b-text" type="text" inputMode="numeric" value={form.budgetTextRequests} onChange={e => set('budgetTextRequests', e.target.value)} placeholder="No limit" />
+      <label htmlFor="ai-b-emb">Embedding characters</label>
+      <input id="ai-b-emb" type="text" inputMode="numeric" value={form.budgetEmbeddingChars} onChange={e => set('budgetEmbeddingChars', e.target.value)} placeholder="No limit" />
+      {settings.usage.length > 0 && <ul className="mt-hint" aria-label="Usage this month">{settings.usage.map(u => <li key={u.capability}>{usageLine(u)}</li>)}</ul>}
+      <p className="mt-hint">Usage counts what was sent, including requests that then failed and retries.</p>
 
       {error && <p role="alert" className="mt-alert">{error}</p>}
       <div className="mt-actions"><button type="submit" className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button></div>

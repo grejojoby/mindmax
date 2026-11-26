@@ -19,8 +19,27 @@ export type Meeting = {
 export type Settings = {
   baseUrl: string; providerHost: string; keyConfigured: boolean; transcriptionModel: string; summaryModel: string; language: string;
   consentAudio: boolean; consentText: boolean; encryptionAvailable: boolean; audioToolAvailable: boolean;
+  // P3.1: embeddings consent, monthly budgets (null: no limit) and this month's usage.
+  embeddingModel: string; consentEmbeddings: boolean;
+  budgetAudioMinutes: number | null; budgetTextRequests: number | null; budgetEmbeddingChars: number | null;
+  usage: Usage[];
 };
-export type SettingsInput = Omit<Settings, 'providerHost' | 'keyConfigured' | 'encryptionAvailable' | 'audioToolAvailable'> & { apiKey?: string; clearApiKey?: boolean };
+export type Usage = { capability: 'audio' | 'text' | 'embedding'; units: number; requests: number; budget: number | null };
+export type SettingsInput = Omit<Settings, 'providerHost' | 'keyConfigured' | 'encryptionAvailable' | 'audioToolAvailable' | 'usage'> & { apiKey?: string; clearApiKey?: boolean };
+const nullableNumber = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null;
+/** An empty budget means no limit; anything else must be a whole number. */
+export function budgetValue(v: string): number | null | undefined {
+  const t = v.trim();
+  if (t === '') return null;
+  return /^\d{1,13}$/.test(t) ? Number(t) : undefined;
+}
+/** Fills the P3.1 fields an older server does not send. */
+export function withDefaults(s: Settings): Settings {
+  const v = s as Partial<Settings> & Settings;
+  return { ...s, embeddingModel: typeof v.embeddingModel === 'string' ? v.embeddingModel : '', consentEmbeddings: v.consentEmbeddings === true,
+    budgetAudioMinutes: nullableNumber(v.budgetAudioMinutes), budgetTextRequests: nullableNumber(v.budgetTextRequests), budgetEmbeddingChars: nullableNumber(v.budgetEmbeddingChars),
+    usage: Array.isArray(v.usage) ? v.usage.filter(u => object(u) && typeof u.units === 'number') : [] };
+}
 export type Part = { part: number; chunks: number };
 export type NativeResults = { transcript: unknown; minutes?: unknown };
 
@@ -99,12 +118,12 @@ export const meetingsApi = (fetcher: typeof fetch = fetch) => ({
   async settings(signal?: AbortSignal): Promise<Settings> {
     const body = await call(`${base}/settings`, { headers: { Accept: 'application/json' } }, fetcher, signal);
     if (!validSettings(body)) throw bad();
-    return body;
+    return withDefaults(body);
   },
   async saveSettings(input: SettingsInput): Promise<Settings> {
     const body = await call(`${base}/settings`, json('PUT', input), fetcher);
     if (!validSettings(body)) throw bad();
-    return body;
+    return withDefaults(body);
   },
   async create(id: string, title: string, source: Meeting['source'], noteId: string, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone): Promise<Meeting> {
     return meetingOf(await call(base, json('POST', { id, title, source, noteId, timezone }), fetcher));
