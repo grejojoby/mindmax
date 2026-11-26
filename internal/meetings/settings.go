@@ -244,6 +244,14 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 	}
 	current.BaseURL, current.KeyCiphertext, current.TranscriptionModel, current.SummaryModel = base, cipher, tm, sm
 	current.Language, current.ConsentAudio, current.ConsentText = lang, in.ConsentAudio, in.ConsentText
+	// Turning embeddings on, or changing the model, queues every live note of the workspace for (re)indexing.
+	if (in.ConsentEmbeddings && !current.ConsentEmbeddings) || (in.ConsentEmbeddings && em != current.EmbeddingModel) {
+		if _, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_embedding_queue(note_id,owner_id,workspace_id) SELECT id,owner_id,workspace_id FROM public.mindmax_notes WHERE workspace_id=$1 AND deleted_at IS NULL
+			ON CONFLICT(note_id) DO UPDATE SET not_before=clock_timestamp(),attempts=0,last_error=''`, p.WorkspaceID); err != nil {
+			fail(w, 503, "unavailable", "")
+			return
+		}
+	}
 	current.EmbeddingModel, current.ConsentEmbeddings = em, in.ConsentEmbeddings
 	current.BudgetAudioMinutes, current.BudgetTextRequests, current.BudgetEmbeddingChars = in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars
 	v := h.settingsView(current)

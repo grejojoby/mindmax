@@ -27,6 +27,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/portability/export"
 	"github.com/grejojoby/mindmax/internal/portability/importer"
 	"github.com/grejojoby/mindmax/internal/search"
+	"github.com/grejojoby/mindmax/internal/semantic"
 	"github.com/grejojoby/mindmax/internal/sharing"
 	"github.com/grejojoby/mindmax/internal/recovery"
 	"github.com/grejojoby/mindmax/internal/syncfeed"
@@ -203,9 +204,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	go func() { defer close(workerDone); meetingHandler.Run(workerCtx) }()
 	compactDone := make(chan struct{})
 	go func() { defer close(compactDone); syncfeed.RunCompaction(workerCtx, store.IdentityPool(), 6*time.Hour) }()
+	indexer := &semantic.Indexer{Pool: store.IdentityPool(), Config: meetingHandler.EmbeddingConfig, Embed: meetingHandler.Embed}
+	indexDone := make(chan struct{})
+	go func() { defer close(indexDone); indexer.Run(workerCtx) }()
 	gitDone := make(chan struct{})
 	go func() { defer close(gitDone); gitSync.Run(workerCtx) }()
-	defer func() { stopWorker(); <-workerDone; <-compactDone; <-importDone; <-gitDone }()
+	defer func() { stopWorker(); <-workerDone; <-compactDone; <-importDone; <-gitDone; <-indexDone }()
 	apiRoutes.Handle("/api/v1/password", api)
 	apiRoutes.Handle("/api/v1/people", api)
 	apiRoutes.Handle("/api/v1/people/", api)

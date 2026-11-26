@@ -171,3 +171,35 @@ func (p *Provider) Chat(ctx context.Context, cfg ProviderConfig, system, user st
 	}
 	return text, nil
 }
+
+// Embed asks the embedding model for one vector per input, in input order (OpenAI-compatible /embeddings).
+func (p *Provider) Embed(ctx context.Context, cfg ProviderConfig, inputs []string) ([][]float32, error) {
+	body, _ := json.Marshal(map[string]any{"model": cfg.Model, "input": inputs})
+	data, err := p.do(ctx, cfg, "/embeddings", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Data []struct {
+			Index     int       `json:"index"`
+			Embedding []float32 `json:"embedding"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(data, &out) != nil || len(out.Data) != len(inputs) {
+		return nil, errBadOutput
+	}
+	vectors := make([][]float32, len(inputs))
+	for _, d := range out.Data {
+		if d.Index < 0 || d.Index >= len(inputs) || vectors[d.Index] != nil || len(d.Embedding) == 0 || len(d.Embedding) > 8192 {
+			return nil, errBadOutput
+		}
+		vectors[d.Index] = d.Embedding
+	}
+	dims := len(vectors[0])
+	for _, v := range vectors {
+		if len(v) != dims {
+			return nil, errBadOutput
+		}
+	}
+	return vectors, nil
+}

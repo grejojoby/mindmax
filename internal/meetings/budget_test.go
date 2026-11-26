@@ -2,6 +2,9 @@ package meetings
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 )
@@ -73,5 +76,36 @@ func TestBudgetUnits(t *testing.T) {
 	s := settingsRow{BudgetAudioMinutes: &m, BudgetTextRequests: &r, BudgetEmbeddingChars: &e}
 	if *s.budget("audio") != 600 || *s.budget("text") != 3 || *s.budget("embedding") != 5000 || (settingsRow{}).budget("audio") != nil {
 		t.Fatal("budgets in metered units")
+	}
+}
+
+func TestEmbedClient(t *testing.T) {
+	var got map[string]any
+	answer := `{"data":[{"index":1,"embedding":[0.5,0.25]},{"index":0,"embedding":[1,2]}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/embeddings" || r.Header.Get("Authorization") != "Bearer k-12345678" {
+			http.Error(w, "no", 404)
+			return
+		}
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_, _ = w.Write([]byte(answer))
+	}))
+	defer srv.Close()
+	h := &Handler{provider: NewProvider()}
+	meter := &countingMeter{allow: 10}
+	cfg := ProviderConfig{BaseURL: srv.URL + "/v1", Key: "k-12345678", Model: "embed-1", Meter: meter}
+	v, err := h.Embed(context.Background(), cfg, []string{"abc", "बजट"})
+	if err != nil || len(v) != 2 || v[0][0] != 1 || v[1][0] != 0.5 {
+		t.Fatalf("vectors must follow input order: %v %v", v, err)
+	}
+	if got["model"] != "embed-1" || meter.reserved["embedding"] != 6 {
+		t.Fatalf("request %v, reserved %d characters", got, meter.reserved["embedding"])
+	}
+	answer = `{"data":[{"index":0,"embedding":[1,2]},{"index":0,"embedding":[3]}]}`
+	if _, err := h.Embed(context.Background(), cfg, []string{"a", "b"}); err == nil {
+		t.Fatal("malformed answers (duplicate index, mixed dimensions) must be refused")
+	}
+	if _, err := h.Embed(context.Background(), ProviderConfig{BaseURL: srv.URL + "/v1", Key: "k-12345678", Model: "m", Meter: &countingMeter{}}, []string{"x"}); ErrorCode(err) != "budget_exceeded" {
+		t.Fatalf("over budget must send nothing: %v", err)
 	}
 }

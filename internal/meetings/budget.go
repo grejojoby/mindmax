@@ -93,3 +93,51 @@ func (h *Handler) usageThisMonth(ctx context.Context, workspace string, s settin
 	}
 	return out, rows.Err()
 }
+
+// EmbeddingConfig returns the provider configuration for embedding a workspace's notes, metered against its
+// embedding budget. It fails with consent_required or not_configured, sending nothing, unless embeddings are
+// allowed, a model is set and the key can be read.
+func (h *Handler) EmbeddingConfig(ctx context.Context, workspace string) (ProviderConfig, error) {
+	s, err := h.loadSettings(ctx, workspace)
+	if err != nil {
+		return ProviderConfig{}, err
+	}
+	switch {
+	case !s.ConsentEmbeddings:
+		return ProviderConfig{}, failure("consent_required", "Permission to send note text for embeddings is off in AI settings. Nothing was sent.")
+	case s.EmbeddingModel == "" || len(s.KeyCiphertext) == 0:
+		return ProviderConfig{}, failure("not_configured", "Set an embedding model and an API key in AI settings. Nothing was sent.")
+	case h.sealer == nil:
+		return ProviderConfig{}, failure("not_configured", "The server has no encryption secret to read the provider key. Set MINDMAX_SECRET_KEY.")
+	}
+	key, err := h.sealer.Open(s.KeyCiphertext, []byte(workspace))
+	if err != nil {
+		return ProviderConfig{}, failure("not_configured", "The saved provider key cannot be read. Save it again in AI settings.")
+	}
+	meter := dbMeter{pool: h.pool, workspace: workspace, budgets: map[string]*int64{"embedding": s.budget("embedding")}}
+	return ProviderConfig{BaseURL: s.BaseURL, Key: string(key), Model: s.EmbeddingModel, Meter: meter}, nil
+}
+
+// Embed sends inputs to the embedding model after reserving their characters against the budget.
+func (h *Handler) Embed(ctx context.Context, cfg ProviderConfig, inputs []string) ([][]float32, error) {
+	var chars int64
+	for _, in := range inputs {
+		chars += int64(len([]rune(in)))
+	}
+	if err := cfg.reserve(ctx, "embedding", chars); err != nil {
+		return nil, err
+	}
+	return h.provider.Embed(ctx, cfg, inputs)
+}
+
+// ErrorCode is the stable code of a job failure ("" for other errors).
+func ErrorCode(err error) string {
+	var je *jobError
+	if errors.As(err, &je) {
+		return je.code
+	}
+	return ""
+}
+
+// Failure makes a job failure with a stable code, for other packages' tests and callers.
+func Failure(code, message string) error { return failure(code, message) }
