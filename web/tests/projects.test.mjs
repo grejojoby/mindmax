@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanName, projectQuery, resolveFilter, newNoteProject, validProject, filterKey, projectError } from '../src/projects/api.ts';
+import { prepareSave } from '../src/notes/save-state.ts';
+import { validateRecord } from '../src/offline/device-store.ts';
+
+const a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const b = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const project = (id, archived = false) => ({ id, name: 'P ' + id.slice(0, 4), revision: 1, archived, noteCount: 0, createdAt: '2026-11-26T00:00:00Z', updatedAt: '2026-11-26T00:00:00Z' });
+
+test('project names are trimmed, 1–200 characters, without control characters', () => {
+  assert.equal(cleanName('  Launch  '), 'Launch');
+  assert.equal(cleanName('   '), null);
+  assert.equal(cleanName('x'.repeat(201)), null);
+  assert.equal(cleanName('界'.repeat(200)), '界'.repeat(200));
+  assert.equal(cleanName('a\u0007b'), null);
+});
+
+test('only the top-level query carries the filter, and only valid values', () => {
+  assert.equal(projectQuery(''), '');
+  assert.equal(projectQuery('none'), '&project=none');
+  assert.equal(projectQuery(a), '&project=' + a);
+  assert.equal(projectQuery('manage'), '');
+  assert.equal(projectQuery('../x'), '');
+});
+
+test('a remembered filter survives only while its project is active', () => {
+  assert.equal(resolveFilter(null, null), '');
+  assert.equal(resolveFilter('none', []), 'none');
+  assert.equal(resolveFilter(a, null), a, 'kept until the list loads');
+  assert.equal(resolveFilter(a, [project(a)]), a);
+  assert.equal(resolveFilter(a, [project(a, true)]), '', 'archived');
+  assert.equal(resolveFilter(a, [project(b)]), '', 'deleted');
+  assert.equal(resolveFilter('junk', null), '');
+});
+
+test('new notes start in the selected active project only', () => {
+  assert.equal(newNoteProject('', [project(a)]), undefined);
+  assert.equal(newNoteProject('none', [project(a)]), undefined);
+  assert.equal(newNoteProject(a, [project(a)]), a);
+  assert.equal(newNoteProject(a, [project(a, true)]), undefined);
+  assert.equal(newNoteProject(a, null), undefined);
+});
+
+test('the first save carries the project; later saves and retries keep their payload', () => {
+  const note = { id: a, title: 'T', revision: 0, updatedAt: '', schemaVersion: 1, content: { type: 'doc', content: [] } };
+  const first = prepareSave(note, null, () => b, a);
+  assert.equal(first.projectId, a);
+  assert.equal(prepareSave(note, first, () => 'other', undefined), first, 'a retry reuses the exact intent');
+  assert.equal('projectId' in prepareSave({ ...note, revision: 3 }, null, () => b, a), false);
+  assert.equal('projectId' in prepareSave(note, null, () => b), false);
+});
+
+test('a device record may hold a first save with a project, never a later one', () => {
+  const record = { note: { id: a, title: 'T', revision: 0, updatedAt: '', schemaVersion: 1, content: { type: 'doc', content: [] } }, dirty: true, conflict: null,
+    pending: { mutationId: b, expectedRevision: 0, title: 'T', schemaVersion: 1, content: { type: 'doc', content: [] }, projectId: a } };
+  assert.equal(validateRecord(record).pending.projectId, a);
+  assert.throws(() => validateRecord({ ...record, pending: { ...record.pending, projectId: 'bad' } }));
+});
+
+test('responses are validated and errors read from the server', () => {
+  assert.equal(validProject(project(a)), true);
+  assert.equal(validProject({ ...project(a), name: '' }), false);
+  assert.equal(validProject({ ...project(a), revision: 0 }), false);
+  assert.notEqual(filterKey('u1', 'w'), filterKey('u', '1w'));
+  assert.equal(projectError({ status: 409, data: { error: 'This project is archived. Restore it first.' } }, 'x'), 'This project is archived. Restore it first.');
+  assert.equal(projectError(new Error('net'), 'fallback'), 'fallback');
+});

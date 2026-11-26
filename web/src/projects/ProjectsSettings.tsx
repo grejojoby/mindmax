@@ -1,0 +1,114 @@
+import { useEffect, useState } from "react";
+import "../meetings/meetings.css";
+import "./projects.css";
+import { cleanName, createProject, deletePreview, deleteProject, listProjects, projectError, updateProject, type DeletePreview, type Project } from "./api";
+
+const changedText = "This project changed elsewhere. Reload and try again.";
+
+/** Settings → Projects (docs/design/projects-storyboard.md §2–3). */
+export function ProjectsSettings({ offline = false, onChanged }: { offline?: boolean; onChanged: () => void }) {
+  const [projects, setProjects] = useState<Project[] | null>(null),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [name, setName] = useState(""),
+    [busy, setBusy] = useState(false),
+    [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null),
+    [deleting, setDeleting] = useState<{ preview: DeletePreview; contents: "" | "unassign" | "trash" } | null>(null);
+
+  async function reload() {
+    try { setProjects(await listProjects()); setError(""); }
+    catch (e) { setError(projectError(e, "Could not load projects. Try again.")); }
+  }
+  useEffect(() => { if (!offline) void reload(); }, [offline]);
+
+  async function run(action: () => Promise<string | void>) {
+    if (busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const message = await action();
+      if (message) setNotice(message);
+      await reload();
+      onChanged();
+    } catch (e) {
+      const status = (e as { status?: number })?.status;
+      setError(status === 409 && (e as { data?: { code?: string } }).data?.code === "changed" ? changedText : projectError(e, "That did not work. Try again."));
+      if (status === 404 || status === 409) await reload();
+    } finally { setBusy(false); }
+  }
+
+  const active = projects?.filter(p => !p.archived) ?? [];
+  const archived = projects?.filter(p => p.archived) ?? [];
+  const row = (p: Project) => (
+    <li key={p.id} className="pj-row">
+      {renaming?.id === p.id ? (
+        <form className="pj-rename" onSubmit={e => {
+          e.preventDefault();
+          const next = cleanName(renaming.name);
+          if (!next) { setError("Give the project a name of up to 200 characters."); return; }
+          void run(async () => { await updateProject(p, { name: next }); setRenaming(null); });
+        }}>
+          <label><span className="sh-sr">New name for {p.name}</span>
+            <input type="text" value={renaming.name} maxLength={200} autoFocus onChange={e => setRenaming({ id: p.id, name: e.target.value })} /></label>
+          <button type="submit" className="primary" disabled={busy}>Save</button>
+          <button type="button" className="secondary" onClick={() => setRenaming(null)}>Cancel</button>
+        </form>
+      ) : (
+        <div className="pj-line">
+          <span className="pj-name">{p.name}</span>
+          <span className="mt-status">{p.noteCount === 1 ? "1 note" : `${p.noteCount} notes`}</span>
+          <span className="pj-actions">
+            {!p.archived && <button type="button" className="secondary" disabled={busy || offline} onClick={() => setRenaming({ id: p.id, name: p.name })}>Rename</button>}
+            <button type="button" className="secondary" disabled={busy || offline} onClick={() => void run(async () => { await updateProject(p, { archived: !p.archived }); })}>{p.archived ? "Restore" : "Archive"}</button>
+            <button type="button" className="secondary" disabled={busy || offline} onClick={() => void run(async () => { setDeleting({ preview: await deletePreview(p.id), contents: "" }); })}>Delete…</button>
+          </span>
+        </div>
+      )}
+      {deleting?.preview.project.id === p.id && (
+        <div className="pj-delete" role="group" aria-label={`Delete ${p.name}`}>
+          <p><strong>Delete “{p.name}”?</strong> It holds {deleting.preview.project.noteCount === 1 ? "1 note" : `${deleting.preview.project.noteCount} notes`}
+            {deleting.preview.meetingNotes ? ` (${deleting.preview.meetingNotes} with meetings)` : ""}.</p>
+          {deleting.preview.titles.length > 0 && <ul className="pj-titles">{deleting.preview.titles.map((t, i) => <li key={i}>{t || "Untitled"}</li>)}</ul>}
+          <fieldset className="mt-fieldset">
+            <legend>What happens to its notes</legend>
+            <label className="mt-check"><input type="radio" name={`pj-del-${p.id}`} checked={deleting.contents === "unassign"} onChange={() => setDeleting({ ...deleting, contents: "unassign" })} /> Keep the notes (they move to No project)</label>
+            <label className="mt-check"><input type="radio" name={`pj-del-${p.id}`} checked={deleting.contents === "trash"} onChange={() => setDeleting({ ...deleting, contents: "trash" })} /> Move the notes to Trash</label>
+          </fieldset>
+          <div className="mt-actions">
+            <button type="button" className="primary" disabled={busy || !deleting.contents} onClick={() => {
+              const contents = deleting.contents;
+              if (!contents) return;
+              void run(async () => {
+                const n = await deleteProject(deleting.preview.project, contents);
+                setDeleting(null);
+                return contents === "trash" ? `Deleted “${p.name}”. ${n === 1 ? "1 note" : `${n} notes`} moved to the Trash.` : `Deleted “${p.name}”. Its notes are now in No project.`;
+              });
+            }}>Delete project</button>
+            <button type="button" className="secondary" onClick={() => setDeleting(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+
+  return (
+    <div className="mt pj">
+      <h2 id="pj-title" tabIndex={-1}>Projects</h2>
+      <p className="mt-hint">Group notes by project. Choose a project in the sidebar to see only its notes; new notes and meetings start in it. Sub-notes stay with their top-level note.</p>
+      {offline && <p role="status">Managing projects needs a connection.</p>}
+      <form className="pj-new" onSubmit={e => {
+        e.preventDefault();
+        const next = cleanName(name);
+        if (!next) { setError("Give the project a name of up to 200 characters."); return; }
+        void run(async () => { await createProject(crypto.randomUUID(), next); setName(""); return `Created “${next}”.`; });
+      }}>
+        <label><span>New project</span><input type="text" value={name} maxLength={200} placeholder="Project name" onChange={e => setName(e.target.value)} disabled={offline} /></label>
+        <button type="submit" className="primary" disabled={busy || offline || !name.trim()}>Create</button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {projects && !projects.length && <p className="mt-hint">No projects yet.</p>}
+      {active.length > 0 && <ul className="pj-list" aria-label="Projects">{active.map(row)}</ul>}
+      {archived.length > 0 && <><h3>Archived</h3><ul className="pj-list" aria-label="Archived projects">{archived.map(row)}</ul></>}
+    </div>
+  );
+}

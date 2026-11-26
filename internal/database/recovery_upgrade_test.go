@@ -57,7 +57,7 @@ INSERT INTO public.mindmax_attachments(id,owner_id,workspace_id,note_id,name,med
 	snapshot := func() string {
 		t.Helper()
 		var state string
-		if err := s.pool.QueryRow(ctx, `SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(n)-'deleted_at'-'search_vector' ORDER BY n.id) FROM public.mindmax_notes n),(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM public.mindmax_attachments a))::text`).Scan(&state); err != nil {
+		if err := s.pool.QueryRow(ctx, `SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(n)-'deleted_at'-'search_vector'-'project_id' ORDER BY n.id) FROM public.mindmax_notes n),(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM public.mindmax_attachments a))::text`).Scan(&state); err != nil {
 			t.Fatal(err)
 		}
 		return state
@@ -74,5 +74,9 @@ INSERT INTO public.mindmax_attachments(id,owner_id,workspace_id,note_id,name,med
 	}
 	if err = s.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM public.mindmax_notes WHERE deleted_at IS NOT NULL)+(SELECT count(*) FROM public.mindmax_note_versions)`).Scan(&count); err != nil || count != 0 {
 		t.Fatal("upgrade invented deleted state or historical snapshots")
+	}
+	// Projects (0027): existing notes land in No project.
+	if err = s.pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE project_id IS NOT NULL`).Scan(&count); err != nil || count != 0 {
+		t.Fatal("upgrade must leave existing notes in no project")
 	}
 }

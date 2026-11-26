@@ -1,0 +1,16 @@
+.pj .pj-new { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 12px 0; }
+.pj .pj-new label { flex: 1 1 220px; display: grid; gap: 4px; }
+.pj .pj-list { list-style: none; margin: 12px 0; padding: 0; border-top: 1px solid var(--divider); }
+.pj .pj-row { border-bottom: 1px solid var(--divider); padding: 8px 0; }
+.pj .pj-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 44px; }
+.pj .pj-name { flex: 1 1 160px; overflow-wrap: anywhere; font-weight: 600; }
+.pj .pj-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pj .pj-rename { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pj .pj-rename label { flex: 1 1 200px; }
+.pj .pj-delete { margin: 8px 0 4px; padding: 12px; border: 1px solid var(--divider); border-radius: 8px; }
+.pj .pj-titles { margin: 4px 0 8px; padding-left: 20px; color: var(--secondary); }
+.pj button.primary, .pj button.secondary { min-height: 44px; }
+.notes-project { display: grid; gap: 4px; margin: 8px 0; font-size: 14px; color: var(--secondary); }
+.notes-project select { min-height: 40px; padding: 6px 8px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; }
+.note-project-move { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.note-project-move select { min-height: 36px; padding: 4px 8px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; max-width: 220px; }

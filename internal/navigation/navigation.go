@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -27,6 +28,7 @@ type Item struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	ParentID  *string   `json:"parentId"`
 	Favorite  bool      `json:"favorite"`
+	ProjectID *string   `json:"projectId"`
 }
 type detail struct {
 	Item      Item   `json:"item"`
@@ -147,6 +149,8 @@ type listQuery struct {
 	View     string
 	ParentID *string
 	Cursor   *string
+	// Project limits top-level notes to one project ("none": notes in no project); empty lists every note (P7.1).
+	Project string
 }
 
 func parseQuery(r *http.Request) (listQuery, error) {
@@ -157,11 +161,17 @@ func parseQuery(r *http.Request) (listQuery, error) {
 		return query, invalid
 	}
 	for key, values := range q {
-		if len(values) != 1 || (key != "view" && key != "parentId" && key != "cursor") {
+		if len(values) != 1 || (key != "view" && key != "parentId" && key != "cursor" && key != "project") {
 			return query, invalid
 		}
 	}
 	query.View = q.Get("view")
+	if project, ok := q["project"]; ok {
+		if project[0] != "none" && !validID(project[0]) {
+			return query, invalid
+		}
+		query.Project = strings.ToLower(project[0])
+	}
 	if query.View != "" && query.View != "favorites" && query.View != "recent" {
 		return query, invalid
 	}
@@ -187,7 +197,7 @@ func parseQuery(r *http.Request) (listQuery, error) {
 	return query, nil
 }
 
-const columns = `n.id::text,n.title,n.revision,n.updated_at,n.parent_id::text,n.favorite`
+const columns = `n.id::text,n.title,n.revision,n.updated_at,n.parent_id::text,n.favorite,n.project_id::text`
 
 type querier interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
@@ -195,7 +205,7 @@ type querier interface {
 
 func scanItem(rows pgx.Rows, tail ...any) (Item, error) {
 	var item Item
-	args := []any{&item.ID, &item.Title, &item.Revision, &item.UpdatedAt, &item.ParentID, &item.Favorite}
+	args := []any{&item.ID, &item.Title, &item.Revision, &item.UpdatedAt, &item.ParentID, &item.Favorite, &item.ProjectID}
 	args = append(args, tail...)
 	err := rows.Scan(args...)
 	item.UpdatedAt = item.UpdatedAt.UTC()
@@ -203,9 +213,9 @@ func scanItem(rows pgx.Rows, tail ...any) (Item, error) {
 }
 func loadDetail(ctx context.Context, q querier, p identity.Principal, id string) (detail, error) {
 	rows, err := q.Query(ctx, `WITH RECURSIVE chain AS (
- SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,0 AS depth FROM public.mindmax_notes n
+ SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,0 AS depth FROM public.mindmax_notes n
  WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)
- UNION ALL SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,c.depth+1 FROM public.mindmax_notes n JOIN chain c ON n.id=c.parent_id
+ UNION ALL SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,c.depth+1 FROM public.mindmax_notes n JOIN chain c ON n.id=c.parent_id
  WHERE n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND c.depth<32
  ) SELECT `+columns+`,n.depth FROM chain n ORDER BY n.depth DESC`, id, p.UserID, p.WorkspaceID)
 	if err != nil {
@@ -259,6 +269,16 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 		where = `n.last_viewed_at IS NOT NULL AND ($3::uuid IS NULL OR true)`
 		order = `n.last_viewed_at DESC,n.id`
 		limit = 50
+	}
+	// Projects (P7.1) scope the top level of the tree; sub-notes follow their parent.
+	if query.View == "" && query.ParentID == nil {
+		switch query.Project {
+		case "none":
+			where += ` AND n.project_id IS NULL`
+		case "":
+		default:
+			where += ` AND n.project_id='` + query.Project + `'::uuid` // validated UUID
+		}
 	}
 	rows, err := h.pool.Query(ctx, `SELECT `+columns+` FROM public.mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND `+where+` AND ($4::uuid IS NULL OR n.id>$4::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY `+order+` LIMIT $5`, p.UserID, p.WorkspaceID, query.ParentID, query.Cursor, limit)
 	if err != nil {
@@ -361,6 +381,9 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 			return
 		}
 		_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.ParentID)
+		if err == nil {
+			err = notes.FollowParentProject(ctx, tx, p.UserID, p.WorkspaceID, id)
+		}
 	case "favorite":
 		_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET favorite=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Favorite)
 	case "view":

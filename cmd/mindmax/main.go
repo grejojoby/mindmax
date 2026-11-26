@@ -26,6 +26,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/navigation"
 	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/grejojoby/mindmax/internal/projects"
 	"github.com/grejojoby/mindmax/internal/portability/export"
 	"github.com/grejojoby/mindmax/internal/portability/importer"
 	"github.com/grejojoby/mindmax/internal/search"
@@ -209,6 +210,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	apiRoutes.Handle("/api/v1/search", api.RequireSession(searchHandler))
 	agentHandler := &agents.Handler{Pool: store.IdentityPool(), Config: meetingHandler.AgentConfig, Chat: meetingHandler.AgentChat, Search: searchHandler.Search, Background: ctx}
 	apiRoutes.Handle("/api/v1/agents/", agentHandler.Routes(api.RequireSession))
+	projectRoutes := (&projects.Handler{Pool: store.IdentityPool()}).Routes(api.RequireSession)
+	apiRoutes.Handle("/api/v1/projects", projectRoutes)
+	apiRoutes.Handle("/api/v1/projects/", projectRoutes)
 	// Runs left running by a stopped server are marked interrupted (best effort: the database may not be migrated yet).
 	startedAt := time.Now()
 	go func() { _ = agentHandler.Recover(ctx, startedAt) }()

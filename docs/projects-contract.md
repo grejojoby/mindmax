@@ -1,0 +1,51 @@
+# Projects contract (P7.1)
+
+26 November 2026. Personal projects group notes, and with them the meetings inside those notes. A project belongs to
+one person in one workspace; there is no project sharing or team membership yet (P7.4). UI:
+[projects-storyboard.md](design/projects-storyboard.md) (awaiting review). Schema: migration `0027_projects.sql`.
+
+## Model
+
+- `mindmax_projects(id, owner_id, workspace_id, name, revision, archived_at, created_at, updated_at)`. The name is
+  trimmed, 1–200 characters, no control characters. At most 500 projects per person and workspace.
+- `mindmax_notes.project_id` (nullable). **A note's project is its top-level note's project.** The server keeps this
+  true: a new sub-note takes its parent's project; a moved note (and its sub-notes) takes its new parent's project;
+  a note moved to the top level keeps the project it had. `NULL` is *No project*. Existing notes migrate to No project
+  with their IDs, revisions and history unchanged.
+- Archived projects keep their notes and can be restored, but take no new notes.
+
+## API (`/api/v1/projects`, session and same-origin JSON like the rest of `/api/v1`)
+
+| Request | Result |
+| --- | --- |
+| `GET /api/v1/projects` | `{projects: Project[]}` sorted by name; `Project = {id, name, revision, archived, noteCount, createdAt, updatedAt}`; `noteCount` counts notes not in the Trash, at every level |
+| `POST /api/v1/projects {id, name}` | 200 with the project. Idempotent on the client-chosen `id`: repeating it returns the same project; the same id with another name, or an id used by someone else, is 409 `conflict`; 409 `limit` at 500 |
+| `PATCH /api/v1/projects/{id} {expectedRevision, name?, archived?}` | 200 with the project (revision +1 when something changed). Stale revision: 409 `{code: "changed", project}` with the current project |
+| `GET /api/v1/projects/{id}/delete-preview` | `{project, meetingNotes, titles}`: the notes it holds, how many hold meetings, up to five top-level titles |
+| `POST /api/v1/projects/{id}/delete {expectedRevision, contents}` | `contents` is required: `unassign` moves its notes to No project; `trash` moves each note (sub-notes first) to the Trash, where each can be restored. Returns `{deleted, contents, notes}`. Notes already in the Trash just leave the project. Stale revision: 409 `changed` |
+| `POST /api/v1/projects/assign {noteId, projectId \| null}` | Moves a top-level note and its sub-notes into an active project or to No project. A sub-note: 409 `sub_note`; an archived project: 409 `archived` |
+
+A note can also start in a project: `PUT /api/v1/notes/{id}` accepts an optional `projectId` on the note's first save
+(`expectedRevision` 0). An unknown, archived or someone else's project leaves the note in No project. The field is part
+of the save's receipt hash, so a retry must repeat it exactly; the web client keeps it inside the immutable pending
+save (also on the device).
+
+`GET /api/v1/navigation?parentId=root&project=<id>|none` filters the top level of the tree; without `project` every
+note is listed as before. Navigation items include `projectId`.
+
+Unknown or another person's project or note is 404 everywhere; cross-account access is tested in
+`internal/projects/integration_test.go`.
+
+## Web
+
+Sidebar **Project** selector (All notes, No project, active projects, Manage projects…), remembered per device and
+account; **＋ New note** and **＋ New meeting** start in the selected project; **Project** selector in a top-level
+note's action row; Settings → **Projects** (create, rename, archive/restore, delete with a preview and a required
+choice). Offline the selector shows "All notes (offline)" and is disabled.
+
+## Not covered yet
+
+- Offline: notes created or moved while offline land in No project; the device does not store projects (P7.5).
+- A project deleted with *trash* while one of its notes is open elsewhere: the open copy's next save gets the usual
+  conflict.
+- Search, Ask AI, agents and Tasks are not scoped by project (P7.4); exports carry no project (P7.6).

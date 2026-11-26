@@ -69,7 +69,9 @@ func CreateChild(ctx context.Context, tx pgx.Tx, owner, workspace, parentID, tit
 	hash := sha256.Sum256(body)
 	id := randomUUID()
 	var revision int64
-	err = tx.QueryRow(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,parent_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9) RETURNING revision`,
+	// A sub-note is always in its parent's project (P7.1).
+	err = tx.QueryRow(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,parent_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash,project_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9,(SELECT project_id FROM public.mindmax_notes WHERE id=$4::uuid)) RETURNING revision`,
 		id, owner, workspace, parent, title, schema, body, randomUUID(), hash[:]).Scan(&revision)
 	return id, revision, err
 }
@@ -164,6 +166,29 @@ func Move(ctx context.Context, tx pgx.Tx, owner, workspace, id string, expectedP
 	if destinationDepth+height > 32 {
 		return ErrMoveInvalid
 	}
-	_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, owner, workspace, newParent)
+	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, owner, workspace, newParent); err != nil {
+		return err
+	}
+	return FollowParentProject(ctx, tx, owner, workspace, id)
+}
+
+// FollowParentProject puts a note and all its live sub-notes in its parent's project after a move (P7.1). A note
+// moved to the top level keeps its own project.
+func FollowParentProject(ctx context.Context, tx pgx.Tx, owner, workspace, id string) error {
+	_, err := tx.Exec(ctx, `WITH RECURSIVE sub AS (
+			SELECT n.id, p.project_id AS target FROM public.mindmax_notes n JOIN public.mindmax_notes p ON p.id=n.parent_id
+			WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3
+			UNION ALL SELECT c.id, sub.target FROM public.mindmax_notes c JOIN sub ON c.parent_id=sub.id WHERE c.owner_id=$2 AND c.workspace_id=$3)
+		UPDATE public.mindmax_notes n SET project_id=sub.target FROM sub WHERE n.id=sub.id AND n.project_id IS DISTINCT FROM sub.target`, id, owner, workspace)
 	return err
+}
+
+// SetProject puts a top-level note and all its live sub-notes in project (nil: no project). It reports false when the
+// note is not a live top-level note of this member.
+func SetProject(ctx context.Context, tx pgx.Tx, owner, workspace, id string, project *string) (bool, error) {
+	tag, err := tx.Exec(ctx, `WITH RECURSIVE sub AS (
+			SELECT id FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND parent_id IS NULL AND deleted_at IS NULL
+			UNION ALL SELECT c.id FROM public.mindmax_notes c JOIN sub ON c.parent_id=sub.id WHERE c.owner_id=$2 AND c.workspace_id=$3)
+		UPDATE public.mindmax_notes n SET project_id=$4 FROM sub WHERE n.id=sub.id`, id, owner, workspace, project)
+	return tag.RowsAffected() > 0, err
 }

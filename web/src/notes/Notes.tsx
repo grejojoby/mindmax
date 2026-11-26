@@ -48,6 +48,10 @@ const PeopleSettings = lazy(() => import("../sharing/PeopleSettings").then(m => 
 const GitSyncSettings = lazy(() => import("../gitsync/GitSyncSettings").then(m => ({ default: m.GitSyncSettings })));
 const ExportSettings = lazy(() => import("../exports/ExportSettings").then(m => ({ default: m.ExportSettings })));
 const ImportSettings = lazy(() => import("../imports/ImportSettings").then(m => ({ default: m.ImportSettings })));
+const ProjectsSettings = lazy(() => import("../projects/ProjectsSettings").then(m => ({ default: m.ProjectsSettings })));
+import { filterKey, listProjects, newNoteProject, resolveFilter, type Project, type ProjectFilter } from "../projects/api";
+import { NoteProject } from "../projects/NoteProject";
+import "../projects/projects.css";
 const id = () => crypto.randomUUID();
 const attachmentWarning = 'Retry or discard the pending attachment before leaving this note.';
 const blank = (): Note => ({
@@ -127,6 +131,25 @@ export function Notes({
     setTimeout(focus, 0);
   };
   const settingsApi = useRef(meetingsApi()).current;
+  // Projects (P7.1, docs/design/projects-storyboard.md): the sidebar filter is remembered on this device.
+  const [projects, setProjects] = useState<Project[] | null>(null),
+    [projectsRevision, setProjectsRevision] = useState(0),
+    [projectFilter, setProjectFilterState] = useState<ProjectFilter>(() => {
+      try { return resolveFilter(localStorage.getItem(filterKey(userId, workspaceId)), null); } catch { return ""; }
+    });
+  const setProjectFilter = (next: ProjectFilter) => {
+    setProjectFilterState(next);
+    try { if (next) localStorage.setItem(filterKey(userId, workspaceId), next); else localStorage.removeItem(filterKey(userId, workspaceId)); } catch { /* per-device convenience only */ }
+  };
+  const openProjects = () => {
+    showArea("settings");
+    let tries = 0;
+    const focus = () => {
+      const h = document.querySelector<HTMLElement>("#pj-title");
+      if (h) { h.scrollIntoView?.({ block: "start" }); h.focus(); } else if (++tries < 40) setTimeout(focus, 50);
+    };
+    setTimeout(focus, 0);
+  };
   const writer = useDeviceWriter();
   const device = useDeviceNotes(profile, writer.ready);
   const [networkOffline, setNetworkOffline] = useState(!navigator.onLine);
@@ -176,6 +199,16 @@ export function Notes({
   const remoteBlocked = localMode || sessionPaused || writerBlocked || pending || accountLocked;
   const live = useRef({ remoteBlocked, scope: profile?.scope, userId, workspaceId });
   live.current = { remoteBlocked, scope: profile?.scope, userId, workspaceId };
+  useEffect(() => {
+    if (remoteBlocked) return;
+    let active = true;
+    listProjects().then(list => {
+      if (!active) return;
+      setProjects(list);
+      setProjectFilterState(old => resolveFilter(old, list));
+    }).catch(() => { /* the selector keeps its last list */ });
+    return () => { active = false; };
+  }, [remoteBlocked, projectsRevision]);
   const current = useRef<Note | null>(null),
     dirty = useRef(false),
     flight = useRef(false),
@@ -375,7 +408,7 @@ export function Notes({
     }
     const savingScope = profile?.scope;
     const savingGeneration = openGeneration.current;
-    const payload = prepareSave(n, pendingPayload.current);
+    const payload = prepareSave(n, pendingPayload.current, undefined, startProjects.current.get(n.id));
     pendingPayload.current = payload;
     flight.current = true;
     setStatus("Saving…");
@@ -550,11 +583,16 @@ export function Notes({
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not read this device note.'); }
     finally { opening.current = false; }
   }
+  // New notes started from the sidebar while a project is selected start in it (sent with their first save).
+  const startProjects = useRef(new Map<string, string>());
   function create() {
     if (!allow()) return;
     openGeneration.current++;
     manualSave.current = false;
-    install(blank(), true);
+    const fresh = blank();
+    const project = localMode ? undefined : newNoteProject(projectFilter, projects);
+    if (project) startProjects.current.set(fresh.id, project);
+    install(fresh, true);
     setDrawer(false);
     setError("");
   }
@@ -571,7 +609,7 @@ export function Notes({
       const data = await request("/api/v1/notes/" + noteID, {
         method: "PUT",
         headers: { "Content-Type": "application/json", 'X-Mindmax-User': userId, 'X-Mindmax-Workspace': workspaceId },
-        body: JSON.stringify({ mutationId: id(), expectedRevision: 0, title: defaultMeetingTitle(), schemaVersion: schemaVersionFor(content), content }),
+        body: JSON.stringify({ mutationId: id(), expectedRevision: 0, title: defaultMeetingTitle(), schemaVersion: schemaVersionFor(content), content, projectId: newNoteProject(projectFilter, projects) }),
       });
       if (!validNote(data.note) || data.note.id !== noteID) throw new Error("Invalid note");
       setNavigationRevision(v => v + 1);
@@ -878,6 +916,18 @@ export function Notes({
           title={localMode ? "Meetings need a connection to the server." : undefined}>
           {meetingStarting ? "Starting meeting…" : "＋ New meeting"}
         </button>
+        <label className="notes-project">
+          <span>Project</span>
+          <select value={localMode ? "" : projectFilter} disabled={localMode || syncBusy} onChange={e => {
+            if (e.target.value === "manage") { openProjects(); return; }
+            setProjectFilter(e.target.value); setArea("notes");
+          }}>
+            <option value="">{localMode ? "All notes (offline)" : "All notes"}</option>
+            <option value="none">No project</option>
+            {(projects ?? []).filter(p => !p.archived).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            <option value="manage">Manage projects…</option>
+          </select>
+        </label>
         <label className="notes-search">
           <span className="sh-sr">Search notes</span>
           <input ref={searchInput} type="search" placeholder="Search  ⌘K" value={query} maxLength={500} autoComplete="off" spellCheck={false}
@@ -890,7 +940,7 @@ export function Notes({
         </label>
         <fieldset disabled={syncBusy} onClickCapture={() => setArea("notes")} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision}
-            localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} />
+            localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} project={localMode ? "" : projectFilter} />
         </fieldset>
         <div className="notes-sidebar-footer">
           <button type="button" className="recovery-sidebar" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}>Tasks</button>
@@ -924,7 +974,7 @@ export function Notes({
           <span>Settings</span>
         </header>
         <main tabIndex={-1} className="notes-page meetings-page">
-          <Suspense fallback={<p role="status">Loading settings…</p>}><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} />{admin && <PeopleSettings offline={localMode} />}</Suspense>
+          <Suspense fallback={<p role="status">Loading settings…</p>}><ProjectsSettings offline={localMode} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} />{admin && <PeopleSettings offline={localMode} />}</Suspense>
         </main>
       </section>}
       {tasksVisited && <section className="notes-main" hidden={area !== "tasks"} aria-label="Tasks">
@@ -997,6 +1047,8 @@ export function Notes({
             <button onClick={addMeeting} disabled={localMode || !note || note.revision === 0} title={localMode ? "Meetings need a connection to the server." : undefined}>Add meeting</button>
             <button onClick={() => { if (note) { setAgentContext({ id: note.id, title: note.title }); showArea("agent"); } }} disabled={localMode || !note || note.revision === 0}>Ask agent</button>
             <button onClick={() => setShareOpen(true)}>Share</button>
+            {note && note.revision > 0 && !localMode && projects && <NoteProject noteId={note.id} projects={projects} refresh={navigationRevision} disabled={remoteBlocked || syncBusy}
+              onChanged={() => setNavigationRevision(v => v + 1)} onError={setError} />}
             <button onClick={() => showRecovery('history')}>History</button>
             <button onClick={() => showRecovery('trash-note')}>Move to trash</button>
           </NoteNavigationActions>

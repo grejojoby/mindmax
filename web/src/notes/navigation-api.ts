@@ -15,6 +15,7 @@ export function showLocalRecord(record: DeviceRecord, localOnly: boolean, retain
 export type NavigationItem = Summary & {
   parentId: string | null;
   favorite: boolean;
+  projectId?: string | null;
 };
 export type NavigationDetail = {
   item: NavigationItem;

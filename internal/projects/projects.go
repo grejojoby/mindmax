@@ -1,0 +1,488 @@
+// Package projects serves personal projects (P7.1, docs/projects-contract.md): named groups of top-level notes whose
+// sub-notes (and so their meetings) follow them. Every row is scoped by the signed-in person and workspace.
+package projects
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	maxNameChars   = 200
+	maxProjects    = 500
+	previewTitles  = 5
+	requestTimeout = 30 * time.Second
+)
+
+// Handler serves /api/v1/projects.
+type Handler struct {
+	Pool *pgxpool.Pool
+}
+
+// Project is one project as the API returns it.
+type Project struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Revision  int64     `json:"revision"`
+	Archived  bool      `json:"archived"`
+	NoteCount int       `json:"noteCount"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Routes serves /api/v1/projects behind session (which checks the session, origin and JSON requests).
+func (h *Handler) Routes(session func(http.Handler) http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	route := func(pattern string, f func(context.Context, http.ResponseWriter, *http.Request, identity.Principal)) {
+		mux.Handle(pattern, session(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			p, ok := identity.PrincipalFromContext(r.Context())
+			if !ok {
+				fail(w, 401, "unauthorized", "Sign in to continue.")
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)
+			defer cancel()
+			f(ctx, w, r, p)
+		})))
+	}
+	route("GET /api/v1/projects", h.list)
+	route("POST /api/v1/projects", h.create)
+	route("POST /api/v1/projects/assign", h.assign)
+	route("PATCH /api/v1/projects/{id}", h.update)
+	route("GET /api/v1/projects/{id}/delete-preview", h.deletePreview)
+	route("POST /api/v1/projects/{id}/delete", h.delete)
+	mux.HandleFunc("/api/v1/projects/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "not_found", "Not found.") })
+	return mux
+}
+
+func reply(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, status int, code, message string) {
+	reply(w, status, map[string]string{"code": code, "error": message})
+}
+
+func unavailable(w http.ResponseWriter) {
+	fail(w, 503, "unavailable", "Projects are unavailable right now. Try again.")
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil || dec.More() {
+		fail(w, 400, "invalid", "Invalid request.")
+		return false
+	}
+	return true
+}
+
+func validID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, c := range s {
+		switch {
+		case i == 8 || i == 13 || i == 18 || i == 23:
+			if c != '-' {
+				return false
+			}
+		case !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f'):
+			return false
+		}
+	}
+	return true
+}
+
+func pathID(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id := strings.ToLower(r.PathValue("id"))
+	if !validID(id) {
+		fail(w, 404, "not_found", "Not found.")
+		return "", false
+	}
+	return id, true
+}
+
+// cleanName trims a project name and checks its length and characters.
+func cleanName(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	n := utf8.RuneCountInString(s)
+	if !utf8.ValidString(s) || n < 1 || n > maxNameChars {
+		return "", false
+	}
+	for _, c := range s {
+		if unicode.IsControl(c) {
+			return "", false
+		}
+	}
+	return s, true
+}
+
+const projectColumns = `p.id::text,p.name,p.revision,p.archived_at IS NOT NULL,
+	(SELECT count(*) FROM public.mindmax_notes n WHERE n.project_id=p.id AND n.owner_id=p.owner_id AND n.workspace_id=p.workspace_id AND n.deleted_at IS NULL),
+	p.created_at,p.updated_at`
+
+func scanProject(row pgx.Row) (Project, error) {
+	var pr Project
+	err := row.Scan(&pr.ID, &pr.Name, &pr.Revision, &pr.Archived, &pr.NoteCount, &pr.CreatedAt, &pr.UpdatedAt)
+	pr.CreatedAt, pr.UpdatedAt = pr.CreatedAt.UTC(), pr.UpdatedAt.UTC()
+	return pr, err
+}
+
+func load(ctx context.Context, q pgx.Tx, p identity.Principal, id string, lock bool) (Project, error) {
+	sql := `SELECT ` + projectColumns + ` FROM public.mindmax_projects p WHERE p.id=$1 AND p.owner_id=$2 AND p.workspace_id=$3`
+	if lock {
+		sql += ` FOR UPDATE OF p`
+	}
+	return scanProject(q.QueryRow(ctx, sql, id, p.UserID, p.WorkspaceID))
+}
+
+func (h *Handler) list(ctx context.Context, w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	rows, err := h.Pool.Query(ctx, `SELECT `+projectColumns+` FROM public.mindmax_projects p WHERE p.owner_id=$1 AND p.workspace_id=$2 ORDER BY lower(p.name), p.created_at, p.id`, p.UserID, p.WorkspaceID)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Project, error) { return scanProject(row) })
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	reply(w, 200, map[string]any{"projects": list})
+}
+
+// create is idempotent on the client-chosen id: repeating the same request returns the project it made.
+func (h *Handler) create(ctx context.Context, w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	in.ID = strings.ToLower(in.ID)
+	name, ok := cleanName(in.Name)
+	if !validID(in.ID) || !ok {
+		fail(w, 400, "invalid", "Give the project a name of up to 200 characters.")
+		return
+	}
+	tx, err := h.Pool.Begin(ctx)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var member string
+	if err = tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, p.UserID, p.WorkspaceID).Scan(&member); err != nil {
+		unavailable(w)
+		return
+	}
+	if existing, err := load(ctx, tx, p, in.ID, false); err == nil {
+		if existing.Name != name {
+			fail(w, 409, "conflict", "A different project already uses this id.")
+			return
+		}
+		reply(w, 200, existing)
+		return
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		unavailable(w)
+		return
+	}
+	var count int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_projects WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&count); err != nil {
+		unavailable(w)
+		return
+	}
+	if count >= maxProjects {
+		fail(w, 409, "limit", "You have reached the limit of 500 projects. Delete one first.")
+		return
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING`, in.ID, p.UserID, p.WorkspaceID, name)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	if tag.RowsAffected() == 0 { // the id belongs to someone else
+		fail(w, 409, "conflict", "A different project already uses this id.")
+		return
+	}
+	pr, err := load(ctx, tx, p, in.ID, false)
+	if err != nil || tx.Commit(ctx) != nil {
+		unavailable(w)
+		return
+	}
+	reply(w, 200, pr) // 200 like the first save of a note; a repeat returns the same project
+}
+
+func changed(w http.ResponseWriter, current Project) {
+	reply(w, 409, map[string]any{"code": "changed", "error": "This project changed elsewhere. Reload and try again.", "project": current})
+}
+
+// update renames, archives or restores a project when it is still at expectedRevision.
+func (h *Handler) update(ctx context.Context, w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		ExpectedRevision int64   `json:"expectedRevision"`
+		Name             *string `json:"name"`
+		Archived         *bool   `json:"archived"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	var name string
+	if in.Name != nil {
+		if name, ok = cleanName(*in.Name); !ok {
+			fail(w, 400, "invalid", "Give the project a name of up to 200 characters.")
+			return
+		}
+	}
+	if in.ExpectedRevision < 1 || (in.Name == nil && in.Archived == nil) {
+		fail(w, 400, "invalid", "Invalid request.")
+		return
+	}
+	tx, err := h.Pool.Begin(ctx)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	defer tx.Rollback(ctx)
+	current, err := load(ctx, tx, p, id, true)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(w, 404, "not_found", "This project no longer exists.")
+		return
+	}
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	if current.Revision != in.ExpectedRevision {
+		changed(w, current)
+		return
+	}
+	if (in.Name == nil || name == current.Name) && (in.Archived == nil || *in.Archived == current.Archived) {
+		reply(w, 200, current)
+		return
+	}
+	if in.Name == nil {
+		name = current.Name
+	}
+	archived := current.Archived
+	if in.Archived != nil {
+		archived = *in.Archived
+	}
+	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_projects SET name=$2, archived_at=CASE WHEN $3 THEN coalesce(archived_at,clock_timestamp()) END,
+			revision=revision+1, updated_at=clock_timestamp() WHERE id=$1`, id, name, archived); err != nil {
+		unavailable(w)
+		return
+	}
+	pr, err := load(ctx, tx, p, id, false)
+	if err != nil || tx.Commit(ctx) != nil {
+		unavailable(w)
+		return
+	}
+	reply(w, 200, pr)
+}
+
+// Preview is what deleting a project would affect.
+type Preview struct {
+	Project      Project  `json:"project"`
+	MeetingNotes int      `json:"meetingNotes"`
+	Titles       []string `json:"titles"`
+}
+
+func (h *Handler) deletePreview(ctx context.Context, w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	tx, err := h.Pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead})
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	defer tx.Rollback(ctx)
+	pr, err := load(ctx, tx, p, id, false)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(w, 404, "not_found", "This project no longer exists.")
+		return
+	}
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	out := Preview{Project: pr, Titles: []string{}}
+	if err = tx.QueryRow(ctx, `SELECT count(DISTINCT m.note_id) FROM public.mindmax_meetings m JOIN public.mindmax_notes n ON n.id=m.note_id AND n.owner_id=m.owner_id AND n.workspace_id=m.workspace_id
+			WHERE n.project_id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL`, id, p.UserID, p.WorkspaceID).Scan(&out.MeetingNotes); err != nil {
+		unavailable(w)
+		return
+	}
+	rows, err := tx.Query(ctx, `SELECT title FROM public.mindmax_notes WHERE project_id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL AND parent_id IS NULL
+			ORDER BY updated_at DESC, id LIMIT $4`, id, p.UserID, p.WorkspaceID, previewTitles)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	if out.Titles, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		unavailable(w)
+		return
+	}
+	reply(w, 200, out)
+}
+
+// delete removes a project after moving its notes to No project ("unassign") or to the Trash ("trash", deepest
+// first so each note can be restored on its own). Notes already in the Trash simply leave the project.
+func (h *Handler) delete(ctx context.Context, w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		ExpectedRevision int64  `json:"expectedRevision"`
+		Contents         string `json:"contents"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.ExpectedRevision < 1 || (in.Contents != "unassign" && in.Contents != "trash") {
+		fail(w, 400, "invalid", "Choose whether to keep the notes or move them to the Trash.")
+		return
+	}
+	tx, err := h.Pool.Begin(ctx)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	defer tx.Rollback(ctx)
+	current, err := load(ctx, tx, p, id, true)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(w, 404, "not_found", "This project no longer exists.")
+		return
+	}
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	if current.Revision != in.ExpectedRevision {
+		changed(w, current)
+		return
+	}
+	affected := 0
+	if in.Contents == "trash" {
+		rows, err := tx.Query(ctx, `WITH RECURSIVE tree AS (
+				SELECT id, 0 AS depth FROM public.mindmax_notes WHERE project_id=$1 AND owner_id=$2 AND workspace_id=$3 AND parent_id IS NULL AND deleted_at IS NULL
+				UNION ALL SELECT c.id, tree.depth+1 FROM public.mindmax_notes c JOIN tree ON c.parent_id=tree.id WHERE c.owner_id=$2 AND c.workspace_id=$3 AND c.deleted_at IS NULL)
+			SELECT id::text FROM tree ORDER BY depth DESC, id`, id, p.UserID, p.WorkspaceID)
+		if err != nil {
+			unavailable(w)
+			return
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			unavailable(w)
+			return
+		}
+		for _, noteID := range ids {
+			hash := sha256.Sum256([]byte("project-delete\x00" + id + "\x00" + noteID))
+			if _, _, err = notes.Trash(ctx, tx, p.UserID, p.WorkspaceID, noteID, notes.NewID(), hash[:]); err != nil {
+				unavailable(w)
+				return
+			}
+		}
+		affected = len(ids)
+	} else {
+		tag, err := tx.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=NULL WHERE project_id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, p.UserID, p.WorkspaceID)
+		if err != nil {
+			unavailable(w)
+			return
+		}
+		affected = int(tag.RowsAffected())
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_projects WHERE id=$1`, id); err != nil || tx.Commit(ctx) != nil {
+		unavailable(w)
+		return
+	}
+	reply(w, 200, map[string]any{"deleted": id, "contents": in.Contents, "notes": affected})
+}
+
+// assign moves a top-level note (with its sub-notes) into an active project, or out of every project (null).
+func (h *Handler) assign(ctx context.Context, w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		NoteID    string  `json:"noteId"`
+		ProjectID *string `json:"projectId"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	in.NoteID = strings.ToLower(in.NoteID)
+	if !validID(in.NoteID) {
+		fail(w, 400, "invalid", "Invalid request.")
+		return
+	}
+	if in.ProjectID != nil {
+		lower := strings.ToLower(*in.ProjectID)
+		if !validID(lower) {
+			fail(w, 400, "invalid", "Invalid request.")
+			return
+		}
+		in.ProjectID = &lower
+	}
+	tx, err := h.Pool.Begin(ctx)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if in.ProjectID != nil {
+		var archived bool
+		err = tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM public.mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 FOR SHARE`, *in.ProjectID, p.UserID, p.WorkspaceID).Scan(&archived)
+		if errors.Is(err, pgx.ErrNoRows) {
+			fail(w, 404, "not_found", "This project no longer exists.")
+			return
+		}
+		if err != nil {
+			unavailable(w)
+			return
+		}
+		if archived {
+			fail(w, 409, "archived", "This project is archived. Restore it first.")
+			return
+		}
+	}
+	var parent *string
+	err = tx.QueryRow(ctx, `SELECT parent_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL FOR UPDATE`, in.NoteID, p.UserID, p.WorkspaceID).Scan(&parent)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(w, 404, "not_found", "This note no longer exists.")
+		return
+	}
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	if parent != nil {
+		fail(w, 409, "sub_note", "A sub-note stays in its top-level note's project. Move it out of its parent first.")
+		return
+	}
+	if _, err = notes.SetProject(ctx, tx, p.UserID, p.WorkspaceID, in.NoteID, in.ProjectID); err != nil || tx.Commit(ctx) != nil {
+		unavailable(w)
+		return
+	}
+	reply(w, 200, map[string]any{"noteId": in.NoteID, "projectId": in.ProjectID})
+}

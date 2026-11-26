@@ -15,6 +15,7 @@ export type Payload = {
   title: string;
   schemaVersion: SchemaVersion;
   content: JSONContent;
+  projectId?: string;
 };
 export const validID = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export function validSummary(value: unknown): value is Summary {

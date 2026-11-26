@@ -8,6 +8,7 @@ import {
   type NavigationItem,
   type NavigationDetail,
 } from "./navigation-api";
+import { projectQuery } from "../projects/api";
 
 type Page = { items: NavigationItem[]; nextCursor: string | null };
 type Open = (item: NavigationItem) => void;
@@ -17,13 +18,17 @@ function TreeLevel({
   selected,
   refresh,
   depth = 0,
+  project = "",
 }: {
   parent: string | null;
   open: Open;
   selected: string | null;
   refresh: number;
   depth?: number;
+  // Only the top level is filtered by project (P7.1); sub-notes follow their parent.
+  project?: string;
 }) {
+  const scope = parent ? "" : projectQuery(project);
   const [page, setPage] = useState<Page | null>(null),
     [error, setError] = useState(false),
     [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -32,7 +37,7 @@ function TreeLevel({
     const token = ++generation.current;
     try {
       const result = await navigationPage(
-        "parentId=" + (parent || "root"),
+        "parentId=" + (parent || "root") + scope,
         cursor,
       );
       if (token !== generation.current) return;
@@ -52,7 +57,7 @@ function TreeLevel({
   useEffect(() => {
     const token = ++generation.current;
     let active = true;
-    navigationPage("parentId=" + (parent || "root"))
+    navigationPage("parentId=" + (parent || "root") + scope)
       .then((result) => {
         if (active && token === generation.current) {
           setPage(result);
@@ -66,7 +71,7 @@ function TreeLevel({
       active = false;
       generation.current++;
     };
-  }, [parent, refresh]);
+  }, [parent, refresh, scope]);
   return (
     <div className="navigation-level">
       {page?.items.map((item) => (
@@ -107,6 +112,9 @@ function TreeLevel({
           )}
         </div>
       ))}
+      {!parent && project && page && !page.items.length && (
+        <p className="navigation-hint">{project === "none" ? "Every note is in a project." : "No notes in this project yet."}</p>
+      )}
       {error && (
         <button onClick={() => void load()}>Retry loading notes</button>
       )}
@@ -119,8 +127,9 @@ function TreeLevel({
 export function SidebarNavigation({
   open,
   selected,
-  refresh, localRecords = [], localOnly = false, openLocal, busy = false, retainedIds = new Set<string>(),
+  refresh, localRecords = [], localOnly = false, openLocal, busy = false, retainedIds = new Set<string>(), project = "",
 }: {
+  project?: string;
   open: Open;
   selected: string | null;
   refresh: number;
@@ -233,6 +242,7 @@ export function SidebarNavigation({
           open={open}
           selected={selected}
           refresh={refresh}
+          project={project}
         />
       ) : (
         <>

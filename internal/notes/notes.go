@@ -38,6 +38,9 @@ type saveInput struct {
 	Title            string          `json:"title"`
 	SchemaVersion    int             `json:"schemaVersion"`
 	Content          json.RawMessage `json:"content"`
+	// ProjectID (P7.1) places a new note in one of the person's active projects; it is ignored for an existing note
+	// and an unknown or archived project leaves the note in no project. Omitted, the request hashes as before.
+	ProjectID *string `json:"projectId,omitempty"`
 }
 
 func reply(w http.ResponseWriter, status int, v any) {
@@ -125,6 +128,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(in.Content, &content)
 	in.Content, _ = json.Marshal(content)
 	in.MutationID = strings.ToLower(in.MutationID)
+	if in.ProjectID != nil {
+		if !validUUID(*in.ProjectID) {
+			failure(w, 422, "The note contains invalid or unsupported content.")
+			return
+		}
+		lower := strings.ToLower(*in.ProjectID)
+		in.ProjectID = &lower
+	}
 	canonical, _ := json.Marshal(in)
 	hash := sha256.Sum256(canonical)
 	if h.pool == nil {
@@ -249,7 +260,8 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 			failure(w, 404, "Note not found.")
 			return
 		}
-		n, err = scanNote(tx.QueryRow(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,$4,$5,$6,1,$7,$8) ON CONFLICT(id) DO NOTHING RETURNING `+noteColumns, id, p.UserID, p.WorkspaceID, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash))
+		n, err = scanNote(tx.QueryRow(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash,project_id)
+			VALUES($1,$2,$3,$4,$5,$6,1,$7,$8,(SELECT id FROM public.mindmax_projects WHERE id=$9::uuid AND owner_id=$2 AND workspace_id=$3 AND archived_at IS NULL)) ON CONFLICT(id) DO NOTHING RETURNING `+noteColumns, id, p.UserID, p.WorkspaceID, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash, in.ProjectID))
 		if errors.Is(err, pgx.ErrNoRows) {
 			failure(w, 404, "Note not found.")
 			return

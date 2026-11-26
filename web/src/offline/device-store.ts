@@ -172,7 +172,9 @@ export function validateRecord(value: unknown): DeviceRecord {
     const pending = value.pending;
     if (!object(pending) || !uuid(pending.mutationId) || !revision(pending.expectedRevision) || pending.expectedRevision !== value.note.revision ||
         !title(pending.title) || !isSchemaVersion(pending.schemaVersion) || !value.dirty) throw fail('Device pending save is invalid.');
-    exact(pending, ['mutationId', 'expectedRevision', 'title', 'schemaVersion', 'content']);
+    // P7.1: a note's first save may name the project it starts in.
+    if (pending.projectId !== undefined && (!uuid(pending.projectId) || pending.expectedRevision !== 0)) throw fail('Device pending save is invalid.');
+    exact(pending, pending.projectId === undefined ? ['mutationId', 'expectedRevision', 'title', 'schemaVersion', 'content'] : ['mutationId', 'expectedRevision', 'title', 'schemaVersion', 'content', 'projectId']);
     content(pending.content);
     if (pending.schemaVersion !== schemaVersionFor(pending.content as never)) throw fail('Device pending save schema version does not match its content.');
   }

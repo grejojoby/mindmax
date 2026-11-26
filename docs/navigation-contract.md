@@ -3,17 +3,19 @@
 16 November 2026 · P1.4 implementation contract
 
 Follow the existing notes mockup and storyboard, adding personal nested notes,
-favorites, recent notes and safe moves. Projects remain Phase 7. Note content,
+favorites, recent notes and safe moves. Projects are in [projects-contract.md](projects-contract.md). Note content,
 save revisions and latest mutation receipts retain the P1.3 contract.
 
 Navigation metadata is separate from content revisions. All requests use the
 existing session/Host/Origin/JSON boundary and server-derived owner/workspace.
 Other-account IDs and destinations return 404 without identifying the note.
 
-NavigationItem is `{id,title,revision,updatedAt,parentId:null|UUID,favorite:boolean}`.
+NavigationItem is `{id,title,revision,updatedAt,parentId:null|UUID,favorite:boolean,projectId:null|UUID}`.
 
 - `GET /api/v1/navigation?parentId=root|UUID&cursor=UUID` lists direct children
-  (default root), at most 50, UUID ascending, `{items,nextCursor}`.
+  (default root), at most 50, UUID ascending, `{items,nextCursor}`. At the top level, `project=UUID|none`
+  (P7.1) lists only that project's notes or notes in no project.
+- A move puts the note and its sub-notes in the new parent's project; a note moved to the top level keeps its project.
 - `GET /api/v1/navigation?view=favorites&cursor=UUID` lists favorites with the same
   pagination. `view=recent` returns the latest 50 explicitly opened notes ordered
   by last-open time descending, UUID as tie-breaker, nextCursor null.

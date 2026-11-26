@@ -123,12 +123,23 @@ just been rerun, every platform is qualified, or the app is production-ready.
   - windowed minutes for long meetings (P4.5).
 
   See the [meeting AI contract](meeting-ai-contract.md) sections for each. Gaps for the Mac app's own processing
-  (speakers, long meetings, local audio retention) are in [parity](parity.md). Migrations 0023–0025 are not
-  deployed yet.
+  (speakers, long meetings, local audio retention) are in [parity](parity.md). Migrations 0023–0025 were deployed
+  on 26 November 2026.
+- **Since the Phase 4 deploy (26 November 2026, not deployed; migrations 0026–0027 pending).**
+  - Minutes v2: review reasons on action items, the meeting date for relative deadlines, and conditional or rejected
+    conclusions (P4.6, P4.7).
+  - Agents: bounded server-side runs that only propose; review, apply and undo; the Agent area (P5.1–P5.3, P5.7;
+    [agents contract](agents-contract.md), [decision 0007](decisions/0007-agent-proposals.md)).
+  - `mindmaxctl` backup, verify and restore, plus the `migrate -check` preflight (P6.3,
+    [operations](operations.md)); the 320 px pass (P6.4).
+  - Personal projects (P7.1, [projects contract](projects-contract.md)): sidebar selector, Settings → Projects,
+    and new notes and meetings starting in the selected project.
+
+  All of these stay unchecked until their qualification gates pass.
 
 ## What is not implemented yet
 
-Meeting speaker labels and quality qualification, real-model evaluation of search and answers, agent proposals, permanent deletion, and dedicated Projects are roadmap work. Evaluation prototypes and
+Meeting speaker labels and quality qualification, real-model evaluation of search and answers and of agents, permanent deletion, and Projects beyond P7.1 (sharing, scoped search, offline structure, archives) are roadmap work. Evaluation prototypes and
 research are not application features. Consumer Claude, Codex/ChatGPT, and Cursor
 subscriptions must use supported provider-approved integration routes; API-key
 support alone is not subscription support. Never scrape consumer tokens or claim a

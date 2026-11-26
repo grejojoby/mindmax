@@ -16,17 +16,20 @@ export type SavePayload = {
   title: string;
   schemaVersion: SchemaVersion;
   content: JSONContent;
+  // P7.1: only on a note's first save, the project it starts in.
+  projectId?: string;
 };
 
 // Keep one immutable intent until its acknowledgement arrives. A timeout must
 // retry this same payload even when the user continued typing in the meantime.
-export function prepareSave(note: NoteDraft, pending: SavePayload | null, makeID = () => crypto.randomUUID()): SavePayload {
+export function prepareSave(note: NoteDraft, pending: SavePayload | null, makeID = () => crypto.randomUUID(), projectId?: string): SavePayload {
   return pending ?? {
     mutationId: makeID(),
     expectedRevision: note.revision,
     title: note.title,
     schemaVersion: schemaVersionFor(note.content),
     content: structuredClone(note.content),
+    ...(note.revision === 0 && projectId ? { projectId } : {}),
   };
 }
 

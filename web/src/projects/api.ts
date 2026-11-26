@@ -1,0 +1,95 @@
+// Projects API (P7.1, docs/projects-contract.md).
+import { request, validID } from "../notes/api.ts";
+
+export type Project = {
+  id: string;
+  name: string;
+  revision: number;
+  archived: boolean;
+  noteCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type DeletePreview = { project: Project; meetingNotes: number; titles: string[] };
+/** The sidebar filter: "" every note, "none" notes in no project, or a project id. */
+export type ProjectFilter = string;
+
+export function validProject(value: unknown): value is Project {
+  if (!value || typeof value !== "object") return false;
+  const p = value as Record<string, unknown>;
+  return validID(p.id) && typeof p.name === "string" && p.name.length > 0 && Array.from(p.name).length <= 200 &&
+    Number.isSafeInteger(p.revision) && (p.revision as number) > 0 && typeof p.archived === "boolean" &&
+    Number.isSafeInteger(p.noteCount) && (p.noteCount as number) >= 0 && typeof p.createdAt === "string" && typeof p.updatedAt === "string";
+}
+
+/** cleanName mirrors the server: trimmed, 1–200 characters, no control characters. */
+export function cleanName(name: string): string | null {
+  const trimmed = name.trim();
+  const length = Array.from(trimmed).length;
+  // eslint-disable-next-line no-control-regex
+  return length >= 1 && length <= 200 && !/[\u0000-\u001f\u007f-\u009f]/.test(trimmed) ? trimmed : null;
+}
+
+/** The navigation query suffix for a filter ("" when every note is shown). */
+export function projectQuery(filter: ProjectFilter): string {
+  return filter === "none" ? "&project=none" : validID(filter) ? "&project=" + filter.toLowerCase() : "";
+}
+
+/** A remembered filter stays only while it names an active project (or one of the two fixed choices). */
+export function resolveFilter(stored: string | null, projects: Project[] | null): ProjectFilter {
+  if (!stored || stored === "none") return stored === "none" ? "none" : "";
+  if (!projects) return validID(stored) ? stored : "";
+  return projects.some(p => p.id === stored && !p.archived) ? stored : "";
+}
+
+/** The project a new note starts in: the selected active project, otherwise none. */
+export function newNoteProject(filter: ProjectFilter, projects: Project[] | null): string | undefined {
+  return validID(filter) && projects?.some(p => p.id === filter && !p.archived) ? filter : undefined;
+}
+
+export const filterKey = (userId: string, workspaceId: string) => `mindmax.projectFilter.${userId}.${workspaceId}`;
+
+const json = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export async function listProjects(): Promise<Project[]> {
+  const data = await request("/api/v1/projects");
+  if (!Array.isArray(data.projects) || !data.projects.every(validProject)) throw new Error("Invalid projects response");
+  return data.projects;
+}
+
+export async function createProject(id: string, name: string): Promise<Project> {
+  const data = await request("/api/v1/projects", json("POST", { id, name }));
+  if (!validProject(data) || data.id !== id) throw new Error("Invalid project response");
+  return data;
+}
+
+export async function updateProject(project: Project, change: { name?: string; archived?: boolean }): Promise<Project> {
+  const data = await request("/api/v1/projects/" + project.id, json("PATCH", { expectedRevision: project.revision, ...change }));
+  if (!validProject(data) || data.id !== project.id) throw new Error("Invalid project response");
+  return data;
+}
+
+export async function deletePreview(id: string): Promise<DeletePreview> {
+  const data = await request("/api/v1/projects/" + id + "/delete-preview");
+  if (!validProject(data.project) || !Number.isSafeInteger(data.meetingNotes) || !Array.isArray(data.titles) || !data.titles.every((t: unknown) => typeof t === "string"))
+    throw new Error("Invalid preview response");
+  return data as DeletePreview;
+}
+
+export async function deleteProject(project: Project, contents: "unassign" | "trash"): Promise<number> {
+  const data = await request("/api/v1/projects/" + project.id + "/delete", json("POST", { expectedRevision: project.revision, contents }));
+  if (data.deleted !== project.id || !Number.isSafeInteger(data.notes)) throw new Error("Invalid delete response");
+  return data.notes as number;
+}
+
+export async function assignProject(noteId: string, projectId: string | null): Promise<void> {
+  const data = await request("/api/v1/projects/assign", json("POST", { noteId, projectId }));
+  if (data.noteId !== noteId) throw new Error("Invalid response");
+}
+
+/** A message for a failed project request. */
+export function projectError(e: unknown, fallback: string): string {
+  const err = e as { status?: number; data?: { error?: unknown } };
+  if (err?.status && typeof err.data?.error === "string" && err.data.error) return err.data.error;
+  return fallback;
+}
