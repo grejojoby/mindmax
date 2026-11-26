@@ -16,11 +16,23 @@ import (
 
 	"github.com/grejojoby/mindmax/db"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Store owns a bounded PostgreSQL connection pool.
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool *pgxpool.Pool
+	// lockWait bounds how long a migration waits for any lock (default 30 seconds).
+	lockWait time.Duration
+}
+
+// LockBusy reports whether a migration stopped because another connection held a lock it needed for longer than
+// the lock wait, typically a Mindmax server that is still running or another migration.
+func LockBusy(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "55P03"
+}
 
 // Open configures a pool without waiting for PostgreSQL to become available.
 // A URL must specify a TCP host, user, password and database. Only sslmode
@@ -131,10 +143,11 @@ func (s *Store) Ready(ctx context.Context) error {
 	return tx.Commit(ctx)
 }
 
-// Migrate serializes migrations in one transaction; failure rolls back all changes.
+// Migrate serializes migrations in one transaction; failure rolls back all changes. It sets no deadline of its own:
+// a migration that rewrites a large table takes as long as the data needs (the Phase 3 upgrade took 44 seconds
+// at 100,000 notes in docs/evaluations/search-app-scale.md), and the caller's context can cancel it. Waiting for a
+// lock is bounded instead, so a server still using the tables makes it fail fast rather than hang.
 func (s *Store) Migrate(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
 	expected, err := migrations()
 	if err != nil {
 		return err
@@ -144,6 +157,13 @@ func (s *Store) Migrate(ctx context.Context) error {
 		return fmt.Errorf("begin migration: %w", err)
 	}
 	defer tx.Rollback(ctx)
+	wait := s.lockWait
+	if wait <= 0 {
+		wait = 30 * time.Second
+	}
+	if _, err = tx.Exec(ctx, fmt.Sprintf("SET LOCAL lock_timeout = %d", wait.Milliseconds())); err != nil {
+		return fmt.Errorf("set lock wait: %w", err)
+	}
 	if _, err = tx.Exec(ctx, "SELECT pg_catalog.pg_advisory_xact_lock(721988273101)"); err != nil {
 		return fmt.Errorf("lock migrations: %w", err)
 	}

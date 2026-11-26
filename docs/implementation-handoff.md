@@ -104,6 +104,12 @@ just been rerun, every platform is qualified, or the app is production-ready.
   meaning search merged with keyword results (P3.4) and Ask AI with citations (P3.5). See the
   [search](search-contract.md), [AI settings](ai-settings-contract.md), [semantic index](semantic-index-contract.md),
   [hybrid search](hybrid-search-contract.md) and [Ask AI](ask-contract.md) contracts.
+  The [scale run](evaluations/search-app-scale.md) (100k notes, 2 CPU / 4 GiB) found that keyword search meets its
+  target, but meaning retrieval does not: p95 is 3.2 s against 500 ms. That needs a decision between pgvector, run once
+  as admin, and fewer dimensions. The run also found that the migration runner's deadline blocked large upgrades;
+  that is fixed. The Mac's direct FastRouter path now reserves against budgets.
+  A [browser pass](evaluations/phase3-browser-pass.md) with a fake model covered the AI settings, meaning search
+  and Ask AI.
 
 ## What is not implemented yet
 

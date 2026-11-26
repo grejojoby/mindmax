@@ -1,0 +1,160 @@
+{
+  "started": "2026-11-26T12:50:21.902813Z",
+  "finished": "2026-11-26T13:28:28.026736Z",
+  "config": {
+    "accounts": 25,
+    "dims": 1536,
+    "heavyShare": 0.12,
+    "notes": 100000,
+    "queriesPerAccount": 8,
+    "seed": 1
+  },
+  "postgres": {
+    "effective_cache_size": "5242888kB",
+    "maintenance_work_mem": "65536kB",
+    "max_connections": "100",
+    "max_parallel_workers_per_gather": "2",
+    "server_version": "17.11 (Debian 17.11-1.pgdg12+2)",
+    "shared_buffers": "163848kB",
+    "work_mem": "4096kB"
+  },
+  "corpus": {
+    "maxChars": 30073,
+    "meanChars": 1194,
+    "notes": 100000,
+    "notesPerAccount": {
+      "user00": 12000,
+      "user01": 3667,
+      "user02": 3667,
+      "user03": 3667,
+      "user04": 3667,
+      "user05": 3667,
+      "user06": 3667,
+      "user07": 3667,
+      "user08": 3667,
+      "user09": 3667,
+      "user10": 3667,
+      "user11": 3667,
+      "user12": 3667,
+      "user13": 3667,
+      "user14": 3667,
+      "user15": 3667,
+      "user16": 3667,
+      "user17": 3666,
+      "user18": 3666,
+      "user19": 3666,
+      "user20": 3666,
+      "user21": 3666,
+      "user22": 3666,
+      "user23": 3666,
+      "user24": 3666
+    },
+    "textChars": 119488340,
+    "trashed": 1975
+  },
+  "upgrade": {
+    "from": 17,
+    "runnerError": "apply migration 18: timeout: context deadline exceeded",
+    "runnerOK": false,
+    "runnerSeconds": 30.045496833,
+    "to": 21,
+    "withoutTimeoutSeconds": 43.973397
+  },
+  "sizesBytes": {
+    "chunksTotal": 1476681728,
+    "database": 1994102451,
+    "notesSearchIndex": 14360576,
+    "notesTotal": 477011968,
+    "syncChangesTotal": 17588224
+  },
+  "keyword": {
+    "count": 200,
+    "p50ms": 38.51,
+    "p95ms": 88.62,
+    "maxMs": 167.08,
+    "meanMs": 46.28,
+    "errors": 0
+  },
+  "keywordBurst5": {
+    "count": 200,
+    "p50ms": 87.81,
+    "p95ms": 191.67,
+    "maxMs": 285.32,
+    "meanMs": 101.74,
+    "errors": 0
+  },
+  "indexing": {
+    "chunks": 157096,
+    "chunksPerAccount": {
+      "user00": 18769,
+      "user01": 6003,
+      "user02": 5859,
+      "user03": 5777,
+      "user04": 5814,
+      "user05": 5715,
+      "user06": 5766,
+      "user07": 5915,
+      "user08": 5789,
+      "user09": 5721,
+      "user10": 5608,
+      "user11": 5641,
+      "user12": 5682,
+      "user13": 5761,
+      "user14": 5704,
+      "user15": 5712,
+      "user16": 5853,
+      "user17": 5549,
+      "user18": 5865,
+      "user19": 5681,
+      "user20": 5743,
+      "user21": 5666,
+      "user22": 5769,
+      "user23": 5849,
+      "user24": 5885
+    },
+    "chunksPerSecond": 91.18730967577223,
+    "embedder": "deterministic stand-in (no provider time)",
+    "leftInQueue": 0,
+    "notes": 98025,
+    "notesPerSecond": 56.89919559357063,
+    "seconds": 1722.783582042,
+    "workers": 1
+  },
+  "meaning": {
+    "count": 200,
+    "p50ms": 764.08,
+    "p95ms": 3180.44,
+    "maxMs": 5453.06,
+    "meanMs": 1135.56,
+    "errors": 0
+  },
+  "meaningSkippedAccounts": null,
+  "hybridSequential": {
+    "count": 200,
+    "p50ms": 842.11,
+    "p95ms": 1701.39,
+    "maxMs": 2790.39,
+    "meanMs": 989.49,
+    "errors": 0
+  },
+  "benchmarkProcess": {
+    "goSys": 33769736,
+    "maxRSS": 38944768
+  },
+  "notes": [
+    "Synthetic templated text and stand-in vectors: latency and size only, never search quality.",
+    "Times are measured in the benchmark process and include the pgx round trip, not HTTP or JSON.",
+    "hybridSequential is keyword search followed by meaning retrieval with a cached query vector; the title lookup for meaning-only notes and RRF merge are excluded.",
+    "maxRSS is bytes on macOS and kilobytes on Linux (getrusage)."
+  ],
+  "container": {
+    "image": "pgvector/pgvector:0.8.7-pg17-bookworm@sha256:7d0a41464797aeb9862dfdc0bbf1526b82cfd324cdd8036df19e3545f4a9ccb8",
+    "cpus": 2,
+    "memoryLimitBytes": 4294967296,
+    "swap": 0,
+    "memoryPeakBytes": 2051637248,
+    "anonBytesAtEnd": 5812224,
+    "oomKills": 0,
+    "note": "memory.peak includes page cache; the benchmark process ran outside the container"
+  }
+}

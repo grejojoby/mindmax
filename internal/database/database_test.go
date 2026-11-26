@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"sync"
@@ -160,5 +161,26 @@ func TestMigrationsIntegration(t *testing.T) {
 	}
 	if err := s.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "ledger") {
 		t.Fatalf("ledger gap accepted by migration: %v", err)
+	}
+
+	// A lock held elsewhere (a running server, another migration) stops a migration after the lock wait, clearly.
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SELECT pg_catalog.pg_advisory_lock(721988273101)`); err != nil {
+		t.Fatal(err)
+	}
+	s.lockWait = 200 * time.Millisecond
+	started := time.Now()
+	if err := s.Migrate(ctx); !LockBusy(err) || time.Since(started) > 5*time.Second {
+		t.Fatalf("a held lock must stop the migration quickly: %v after %v", err, time.Since(started))
+	}
+	if _, err := conn.Exec(ctx, `SELECT pg_catalog.pg_advisory_unlock(721988273101)`); err != nil {
+		t.Fatal(err)
+	}
+	if LockBusy(errors.New("other")) {
+		t.Fatal("LockBusy must recognise only lock timeouts")
 	}
 }

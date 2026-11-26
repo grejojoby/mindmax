@@ -92,9 +92,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	}
 	defer store.Close()
 	if command == "migrate" {
-		migrationCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		defer cancel()
-		if err := store.Migrate(migrationCtx); err != nil {
+		// No deadline: an upgrade that rewrites a large table takes as long as the data needs. It runs in one
+		// transaction, so stopping it (Ctrl-C, docker stop) rolls everything back.
+		fmt.Fprintln(output, "Applying database migrations. A large database can take several minutes; stopping changes nothing.")
+		if err := store.Migrate(ctx); err != nil {
+			if database.LockBusy(err) {
+				fmt.Fprintln(output, "Database migration stopped: another connection held the tables for more than 30 seconds. Stop the Mindmax server, then run migrate again. Nothing was changed.")
+				return 1
+			}
 			fmt.Fprintln(output, "Database migration failed. Check connectivity, permissions, and schema compatibility.")
 			return 1
 		}
