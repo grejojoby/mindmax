@@ -184,7 +184,7 @@ func (h *Handler) execute(ctx context.Context, j job) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET transcript=$2,duration_seconds=$3,minutes=NULL,transcribed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, j.meeting, raw, transcript.DurationSeconds); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET transcript=$2,duration_seconds=$3,minutes=NULL,transcript_revision=0,transcript_original=NULL,minutes_transcript_revision=NULL,transcribed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, j.meeting, raw, transcript.DurationSeconds); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_meeting_jobs SET state='done',error_code=NULL,error_message=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, j.id); err != nil {
@@ -226,7 +226,7 @@ func (h *Handler) executeMinutes(ctx context.Context, j job, workspace string, t
 	}
 	defer tx.Rollback(ctx)
 	// Only the transcript the minutes were written from may receive them.
-	tag, err := tx.Exec(ctx, `UPDATE public.mindmax_meetings SET minutes=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND transcript=$3::jsonb`, j.meeting, raw, transcriptRaw)
+	tag, err := tx.Exec(ctx, `UPDATE public.mindmax_meetings SET minutes=$2,minutes_transcript_revision=transcript_revision,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND transcript=$3::jsonb`, j.meeting, raw, transcriptRaw)
 	if err != nil {
 		return err
 	}

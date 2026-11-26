@@ -105,3 +105,15 @@ test('speech provider settings default to FastRouter and speaker labels are acce
   assert.equal(validMeeting({ ...meeting, transcript: { ...transcript, segments: [{ ...transcript.segments[0], speaker: 3 }] } }), false);
   assert.ok(validMeeting({ ...meeting, waiting: ['sarvam_key'] }));
 });
+test('transcript corrections send the revision and every line; restore sends restoreOriginal', async () => {
+  const seen = [];
+  const client = meetingsApi(async (url, init) => { seen.push({ url, method: init.method, body: JSON.parse(init.body) }); return Response.json({ meeting: { ...meeting, transcriptRevision: 1, transcriptEdited: true, minutesStale: true } }); });
+  const m = await client.correctTranscript(id, 0, [{ id: 's0001', text: 'Hi.', speaker: 'Asha' }]);
+  assert.deepEqual([m.transcriptRevision, m.transcriptEdited, m.minutesStale], [1, true, true]);
+  await client.restoreTranscript(id, 1);
+  assert.deepEqual(seen.map(s => [s.method, s.url]), [['PUT', `/api/v1/meetings/${id}/transcript`], ['PUT', `/api/v1/meetings/${id}/transcript`]]);
+  assert.deepEqual(seen[0].body, { expectedRevision: 0, segments: [{ id: 's0001', text: 'Hi.', speaker: 'Asha' }] });
+  assert.deepEqual(seen[1].body, { expectedRevision: 1, restoreOriginal: true });
+  const old = await meetingsApi(reply({ meeting })).get(id);
+  assert.deepEqual([old.transcriptRevision, old.transcriptEdited, old.minutesStale], [0, false, false], 'an older server reads as unedited');
+});

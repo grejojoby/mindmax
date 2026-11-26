@@ -4,7 +4,7 @@
 export type Waiting = 'api_key' | 'audio_consent' | 'text_consent' | 'summary_model' | 'sarvam_key';
 /** speaker: an anonymous label such as "Speaker 1" when the speech provider separates speakers (P4.3). */
 export type Segment = { id: string; start: number; end: number; text: string; speaker?: string };
-export type Transcript = { provider: string; locale: string; timing: 'estimated' | 'exact'; createdAt: string; durationSeconds: number; segments: Segment[] };
+export type Transcript = { provider: string; locale: string; timing: 'estimated' | 'exact'; createdAt: string; durationSeconds: number; segments: Segment[]; editedAt?: string };
 export type SummaryPoint = { text: string; evidence: string[] };
 export type ActionItem = { task: string; owner: string | null; deadline: string | null; evidence: string[] };
 export type Conclusion = { kind: 'decision' | 'proposal' | 'open'; text: string; evidence: string[] };
@@ -18,7 +18,11 @@ export type Meeting = {
   job: Job | null; transcript: Transcript | null; minutes: Minutes | null;
   // P4.8: source-audio retention. audioExpiresAt is null when the audio is kept, deleted, or not yet transcribed.
   keepAudio: boolean; audioDeletedAt: string | null; audioExpiresAt: string | null;
+  // P4.4: corrections. minutesStale: the minutes came from an earlier transcript revision.
+  transcriptRevision: number; transcriptEdited: boolean; minutesStale: boolean;
 };
+/** One corrected line: the segment's ID with its new text and speaker label ('' for none). */
+export type CorrectedLine = { id: string; text: string; speaker: string };
 export type Settings = {
   baseUrl: string; providerHost: string; keyConfigured: boolean; transcriptionModel: string; summaryModel: string; language: string;
   /** Announced shutdown date (YYYY-MM-DD) of the configured transcription model; absent when none. */
@@ -104,6 +108,8 @@ export function validSettings(v: unknown): v is Settings {
 // Normalise optional nulls from the server so the UI can rely on them.
 function normalise(m: Meeting): Meeting {
   m.keepAudio = m.keepAudio === true; m.audioDeletedAt ??= null; m.audioExpiresAt ??= null;
+  m.transcriptRevision = typeof m.transcriptRevision === 'number' ? m.transcriptRevision : 0;
+  m.transcriptEdited = m.transcriptEdited === true; m.minutesStale = m.minutesStale === true;
   if (m.minutes) m.minutes.actionItems = m.minutes.actionItems.map(a => ({ ...a, owner: a.owner ?? null, deadline: a.deadline ?? null }));
   return m;
 }
@@ -172,6 +178,13 @@ export const meetingsApi = (fetcher: typeof fetch = fetch) => ({
   },
   async minutes(id: string, language: OutputLanguage): Promise<Meeting> {
     return meetingOf(await call(`${base}/${id}/minutes`, json('POST', { language }), fetcher));
+  },
+  /** Saves corrected text and speaker labels for every line, against the revision the edit started from. */
+  async correctTranscript(id: string, expectedRevision: number, segments: CorrectedLine[]): Promise<Meeting> {
+    return meetingOf(await call(`${base}/${id}/transcript`, json('PUT', { expectedRevision, segments }), fetcher));
+  },
+  async restoreTranscript(id: string, expectedRevision: number): Promise<Meeting> {
+    return meetingOf(await call(`${base}/${id}/transcript`, json('PUT', { expectedRevision, restoreOriginal: true }), fetcher));
   },
   async keepAudio(id: string, keepAudio: boolean): Promise<Meeting> {
     return meetingOf(await call(`${base}/${id}/keep-audio`, json('PUT', { keepAudio }), fetcher));

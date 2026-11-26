@@ -65,3 +65,13 @@ test('audio retention text says when audio goes, that it is kept, or that it was
   assert.equal(audioRetentionText({ ...base, source: 'native' }, 30), '', 'Mac audio is not on the server');
   assert.deepEqual(RETENTION_CHOICES.map(c => c.days), [0, 7, 30, 90, 365, null]);
 });
+test('speaker renames change every line, same names merge, empties are not speakers', async () => {
+  const { speakersOf, renameSpeaker } = await import('../src/meetings/format.ts');
+  const lines = [{ speaker: 'Speaker 1' }, { speaker: 'Speaker 2' }, { speaker: 'Speaker 1' }, { speaker: '' }];
+  assert.deepEqual(speakersOf(lines), ['Speaker 1', 'Speaker 2']);
+  const renamed = renameSpeaker(lines, 'Speaker 1', '  Asha   K ');
+  assert.deepEqual(renamed.map(l => l.speaker), ['Asha K', 'Speaker 2', 'Asha K', '']);
+  const merged = renameSpeaker(renamed, 'Speaker 2', 'Asha K');
+  assert.deepEqual(speakersOf(merged), ['Asha K']);
+  assert.equal(renameSpeaker(lines, 'Speaker 1', 'x'.repeat(60))[0].speaker.length, 40);
+});

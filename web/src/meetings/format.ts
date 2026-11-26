@@ -113,3 +113,16 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export function defaultMeetingTitle(now: Date = new Date()): string {
   return `Meeting ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
+
+// ---- Transcript corrections (P4.4) ----
+/** Speaker labels in order of first appearance, without empties. */
+export function speakersOf(lines: { speaker: string }[]): string[] {
+  const seen: string[] = [];
+  for (const l of lines) if (l.speaker.trim() && !seen.includes(l.speaker)) seen.push(l.speaker);
+  return seen;
+}
+/** Renames every line of one speaker. Renaming to a name already in use merges the two speakers. */
+export function renameSpeaker<T extends { speaker: string }>(lines: T[], from: string, to: string): T[] {
+  const name = to.replace(/\s+/g, ' ').trim().slice(0, 40);
+  return lines.map(l => (l.speaker === from ? { ...l, speaker: name } : l));
+}

@@ -43,6 +43,8 @@ type Transcript struct {
 	CreatedAt       string    `json:"createdAt"`
 	DurationSeconds float64   `json:"durationSeconds"`
 	Segments        []Segment `json:"segments"`
+	// EditedAt is set when a person corrected the text or speakers (P4.4).
+	EditedAt string `json:"editedAt,omitempty"`
 }
 
 type sliceRange struct{ start, end int64 } // sample offsets, end exclusive

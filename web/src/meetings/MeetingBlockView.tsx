@@ -9,6 +9,7 @@ import { processNativeMeeting, startNativeMeeting } from './native-flow.ts';
 import { RecordingSession, registerSession, sessions, trackUpload, uploadFor, watchSessions } from './session.ts';
 import { ChunkUploader, memoryChunks, resumeFromLocal, splitFile } from './uploader.ts';
 import { MeetingBlockNode } from '../notes/meeting-node.ts';
+import { TranscriptEditor } from './TranscriptEditor.tsx';
 import './meetings.css';
 
 const api = meetingsApi();
@@ -49,6 +50,7 @@ export function MeetingBlockView(props: NodeViewProps) {
   const [deleted, setDeleted] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [trashMinutes, setTrashMinutes] = useState(true);
+  const [editingTranscript, setEditingTranscript] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const { session, snapshot } = useSession(meetingId);
@@ -240,7 +242,7 @@ export function MeetingBlockView(props: NodeViewProps) {
     const waitingT = needsTranscript && meeting.waiting.length > 0;
     const waitingM = !!t && !m && meeting.waiting.length > 0;
     body = <>
-      <p><strong>{meeting.source === 'native' && meeting.status === 'recording' ? 'Waiting for the Mac app' : STATUS_LABEL[meeting.status]}</strong>{meeting.durationSeconds ? ` · ${formatClock(meeting.durationSeconds)}` : ''}{meeting.audioReady ? ` · ${formatBytes(meeting.audioBytes)} audio` : ''}</p>
+      <p><strong>{meeting.source === 'native' && meeting.status === 'recording' ? 'Waiting for the Mac app' : STATUS_LABEL[meeting.status]}</strong>{meeting.durationSeconds ? ` · ${formatClock(meeting.durationSeconds)}` : ''}{meeting.audioReady ? ` · ${formatBytes(meeting.audioBytes)} audio` : ''}{t?.editedAt ? ` · Corrected ${new Date(t.editedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}` : ''}</p>
       {retention && <p className="mt-hint">{retention}</p>}
       {meeting.status === 'audio_deleted' && <p className="mt-hint">The audio was deleted before a transcript was made.</p>}
       {audioHere && editable && !isBusy(meeting.status) && <div className="mt-actions mt-audio">
@@ -262,12 +264,15 @@ export function MeetingBlockView(props: NodeViewProps) {
         {waitingT && <p role="status">{waitingText(meeting.waiting)} Your audio stays saved on this server and nothing has been sent.</p>}
         <div className="mt-actions"><button type="button" className="primary" disabled={busy || waitingT || !editable} onClick={() => void run(() => api.process(meeting.id))}>Send audio and prepare transcript</button>{waitingT && settingsLink}</div>
       </div>}
+      {t && editingTranscript && <TranscriptEditor meeting={meeting} api={api} onSaved={next => { setMeeting(next); setEditingTranscript(false); }} onClose={() => setEditingTranscript(false)} />}
+      {t && !editingTranscript && editable && !isBusy(meeting.status) && <div className="mt-actions"><button type="button" className="secondary" disabled={busy} onClick={() => setEditingTranscript(true)}>Edit transcript</button></div>}
+      {m && meeting.minutesStale && <p role="status" className="mt-alert">The transcript was corrected after these minutes were written. Regenerate the minutes to update them and the minutes note.</p>}
       {t && !isBusy(meeting.status) && meeting.source !== 'native' && <div className="mt-panel">
         <label htmlFor="mt-lang">Minutes language</label>
         <select id="mt-lang" value={language} onChange={e => setLanguage(e.target.value as OutputLanguage)} disabled={busy}>{OUTPUT_LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
         <p>{m ? 'Regenerating' : 'Writing'} the minutes sends the transcript text to <strong>{host}</strong> using <strong>{settings?.summaryModel || 'the summary model'}</strong>. Your audio is not sent again.</p>
         {waitingM && <p role="status">{waitingText(meeting.waiting)} Nothing has been sent.</p>}
-        <div className="mt-actions"><button type="button" className="primary" disabled={busy || waitingM || !editable || (!!m && language === m.language)}
+        <div className="mt-actions"><button type="button" className="primary" disabled={busy || waitingM || !editable || (!!m && language === m.language && !meeting.minutesStale)}
           onClick={() => { if (!m || window.confirm('Write the minutes again? A note you edited is kept and the new minutes go in a new note.')) void run(() => api.minutes(meeting.id, language)); }}>{m ? 'Regenerate minutes' : 'Send transcript and write minutes'}</button>{waitingM && settingsLink}</div>
       </div>}
       {meeting.minutesNoteId && <div className="mt-actions"><button type="button" className="primary" onClick={() => meetingHost.openNote(meeting.minutesNoteId!)}>Open minutes note</button></div>}

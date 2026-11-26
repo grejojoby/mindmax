@@ -272,3 +272,17 @@ no successor with speaker labels (decided with the owner 26 November 2026).
   "Speaker 1"; never use such a label as an owner's name." The minutes note's Transcript table gains a Speaker column.
 - Errors never show Sarvam's response text: a rejected key, rate limiting, a failed job and unreadable output each
   have their own message, and the audio is kept.
+
+## Correcting a transcript (P4.4, 26 November 2026)
+
+- `PUT /meetings/{id}/transcript` with `{"expectedRevision": n, "segments": [{"id","text","speaker"}, …]}` replaces
+  every line's text (1–5,000 characters) and speaker label (≤ 40 characters, spaces collapsed; empty for none). The
+  lines must be exactly the transcript's segment IDs in order. Renaming, merging and splitting speakers are label
+  changes. IDs, times, languages and provenance never change, so evidence links stay valid. An unchanged request
+  creates no revision. `{"expectedRevision": n, "restoreOriginal": true}` restores the provider's original.
+- `transcriptRevision` starts at 0 for every new transcript; each correction or restore adds 1. A different
+  expected revision is `409 conflict`; a running job is `409 busy`. The original is kept from the first correction
+  (`transcriptEdited`), and the transcript carries `editedAt`.
+- Minutes record the transcript revision they were written from; `minutesStale` is true once the transcript has
+  changed since. The block then says so and allows regenerating in the same language; regenerating also rewrites
+  the minutes note (unless it was edited, as before). Not built: audio seek from a line (no playback exists).

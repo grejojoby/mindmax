@@ -74,6 +74,7 @@ func (h *Handler) Routes(session, fileSession func(http.Handler) http.Handler) h
 	mux.Handle("PUT /api/v1/meetings/{id}/keep-audio", session(principal(h.keepAudio)))
 	mux.Handle("POST /api/v1/meetings/{id}/delete-audio", session(principal(h.deleteAudioNow)))
 	mux.Handle("DELETE /api/v1/meetings/{id}", session(principal(h.deleteMeeting)))
+	mux.Handle("PUT /api/v1/meetings/{id}/transcript", session(principal(h.correctTranscript)))
 	mux.HandleFunc("/api/v1/meetings", methodNotAllowed)
 	mux.HandleFunc("/api/v1/meetings/", func(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not_found", "Not found.")
@@ -131,10 +132,15 @@ type MeetingView struct {
 	KeepAudio       bool       `json:"keepAudio"`
 	AudioDeletedAt  *time.Time `json:"audioDeletedAt"`
 	// AudioExpiresAt is when the source audio will be deleted under the workspace's retention; nil when it is kept.
-	AudioExpiresAt *time.Time  `json:"audioExpiresAt"`
-	Job            *jobView    `json:"job"`
-	Transcript     *Transcript `json:"transcript"`
-	Minutes        *Minutes    `json:"minutes"`
+	AudioExpiresAt *time.Time `json:"audioExpiresAt"`
+	// P4.4: corrections. TranscriptEdited means the provider's original can be restored; MinutesStale means the
+	// minutes were written from an earlier transcript revision.
+	TranscriptRevision int         `json:"transcriptRevision"`
+	TranscriptEdited   bool        `json:"transcriptEdited"`
+	MinutesStale       bool        `json:"minutesStale"`
+	Job                *jobView    `json:"job"`
+	Transcript         *Transcript `json:"transcript"`
+	Minutes            *Minutes    `json:"minutes"`
 }
 
 type meetingRow struct {
@@ -149,14 +155,14 @@ type partInfo struct {
 	Format string `json:"format"`
 }
 
-const meetingColumns = `m.id::text,m.title,m.source,m.created_at,m.updated_at,m.audio_bytes,m.duration_seconds,m.parts,m.transcript,m.minutes,m.note_id::text,m.minutes_note_id::text,m.keep_audio,m.audio_deleted_at,m.transcribed_at`
+const meetingColumns = `m.id::text,m.title,m.source,m.created_at,m.updated_at,m.audio_bytes,m.duration_seconds,m.parts,m.transcript,m.minutes,m.note_id::text,m.minutes_note_id::text,m.keep_audio,m.audio_deleted_at,m.transcribed_at,m.transcript_revision,m.transcript_original IS NOT NULL,m.minutes IS NOT NULL AND m.minutes_transcript_revision IS DISTINCT FROM m.transcript_revision`
 
 // scope restricts a query to the caller's own meetings with a live membership.
 const scope = ` AND m.owner_id=$2 AND m.workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships s WHERE s.user_id=m.owner_id AND s.workspace_id=m.workspace_id)`
 
 func scanMeeting(row pgx.Row) (m meetingRow, err error) {
 	var parts, transcript, minutes []byte
-	if err = row.Scan(&m.ID, &m.Title, &m.Source, &m.CreatedAt, &m.UpdatedAt, &m.AudioBytes, &m.DurationSeconds, &parts, &transcript, &minutes, &m.NoteID, &m.MinutesNoteID, &m.KeepAudio, &m.AudioDeletedAt, &m.transcribedAt); err != nil {
+	if err = row.Scan(&m.ID, &m.Title, &m.Source, &m.CreatedAt, &m.UpdatedAt, &m.AudioBytes, &m.DurationSeconds, &parts, &transcript, &minutes, &m.NoteID, &m.MinutesNoteID, &m.KeepAudio, &m.AudioDeletedAt, &m.transcribedAt, &m.TranscriptRevision, &m.TranscriptEdited, &m.MinutesStale); err != nil {
 		return
 	}
 	m.CreatedAt, m.UpdatedAt = m.CreatedAt.UTC(), m.UpdatedAt.UTC()

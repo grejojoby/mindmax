@@ -717,4 +717,87 @@ func TestMeetingsIntegration(t *testing.T) {
 	if sv.params["mode"] != "codemix" || sv.params["with_diarization"] != true {
 		t.Fatalf("job parameters: %v", sv.params)
 	}
+
+	// ---- Transcript corrections (P4.4) ----
+	type line struct {
+		ID      string `json:"id"`
+		Text    string `json:"text"`
+		Speaker string `json:"speaker"`
+	}
+	lines := func(m MeetingView) []line {
+		var out []line
+		for _, s := range m.Transcript.Segments {
+			out = append(out, line{s.ID, s.Text, s.Speaker})
+		}
+		return out
+	}
+	correct := func(meeting string, rev int, ls []line, account int) *httptest.ResponseRecorder {
+		b, _ := json.Marshal(map[string]any{"expectedRevision": rev, "segments": ls})
+		return js("PUT", "/"+meeting+"/transcript", string(b), account)
+	}
+	corrBefore := decodeMeeting(js("GET", "/"+pendingT, "", 0))
+	if corrBefore.TranscriptRevision != 0 || corrBefore.TranscriptEdited || corrBefore.Transcript.EditedAt != "" {
+		t.Fatalf("corrBefore transcript: %+v", corrBefore)
+	}
+	orig := lines(corrBefore)
+	expect(correct(pendingT, 1, orig, 0), 409) // stale revision
+	expect(correct(pendingT, 0, orig, 1), 404) // another account
+	for name, bad := range map[string][]line{
+		"missing line":  orig[:2],
+		"wrong id":      append([]line{{"s0009", "x", ""}}, orig[1:]...),
+		"empty text":    append([]line{{orig[0].ID, "  ", ""}}, orig[1:]...),
+		"long speaker":  append([]line{{orig[0].ID, "x", strings.Repeat("s", 41)}}, orig[1:]...),
+		"reordered ids": {orig[1], orig[0], orig[2]},
+	} {
+		if w := correct(pendingT, 0, bad, 0); w.Code != 422 {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	if same := decodeMeeting(correct(pendingT, 0, orig, 0)); same.TranscriptRevision != 0 || same.TranscriptEdited {
+		t.Fatal("an unchanged correction must not create a revision")
+	}
+	// Rename Speaker 1 everywhere, fix a word, and move one line to a new speaker (a split).
+	edited := append([]line(nil), orig...)
+	for i := range edited {
+		if edited[i].Speaker == "Speaker 1" {
+			edited[i].Speaker = "Asha"
+		}
+	}
+	edited[1].Text = "Asha owns the launch."
+	edited[2].Speaker = "  Ravi   K  "
+	corrAfter := decodeMeeting(correct(pendingT, 0, edited, 0))
+	got := lines(corrAfter)
+	if corrAfter.TranscriptRevision != 1 || !corrAfter.TranscriptEdited || corrAfter.Transcript.EditedAt == "" || got[0].Speaker != "Asha" || got[1].Text != "Asha owns the launch." || got[2].Speaker != "Ravi K" {
+		t.Fatalf("corrected: %+v %+v", corrAfter, got)
+	}
+	if corrAfter.Transcript.Segments[0].Start != corrBefore.Transcript.Segments[0].Start || corrAfter.Transcript.Provider != corrBefore.Transcript.Provider {
+		t.Fatal("times and provenance must not change")
+	}
+	// Minutes written from an earlier revision are marked out of date.
+	if m := decodeMeeting(js("GET", "/"+id, "", 0)); m.Minutes == nil || m.MinutesStale {
+		t.Fatalf("corrBefore minutes are not stale: %+v", m.MinutesStale)
+	}
+	idLines := lines(decodeMeeting(js("GET", "/"+id, "", 0)))
+	idLines[0].Text = "We ship on Friday, not Thursday."
+	if m := decodeMeeting(correct(id, 0, idLines, 0)); !m.MinutesStale || m.Minutes == nil {
+		t.Fatal("minutes from an earlier transcript must be marked stale")
+	}
+	// A running job blocks corrections.
+	// (Finishing the transcript queued the minutes job; mark it running for this check.)
+	if tag, err := pool.Exec(ctx, `UPDATE public.mindmax_meeting_jobs SET state='running',lease_until=CURRENT_TIMESTAMP+INTERVAL '5 minutes' WHERE meeting_id=$1 AND state='queued'`, pendingT); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("queued minutes job: %v", err)
+	}
+	expect(correct(pendingT, 1, orig, 0), 409)
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_meeting_jobs SET state='queued',lease_until=NULL WHERE meeting_id=$1 AND state='running'`, pendingT); err != nil {
+		t.Fatal(err)
+	}
+	// Restore the provider's original: a new revision, nothing left to restore.
+	restore := func(rev int) *httptest.ResponseRecorder {
+		return js("PUT", "/"+pendingT+"/transcript", fmt.Sprintf(`{"expectedRevision":%d,"restoreOriginal":true}`, rev), 0)
+	}
+	back := decodeMeeting(restore(1))
+	if back.TranscriptRevision != 2 || back.TranscriptEdited || lines(back)[0].Speaker != "Speaker 1" || lines(back)[1].Text != orig[1].Text {
+		t.Fatalf("restored: %+v", lines(back))
+	}
+	expect(restore(2), 409)
 }

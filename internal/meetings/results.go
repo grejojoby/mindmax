@@ -204,7 +204,7 @@ func (h *Handler) results(w http.ResponseWriter, r *http.Request, p identity.Pri
 		b, _ := json.Marshal(minutes)
 		mj = b
 	}
-	if _, err = tx.Exec(r.Context(), `UPDATE public.mindmax_meetings SET transcript=$2,minutes=$3,duration_seconds=$4,results_hash=$5,transcribed_at=COALESCE(transcribed_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP WHERE id=$1`, id, tj, mj, transcript.DurationSeconds, hash[:]); err != nil {
+	if _, err = tx.Exec(r.Context(), `UPDATE public.mindmax_meetings SET transcript=$2,minutes=$3,duration_seconds=$4,results_hash=$5,transcribed_at=COALESCE(transcribed_at,CURRENT_TIMESTAMP),transcript_revision=0,transcript_original=NULL,minutes_transcript_revision=CASE WHEN $3::jsonb IS NULL THEN NULL ELSE 0 END,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, id, tj, mj, transcript.DurationSeconds, hash[:]); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}

@@ -121,6 +121,24 @@ transcription with **saaras:v4**. Sarvam separates speakers (Speaker 1, Speaker 
 know who they are." Missing key: "A Sarvam API key is not saved." **Minutes note:** the Transcript table gains a
 **Speaker** column when the transcript has speakers, and times lose the `~` (they come from the provider).
 
+## 12. Correcting a transcript (P4.4, 26 November 2026, **awaiting review**)
+
+**Meeting block**, once a transcript exists and nothing is being processed: **Edit transcript** opens an inline editor
+inside the block (the block stays in the note; nothing else changes until **Save corrections**).
+
+- **Speakers** (only when the transcript has speaker labels): one text field per speaker, prefilled ("Speaker 1"…).
+  Renaming changes every line of that speaker. Hint: "Give two speakers the same name to merge them."
+- **Lines**, 50 per page (**Previous** / **Next**, "Lines 1–50 of 312"): for each line its time (`~` when estimated),
+  a **Speaker** field (suggests the names in use; leave empty for none) and the text. Changing one line's speaker
+  splits it from the others.
+- **Save corrections** · **Cancel** · and, after a correction, **Restore original** ("Restore the provider's original
+  transcript? Your corrections are replaced."). Times never change.
+- If someone else saved first: "The transcript was changed elsewhere. Reload it, then make your corrections again."
+  with **Reload**.
+- After a correction, when minutes exist: "The transcript was corrected after these minutes were written. Regenerate
+  the minutes to update them and the minutes note." **Regenerate minutes** is then enabled in any language. The
+  transcript line shows "Corrected · {date}".
+
 ## Accessibility and verification still to do
 
 Visible focus, labelled controls, live regions for state changes, 44 px targets, light/dark tokens, Devanagari wrapping. To verify in real
