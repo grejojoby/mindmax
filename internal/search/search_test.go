@@ -17,10 +17,10 @@ import (
 
 func TestWords(t *testing.T) {
 	cases := map[string][]string{
-		"Budget  MEETING!":          {"budget", "meeting"},
-		"बैठक में चर्चा":             {"बैठक", "में", "चर्चा"},
-		"a & b | !c:* (d) <e> 'f'":  {"a", "b", "c", "d", "e", "f"},
-		"   ":                       nil,
+		"Budget  MEETING!":         {"budget", "meeting"},
+		"बैठक में चर्चा":           {"बैठक", "में", "चर्चा"},
+		"a & b | !c:* (d) <e> 'f'": {"a", "b", "c", "d", "e", "f"},
+		"   ":                      nil,
 		"kal meeting mein discuss": {"kal", "meeting", "mein", "discuss"},
 	}
 	for in, want := range cases {

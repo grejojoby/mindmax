@@ -2,7 +2,9 @@
 import type { JSONContent } from '@tiptap/core';
 import { plainText } from '../notes/plain-text.ts';
 
-export type SearchResult = { noteId: string; title: string; snippet: string; updatedAt: string; shareId?: string; ownerName?: string };
+export type Source = { chunkIndex: number; text: string; score: number };
+export type SearchResult = { noteId: string; title: string; snippet: string; updatedAt: string; shareId?: string; ownerName?: string; match?: 'keyword' | 'meaning' | 'both'; sources?: Source[] };
+export type Meaning = { status: 'used' | 'off' | 'unavailable'; reason?: string };
 export type Segment = { text: string; hit: boolean };
 
 export class SearchError extends Error {
@@ -30,9 +32,14 @@ export function words(q: string): string[] {
 }
 
 export async function search(q: string, signal?: AbortSignal, fetcher: typeof fetch = fetch): Promise<SearchResult[]> {
+  return (await searchWith(q, false, signal, fetcher)).results;
+}
+
+/** meaning=true also asks the server to search by meaning (it embeds the query, which uses the embedding budget). */
+export async function searchWith(q: string, meaning: boolean, signal?: AbortSignal, fetcher: typeof fetch = fetch): Promise<{ results: SearchResult[]; meaning?: Meaning }> {
   let r: Response;
   try {
-    r = await fetcher(`/api/v1/search?q=${encodeURIComponent(q)}&limit=30`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal });
+    r = await fetcher(`/api/v1/search?q=${encodeURIComponent(q)}&limit=30${meaning ? '&mode=meaning' : ''}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal });
   } catch (e) {
     if (signal?.aborted) throw e;
     throw new SearchError('Search needs a connection.', 0);
@@ -42,7 +49,7 @@ export async function search(q: string, signal?: AbortSignal, fetcher: typeof fe
     const msg = body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string' ? (body as { error: string }).error : 'Search is unavailable. Try again.';
     throw new SearchError(msg, r.status);
   }
-  return (body as { results: SearchResult[] }).results;
+  return body as { results: SearchResult[]; meaning?: Meaning };
 }
 
 type Cached = { note: { id: string; title: string; updatedAt: string; content: JSONContent } };

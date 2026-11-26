@@ -25,3 +25,15 @@ test('offline search matches word prefixes in title and text, title first', () =
 test('a failed request reports a message', async () => {
   await assert.rejects(search('x', undefined, async () => new Response(JSON.stringify({ error: 'Search is unavailable. Try again.' }), { status: 503 })), e => e instanceof SearchError && e.status === 503);
 });
+
+import { searchWith } from '../src/search/api.ts';
+test('meaning search is asked for explicitly and its status is passed through', async () => {
+  let url = '';
+  const r = await searchWith('बजट', true, undefined, async u => { url = u; return new Response(JSON.stringify({ results: [{ noteId: 'n', title: 'Budget', snippet: '', updatedAt: '', match: 'meaning', sources: [{ chunkIndex: 0, text: 'Budget\nWe cut spend', score: 0.9 }] }], meaning: { status: 'used' } }), { status: 200 }); });
+  assert.match(url, /mode=meaning/);
+  assert.equal(r.meaning.status, 'used');
+  assert.equal(r.results[0].match, 'meaning');
+  let plain = '';
+  await searchWith('x', false, undefined, async u => { plain = u; return new Response(JSON.stringify({ results: [] }), { status: 200 }); });
+  assert.doesNotMatch(plain, /mode=meaning/);
+});

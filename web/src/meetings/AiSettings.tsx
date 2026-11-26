@@ -82,7 +82,7 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
       <label className="mt-check"><input type="checkbox" checked={form.consentText} onChange={e => set('consentText', e.target.checked)} />
         <span>Send transcript text to the provider (needed for minutes). This does not allow sending audio.</span></label>
       <label className="mt-check"><input type="checkbox" checked={form.consentEmbeddings} onChange={e => set('consentEmbeddings', e.target.checked)} />
-        <span>Send note text to the provider to build embeddings (for meaning-based search, not built yet). This does not allow sending audio or transcripts for minutes.</span></label>
+        <span>Send note text, and the queries you search by meaning, to the provider to build embeddings for meaning-based search. This does not allow sending audio or transcripts for minutes.</span></label>
       <p className="mt-hint">All are off by default. Each permission covers only its own kind of data, and Mindmax never falls back to another provider or model. Mindmax does not verify the provider's routing or data retention; check them with your provider.</p>
       <label htmlFor="ai-emodel">Embedding model</label>
       <input id="ai-emodel" type="text" value={form.embeddingModel} onChange={e => set('embeddingModel', e.target.value)} autoComplete="off" spellCheck={false} placeholder="Not set" />

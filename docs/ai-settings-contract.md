@@ -9,7 +9,7 @@
 |---|---|---|---|
 | Audio | Meeting audio slices, for transcripts | "Send audio" | Transcription model |
 | Transcript text | A transcript, for minutes | "Send transcript text" | Summary model |
-| Embeddings | Note text, for meaning-based search (P3.3, **not built**: nothing uses it yet) | "Send note text … embeddings" | Embedding model |
+| Embeddings | Note text (P3.3 indexing) and the query when you choose "Also search by meaning" (P3.4) | "Send note text … embeddings" | Embedding model |
 
 Each permission covers only its own data. Models must be explicit IDs (no automatic routing). There is **no fallback**:
 a refused, failed or over-budget request is never retried on another provider or model.

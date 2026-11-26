@@ -1,0 +1,20 @@
+{
+  "notes": [
+    {"title": "Q3 budget review", "text": "We reviewed the marketing budget and agreed to cut ad spend by ten percent."},
+    {"title": "कल की बैठक", "text": "कल की बैठक में खर्च और पैसे पर चर्चा हुई। विज्ञापन का खर्च कम होगा।"},
+    {"title": "Standup", "text": "Kal meeting mein paisa aur kharcha discuss kiya, ad spend kam karna hai."},
+    {"title": "Hiring plan", "text": "We will hire two engineers and a designer before the launch."},
+    {"title": "भर्ती योजना", "text": "लॉन्च से पहले दो इंजीनियर और एक डिज़ाइनर की भर्ती होगी।"},
+    {"title": "Launch checklist", "text": "Release notes, deadline Friday, final QA, and the go-live date."},
+    {"title": "Recipe", "text": "Boil the rice, add dal and spices, and serve hot."}
+  ],
+  "queries": [
+    {"q": "budget", "relevant": ["Q3 budget review", "कल की बैठक", "Standup"], "kind": "en, cross-language"},
+    {"q": "बजट", "relevant": ["Q3 budget review", "कल की बैठक", "Standup"], "kind": "hi, cross-language"},
+    {"q": "paisa kharcha", "relevant": ["Q3 budget review", "कल की बैठक", "Standup"], "kind": "hinglish, cross-language"},
+    {"q": "hire engineers", "relevant": ["Hiring plan", "भर्ती योजना"], "kind": "en, cross-language"},
+    {"q": "भर्ती", "relevant": ["Hiring plan", "भर्ती योजना"], "kind": "hi, cross-language"},
+    {"q": "release date", "relevant": ["Launch checklist"], "kind": "en, synonym"},
+    {"q": "deadline", "relevant": ["Launch checklist"], "kind": "en, exact"}
+  ]
+}

@@ -17,10 +17,27 @@ import (
 	"unicode/utf8"
 
 	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/grejojoby/mindmax/internal/meetings"
+	"github.com/grejojoby/mindmax/internal/semantic"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Handler struct{ Pool *pgxpool.Pool }
+type Handler struct {
+	Pool *pgxpool.Pool
+	// Meaning finds chunks by meaning (semantic.Retriever.Search); nil means keyword search only.
+	Meaning func(ctx context.Context, p identity.Principal, q string, limit int) ([]semantic.Hit, error)
+}
+
+// Source cites the exact chunk of a note that matched a query by meaning.
+type Source struct {
+	ChunkIndex int     `json:"chunkIndex"`
+	Text       string  `json:"text"`
+	Score      float64 `json:"score"`
+}
+
+// rrfK is the reciprocal-rank-fusion constant: a note's merged score is the sum of 1/(rrfK+rank) over the
+// keyword and meaning lists it appears in. 60 is the common default; it has not been tuned on real notes.
+const rrfK = 60
 
 // Mark brackets a matched word in a snippet: Start ... End. They are control characters, so a snippet
 // carries no markup and the client renders it as text.
@@ -36,6 +53,8 @@ type Result struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	ShareID   string    `json:"shareId,omitempty"`   // set for a note shared with the person
 	OwnerName string    `json:"ownerName,omitempty"` // its owner
+	Match     string    `json:"match"`               // keyword, meaning or both
+	Sources   []Source  `json:"sources,omitempty"`   // the chunks that matched by meaning
 	rank      float64
 }
 
@@ -195,5 +214,131 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "Search is unavailable. Try again."})
 		return
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"results": results, "words": Words(q)})
+	for i := range results {
+		results[i].Match = "keyword"
+	}
+	out := map[string]any{"results": results, "words": Words(q)}
+	if r.URL.Query().Get("mode") == "meaning" {
+		merged, status := h.withMeaning(r.Context(), p, q, results, limit)
+		out["results"], out["meaning"] = merged, status
+	}
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// MeaningStatus says whether meaning search contributed, and if not, why (keyword results are always returned).
+type MeaningStatus struct {
+	Status string `json:"status"` // used, off or unavailable
+	Reason string `json:"reason,omitempty"`
+}
+
+// withMeaning merges keyword results with notes found by meaning (reciprocal rank fusion). Any failure falls back to
+// the keyword results with a reason.
+func (h *Handler) withMeaning(parent context.Context, p identity.Principal, q string, keyword []Result, limit int) ([]Result, MeaningStatus) {
+	if h.Meaning == nil {
+		return keyword, MeaningStatus{"unavailable", "Meaning search is not set up on this server."}
+	}
+	if limit <= 0 || limit > maxLimit {
+		limit = 20
+	}
+	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
+	defer cancel()
+	hits, err := h.Meaning(ctx, p, strings.TrimSpace(q), limit*3)
+	if err != nil {
+		switch {
+		case meetings.ErrorCode(err) == "consent_required":
+			return keyword, MeaningStatus{"off", "Meaning search is off. Allow note text for embeddings in AI settings."}
+		case meetings.ErrorCode(err) == "not_configured":
+			return keyword, MeaningStatus{"off", "Set an embedding model and key in AI settings to search by meaning."}
+		case meetings.ErrorCode(err) == "budget_exceeded":
+			return keyword, MeaningStatus{"unavailable", "This month's embedding budget is used up."}
+		case err == semantic.ErrTooMany:
+			return keyword, MeaningStatus{"unavailable", "There are too many notes for meaning search on this server yet."}
+		}
+		return keyword, MeaningStatus{"unavailable", "Meaning search could not reach the provider. Showing keyword results."}
+	}
+	// Best chunk rank per note, and every matching chunk as a source.
+	type entry struct {
+		res          Result
+		kRank, mRank int
+		sources      []Source
+	}
+	byNote := map[string]*entry{}
+	var order []string
+	for i, r := range keyword {
+		if r.ShareID != "" {
+			continue // shared notes are merged below as keyword-only
+		}
+		byNote[r.NoteID] = &entry{res: r, kRank: i + 1}
+		order = append(order, r.NoteID)
+	}
+	var missing []string
+	rank := 0
+	for _, hit := range hits {
+		e := byNote[hit.NoteID]
+		if e == nil {
+			e = &entry{res: Result{NoteID: hit.NoteID}}
+			byNote[hit.NoteID] = e
+			order = append(order, hit.NoteID)
+			missing = append(missing, hit.NoteID)
+		}
+		if e.mRank == 0 {
+			rank++
+			e.mRank = rank
+		}
+		if len(e.sources) < 3 {
+			text := hit.Text
+			if r := []rune(text); len(r) > 280 {
+				text = string(r[:280]) + "…"
+			}
+			e.sources = append(e.sources, Source{ChunkIndex: hit.ChunkIndex, Text: text, Score: hit.Score})
+		}
+	}
+	if len(missing) > 0 {
+		rows, err := h.Pool.Query(ctx, `SELECT id::text,title,updated_at FROM public.mindmax_notes WHERE id=ANY($1::uuid[]) AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, missing, p.UserID, p.WorkspaceID)
+		if err == nil {
+			for rows.Next() {
+				var id, title string
+				var at time.Time
+				if rows.Scan(&id, &title, &at) == nil {
+					byNote[id].res.Title, byNote[id].res.UpdatedAt = title, at
+				}
+			}
+			rows.Close()
+		}
+	}
+	var out []Result
+	for _, id := range order {
+		e := byNote[id]
+		if e.res.Title == "" && e.kRank == 0 && e.res.UpdatedAt.IsZero() {
+			continue // vanished meanwhile
+		}
+		score := 0.0
+		if e.kRank > 0 {
+			score += 1 / float64(rrfK+e.kRank)
+		}
+		if e.mRank > 0 {
+			score += 1 / float64(rrfK+e.mRank)
+		}
+		r := e.res
+		r.rank, r.Sources = score, e.sources
+		switch {
+		case e.kRank > 0 && e.mRank > 0:
+			r.Match = "both"
+		case e.mRank > 0:
+			r.Match = "meaning"
+		default:
+			r.Match = "keyword"
+		}
+		out = append(out, r)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].rank > out[j].rank })
+	for _, r := range keyword {
+		if r.ShareID != "" {
+			out = append(out, r)
+		}
+	}
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, MeaningStatus{Status: "used"}
 }

@@ -38,7 +38,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { EditorContent, useEditor } from "@tiptap/react";
 const AiSettings = lazy(() => import("../meetings/AiSettings").then(m => ({ default: m.AiSettings })));
 const TasksView = lazy(() => import("../tasks/TasksView").then(m => ({ default: m.TasksView })));
-import { search, searchCached, type SearchResult } from "../search/api";
+import { search, searchCached, searchWith, type Meaning, type SearchResult } from "../search/api";
 import { SearchResults } from "../search/SearchResults";
 const SharedWithMe = lazy(() => import("../sharing/SharedWithMe").then(m => ({ default: m.SharedWithMe })));
 const SharePanel = lazy(() => import("../sharing/SharePanel").then(m => ({ default: m.SharePanel })));
@@ -106,6 +106,7 @@ export function Notes({
     [searchResults, setSearchResults] = useState<SearchResult[]>([]),
     [searching, setSearching] = useState(false),
     [searchError, setSearchError] = useState(""),
+    [meaning, setMeaning] = useState<Meaning | undefined>(undefined),
     [sharedTarget, setSharedTarget] = useState<{ shareId: string; noteId: string; ownerName: string; at: number } | undefined>(undefined);
   const recordingMeeting = useSyncExternalStore(watchSessions, recordingActive);
   const showArea = (next: "notes" | "settings" | "tasks" | "shared" | "search") => { if (next === "settings") setSettingsVisited(true); if (next === "tasks") setTasksVisited(true); if (next === "shared") setSharedVisited(true); setArea(next); setDrawer(false); };
@@ -144,6 +145,7 @@ export function Notes({
   const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (area !== "search") return;
+    setMeaning(undefined);
     if (!query.trim()) { setSearchResults([]); setSearchError(""); setSearching(false); return; }
     if (localMode) { setSearchResults(searchCached(device.records, query)); setSearchError(""); setSearching(false); return; }
     const controller = new AbortController();
@@ -900,7 +902,8 @@ export function Notes({
           <span>Search</span>
         </header>
         <main tabIndex={-1} className="notes-page">
-          <SearchResults query={query} results={searchResults} loading={searching} error={searchError} offline={localMode} open={r => { setDrawer(false); openResult(r); }} />
+          <SearchResults query={query} results={searchResults} loading={searching} error={searchError} offline={localMode} open={r => { setDrawer(false); openResult(r); }}
+            meaning={meaning} searchByMeaning={() => { setSearching(true); searchWith(query, true).then(r => { setSearchResults(r.results); setMeaning(r.meaning ?? { status: "unavailable", reason: "Meaning search is not available on this server." }); setSearchError(""); }, e => setSearchError(e instanceof Error ? e.message : "Search is unavailable.")).finally(() => setSearching(false)); }} />
         </main>
       </section>}
       {sharedVisited && <section className="notes-main" hidden={area !== "shared"} aria-label="Shared with me">

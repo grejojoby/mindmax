@@ -163,7 +163,7 @@ func (ix *Indexer) write(ctx context.Context, c claimed, revision int64, rows []
 	}
 	for i, r := range rows {
 		if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_note_chunks(note_id,owner_id,workspace_id,chunk_index,content_hash,text,model,embedding,note_revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-			c.note, c.owner, c.workspace, i, r.chunk.Hash[:], r.chunk.Text, model, r.vector, revision); err != nil {
+			c.note, c.owner, c.workspace, i, r.chunk.Hash[:], r.chunk.Text, model, Normalize(r.vector), revision); err != nil {
 			return err
 		}
 	}

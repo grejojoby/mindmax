@@ -172,7 +172,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	exportRoutes := api.RequireFileSession(&export.Handler{Exporter: exporter})
 	apiRoutes.Handle("/api/v1/exports/markdown", exportRoutes)
 	apiRoutes.Handle("/api/v1/exports/native", exportRoutes)
-	apiRoutes.Handle("/api/v1/search", api.RequireSession(&search.Handler{Pool: store.IdentityPool()}))
+	retriever := &semantic.Retriever{Pool: store.IdentityPool(), Config: meetingHandler.EmbeddingConfig, Embed: meetingHandler.Embed}
+	apiRoutes.Handle("/api/v1/search", api.RequireSession(&search.Handler{Pool: store.IdentityPool(), Meaning: retriever.Search}))
 	shares := &sharing.Handler{Pool: store.IdentityPool(), Blob: fileHandler.OpenBlob}
 	shareRoutes := api.RequireSession(shares)
 	apiRoutes.Handle("/api/v1/shares", shareRoutes)
