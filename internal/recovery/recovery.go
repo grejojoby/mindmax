@@ -311,11 +311,9 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		}
 		n, err = scan(tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET title=$2,schema_version=$3,content=$4,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$5,latest_payload_hash=$6 WHERE id=$1 RETURNING `+columns, id, old.Title, old.SchemaVersion, old.Content, in.MutationID, hash[:]))
 	case "trash":
-		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=NULL WHERE parent_id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID); err != nil {
-			fail(w, 503)
-			return
-		}
-		err = tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET deleted_at=clock_timestamp(),parent_id=NULL,favorite=false,last_viewed_at=NULL,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$2,latest_payload_hash=$3 WHERE id=$1 RETURNING `+columns+`,deleted_at`, id, in.MutationID, hash[:]).Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content, &deleted)
+		var at time.Time
+		n, at, err = notes.Trash(ctx, tx, p.UserID, p.WorkspaceID, id, in.MutationID, hash[:])
+		deleted = &at
 	case "restore-trash":
 		n, err = scan(tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET deleted_at=NULL,parent_id=NULL,favorite=false,last_viewed_at=NULL,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$2,latest_payload_hash=$3 WHERE id=$1 RETURNING `+columns, id, in.MutationID, hash[:]))
 	}

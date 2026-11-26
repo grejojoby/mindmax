@@ -144,7 +144,7 @@ func (h *Handler) execute(ctx context.Context, j job) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET transcript=$2,duration_seconds=$3,minutes=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, j.meeting, raw, transcript.DurationSeconds); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET transcript=$2,duration_seconds=$3,minutes=NULL,transcribed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, j.meeting, raw, transcript.DurationSeconds); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_meeting_jobs SET state='done',error_code=NULL,error_message=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, j.id); err != nil {

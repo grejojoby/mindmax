@@ -8,7 +8,8 @@ const settings = { baseUrl: 'https://api.fastrouter.ai/api/v1', providerHost: 'a
 const reply = (body, status = 200) => async () => Response.json(body, { status });
 
 test('settings responses never need a key and reject malformed bodies', async () => {
-  assert.deepEqual(await meetingsApi(reply(settings)).settings(), { ...settings, embeddingModel: '', consentEmbeddings: false, consentAsk: false, budgetAudioMinutes: null, budgetTextRequests: null, budgetEmbeddingChars: null, usage: [] });
+  assert.deepEqual(await meetingsApi(reply(settings)).settings(), { ...settings, embeddingModel: '', consentEmbeddings: false, consentAsk: false, budgetAudioMinutes: null, budgetTextRequests: null, budgetEmbeddingChars: null, audioRetentionDays: 30, usage: [] });
+  assert.equal((await meetingsApi(reply({ ...settings, audioRetentionDays: null })).settings()).audioRetentionDays, null, 'null keeps audio until deleted');
   await assert.rejects(meetingsApi(reply({ ...settings, consentAudio: 'yes' })).settings(), /read the server response/);
   assert.ok(!('apiKey' in settings));
 });
@@ -31,6 +32,8 @@ test('server errors keep status, code, message and what is waiting', async () =>
 });
 test('meeting validation rejects forged shapes and minutes without evidence', () => {
   assert.ok(validMeeting(meeting));
+  assert.ok(validMeeting({ ...meeting, status: 'audio_deleted', keepAudio: false, audioDeletedAt: '2026-11-26T09:00:00Z', audioExpiresAt: null }));
+  assert.equal(validMeeting({ ...meeting, audioDeletedAt: 'soon' }), false);
   const minutes = { provider: 'fastrouter:m', language: 'en', createdAt: '2026-11-23T09:00:00Z', summary: [{ text: 'x', evidence: ['s0001'] }], actionItems: [{ task: 't', owner: null, deadline: null, evidence: ['s0001'] }], conclusions: [{ kind: 'open', text: 'x', evidence: ['s0001'] }] };
   const transcript = { provider: 'fastrouter:m', locale: 'auto', timing: 'estimated', createdAt: '2026-11-23T09:00:00Z', durationSeconds: 5, segments: [{ id: 's0001', start: 0, end: 5, text: 'Hi.' }] };
   assert.ok(validMeeting({ ...meeting, transcript, minutes }));

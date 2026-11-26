@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ApiError, budgetValue, type MeetingsApi, type Settings } from './api.ts';
+import { RETENTION_CHOICES } from './format.ts';
 
 type Form = { baseUrl: string; transcriptionModel: string; summaryModel: string; language: string; consentAudio: boolean; consentText: boolean;
-  embeddingModel: string; consentEmbeddings: boolean; consentAsk: boolean; budgetAudioMinutes: string; budgetTextRequests: string; budgetEmbeddingChars: string };
+  embeddingModel: string; consentEmbeddings: boolean; consentAsk: boolean; budgetAudioMinutes: string; budgetTextRequests: string; budgetEmbeddingChars: string; audioRetentionDays: number | null };
 const str = (n: number | null) => n === null ? '' : String(n);
 const toForm = (s: Settings): Form => ({ baseUrl: s.baseUrl, transcriptionModel: s.transcriptionModel, summaryModel: s.summaryModel, language: s.language, consentAudio: s.consentAudio, consentText: s.consentText,
-  embeddingModel: s.embeddingModel, consentEmbeddings: s.consentEmbeddings, consentAsk: s.consentAsk, budgetAudioMinutes: str(s.budgetAudioMinutes), budgetTextRequests: str(s.budgetTextRequests), budgetEmbeddingChars: str(s.budgetEmbeddingChars) });
+  embeddingModel: s.embeddingModel, consentEmbeddings: s.consentEmbeddings, consentAsk: s.consentAsk, budgetAudioMinutes: str(s.budgetAudioMinutes), budgetTextRequests: str(s.budgetTextRequests), budgetEmbeddingChars: str(s.budgetEmbeddingChars), audioRetentionDays: s.audioRetentionDays });
 const usageLine = (u: Settings['usage'][number]) => {
   const used = u.capability === 'audio' ? `${Math.ceil(u.units / 60)} min` : u.capability === 'text' ? `${u.units} requests` : `${u.units.toLocaleString()} characters`;
   const cap = u.budget === null ? 'no limit' : u.capability === 'audio' ? `${Math.round(u.budget / 60)} min` : u.capability === 'text' ? `${u.budget} requests` : `${u.budget.toLocaleString()} characters`;
@@ -99,6 +100,15 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
       <input id="ai-b-emb" type="text" inputMode="numeric" value={form.budgetEmbeddingChars} onChange={e => set('budgetEmbeddingChars', e.target.value)} placeholder="No limit" />
       {settings.usage.length > 0 && <ul className="mt-hint" aria-label="Usage this month">{settings.usage.map(u => <li key={u.capability}>{usageLine(u)}</li>)}</ul>}
       <p className="mt-hint">Usage counts what was sent, including requests that then failed and retries.</p>
+
+      <h2>Meeting audio</h2>
+      <label htmlFor="ai-retention">Keep meeting audio after the transcript is ready</label>
+      <select id="ai-retention" value={form.audioRetentionDays === null ? 'forever' : String(form.audioRetentionDays)} aria-describedby="ai-retention-hint"
+        onChange={e => set('audioRetentionDays', e.target.value === 'forever' ? null : Number(e.target.value))}>
+        {RETENTION_CHOICES.map(c => <option key={String(c.days)} value={c.days === null ? 'forever' : String(c.days)}>{c.label}</option>)}
+        {form.audioRetentionDays !== null && !RETENTION_CHOICES.some(c => c.days === form.audioRetentionDays) && <option value={String(form.audioRetentionDays)}>{form.audioRetentionDays} days</option>}
+      </select>
+      <p id="ai-retention-hint" className="mt-hint">Transcripts and minutes are kept until you delete the meeting. Audio recorded in the Mac app stays on that Mac.</p>
 
       {error && <p role="alert" className="mt-alert">{error}</p>}
       <div className="mt-actions"><button type="submit" className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button></div>

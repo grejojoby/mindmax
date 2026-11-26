@@ -54,3 +54,14 @@ test('provenance names the provider and the estimated timing', () => {
   assert.equal(provenance({ transcript: null }), '');
   assert.equal(STATUS_LABEL.audio_saved, 'Recording saved');
 });
+test('audio retention text says when audio goes, that it is kept, or that it was deleted', async () => {
+  const { audioRetentionText, RETENTION_CHOICES } = await import('../src/meetings/format.ts');
+  const base = { source: 'upload', audioReady: true, keepAudio: false, audioDeletedAt: null, audioExpiresAt: null, transcript: null };
+  assert.equal(audioRetentionText(base, 30), '', 'nothing to say before a transcript');
+  assert.match(audioRetentionText({ ...base, transcript: {}, audioExpiresAt: '2026-12-26T09:00:00Z' }, 30), /^Audio is kept until .*2026, then deleted\. The transcript and minutes stay\.$/);
+  assert.equal(audioRetentionText({ ...base, transcript: {} }, null), 'Audio is kept until you delete it.');
+  assert.equal(audioRetentionText({ ...base, keepAudio: true }, 30), 'This meeting keeps its audio until you delete it.');
+  assert.match(audioRetentionText({ ...base, transcript: {}, audioDeletedAt: '2026-11-26T09:00:00Z' }, 30), /^Audio deleted on .*\. The transcript and minutes stay\.$/);
+  assert.equal(audioRetentionText({ ...base, source: 'native' }, 30), '', 'Mac audio is not on the server');
+  assert.deepEqual(RETENTION_CHOICES.map(c => c.days), [0, 7, 30, 90, 365, null]);
+});

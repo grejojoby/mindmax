@@ -68,6 +68,9 @@ func (h *Handler) Routes(session, fileSession func(http.Handler) http.Handler) h
 	mux.Handle("POST /api/v1/meetings/{id}/process", session(principal(h.process)))
 	mux.Handle("POST /api/v1/meetings/{id}/minutes", session(principal(h.minutes)))
 	mux.Handle("POST /api/v1/meetings/{id}/reserve", session(principal(h.reserveNative)))
+	mux.Handle("PUT /api/v1/meetings/{id}/keep-audio", session(principal(h.keepAudio)))
+	mux.Handle("POST /api/v1/meetings/{id}/delete-audio", session(principal(h.deleteAudioNow)))
+	mux.Handle("DELETE /api/v1/meetings/{id}", session(principal(h.deleteMeeting)))
 	mux.HandleFunc("/api/v1/meetings", methodNotAllowed)
 	mux.HandleFunc("/api/v1/meetings/", func(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not_found", "Not found.")
@@ -110,26 +113,31 @@ type jobView struct {
 }
 
 type MeetingView struct {
-	ID              string      `json:"id"`
-	Title           string      `json:"title"`
-	Source          string      `json:"source"`
-	Status          string      `json:"status"`
-	Waiting         []string    `json:"waiting"`
-	CreatedAt       time.Time   `json:"createdAt"`
-	UpdatedAt       time.Time   `json:"updatedAt"`
-	AudioBytes      int64       `json:"audioBytes"`
-	AudioReady      bool        `json:"audioReady"`
-	NoteID          *string     `json:"noteId"`
-	MinutesNoteID   *string     `json:"minutesNoteId"`
-	DurationSeconds *float64    `json:"durationSeconds"`
-	Job             *jobView    `json:"job"`
-	Transcript      *Transcript `json:"transcript"`
-	Minutes         *Minutes    `json:"minutes"`
+	ID              string     `json:"id"`
+	Title           string     `json:"title"`
+	Source          string     `json:"source"`
+	Status          string     `json:"status"`
+	Waiting         []string   `json:"waiting"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+	AudioBytes      int64      `json:"audioBytes"`
+	AudioReady      bool       `json:"audioReady"`
+	NoteID          *string    `json:"noteId"`
+	MinutesNoteID   *string    `json:"minutesNoteId"`
+	DurationSeconds *float64   `json:"durationSeconds"`
+	KeepAudio       bool       `json:"keepAudio"`
+	AudioDeletedAt  *time.Time `json:"audioDeletedAt"`
+	// AudioExpiresAt is when the source audio will be deleted under the workspace's retention; nil when it is kept.
+	AudioExpiresAt *time.Time  `json:"audioExpiresAt"`
+	Job            *jobView    `json:"job"`
+	Transcript     *Transcript `json:"transcript"`
+	Minutes        *Minutes    `json:"minutes"`
 }
 
 type meetingRow struct {
 	MeetingView
-	parts []partInfo
+	parts         []partInfo
+	transcribedAt *time.Time
 }
 
 type partInfo struct {
@@ -138,17 +146,21 @@ type partInfo struct {
 	Format string `json:"format"`
 }
 
-const meetingColumns = `m.id::text,m.title,m.source,m.created_at,m.updated_at,m.audio_bytes,m.duration_seconds,m.parts,m.transcript,m.minutes,m.note_id::text,m.minutes_note_id::text`
+const meetingColumns = `m.id::text,m.title,m.source,m.created_at,m.updated_at,m.audio_bytes,m.duration_seconds,m.parts,m.transcript,m.minutes,m.note_id::text,m.minutes_note_id::text,m.keep_audio,m.audio_deleted_at,m.transcribed_at`
 
 // scope restricts a query to the caller's own meetings with a live membership.
 const scope = ` AND m.owner_id=$2 AND m.workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships s WHERE s.user_id=m.owner_id AND s.workspace_id=m.workspace_id)`
 
 func scanMeeting(row pgx.Row) (m meetingRow, err error) {
 	var parts, transcript, minutes []byte
-	if err = row.Scan(&m.ID, &m.Title, &m.Source, &m.CreatedAt, &m.UpdatedAt, &m.AudioBytes, &m.DurationSeconds, &parts, &transcript, &minutes, &m.NoteID, &m.MinutesNoteID); err != nil {
+	if err = row.Scan(&m.ID, &m.Title, &m.Source, &m.CreatedAt, &m.UpdatedAt, &m.AudioBytes, &m.DurationSeconds, &parts, &transcript, &minutes, &m.NoteID, &m.MinutesNoteID, &m.KeepAudio, &m.AudioDeletedAt, &m.transcribedAt); err != nil {
 		return
 	}
 	m.CreatedAt, m.UpdatedAt = m.CreatedAt.UTC(), m.UpdatedAt.UTC()
+	if m.AudioDeletedAt != nil {
+		t := m.AudioDeletedAt.UTC()
+		m.AudioDeletedAt = &t
+	}
 	if parts != nil {
 		if err = json.Unmarshal(parts, &m.parts); err != nil {
 			return
@@ -191,6 +203,10 @@ func (h *Handler) finish(ctx context.Context, m *meetingRow, s settingsRow) erro
 		stage = "minutes"
 	}
 	m.Waiting = s.needs(stage)
+	if m.transcribedAt != nil && m.AudioDeletedAt == nil && !m.KeepAudio && m.Source != "native" && s.AudioRetentionDays != nil {
+		t := m.transcribedAt.UTC().AddDate(0, 0, int(*s.AudioRetentionDays))
+		m.AudioExpiresAt = &t
+	}
 	if m.Source == "native" {
 		// Native recordings never reach the server; only their results do.
 		m.Waiting = []string{}
@@ -207,6 +223,8 @@ func (h *Handler) finish(ctx context.Context, m *meetingRow, s settingsRow) erro
 	switch {
 	case !m.AudioReady:
 		m.Status = "recording"
+	case m.AudioDeletedAt != nil && m.Transcript == nil && (m.Job == nil || m.Job.Kind == "transcribe"):
+		m.Status = "audio_deleted"
 	case m.Job != nil && m.Job.State == "queued":
 		m.Status = "queued"
 	case m.Job != nil && m.Job.State == "running" && m.Job.Kind == "transcribe":
@@ -602,6 +620,9 @@ func (h *Handler) process(w http.ResponseWriter, r *http.Request, p identity.Pri
 	switch {
 	case !m.AudioReady:
 		fail(w, 409, "audio_not_ready", "Finish uploading the audio first.")
+		return
+	case m.AudioDeletedAt != nil:
+		fail(w, 409, "audio_deleted", "This meeting's audio was deleted, so it cannot be transcribed again.")
 		return
 	case m.Transcript != nil:
 		fail(w, 409, "already_transcribed", "This meeting already has a transcript.")

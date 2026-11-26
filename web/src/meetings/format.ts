@@ -17,8 +17,24 @@ export function formatBytes(bytes: number): string {
 }
 export const STATUS_LABEL: Record<MeetingStatus, string> = {
   recording: 'Recording not finished', audio_saved: 'Recording saved', queued: 'Queued', preparing_transcript: 'Preparing transcript',
-  transcript_ready: 'Transcript ready', preparing_minutes: 'Preparing minutes', ready: 'Ready', failed: 'Failed',
+  transcript_ready: 'Transcript ready', preparing_minutes: 'Preparing minutes', ready: 'Ready', failed: 'Failed', audio_deleted: 'Audio deleted',
 };
+
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+/** What happens to this meeting's server-side audio (P4.8). Empty when there is nothing to say. */
+export function audioRetentionText(m: Meeting, retentionDays: number | null | undefined): string {
+  if (m.source === 'native' || !m.audioReady) return '';
+  if (m.audioDeletedAt) return `Audio deleted on ${day(m.audioDeletedAt)}.${m.transcript ? ' The transcript and minutes stay.' : ''}`;
+  if (m.keepAudio) return 'This meeting keeps its audio until you delete it.';
+  if (m.audioExpiresAt) return `Audio is kept until ${day(m.audioExpiresAt)}, then deleted. The transcript and minutes stay.`;
+  if (m.transcript && retentionDays === null) return 'Audio is kept until you delete it.';
+  return '';
+}
+/** Choices for how long meeting audio is kept after its transcript; null keeps it until deleted. */
+export const RETENTION_CHOICES: { days: number | null; label: string }[] = [
+  { days: 0, label: 'Delete it once the transcript is ready' }, { days: 7, label: '7 days' }, { days: 30, label: '30 days (default)' },
+  { days: 90, label: '90 days' }, { days: 365, label: '1 year' }, { days: null, label: 'Until I delete it' },
+];
 export const isBusy = (status: MeetingStatus) => status === 'queued' || status === 'preparing_transcript' || status === 'preparing_minutes';
 
 export function waitingText(waiting: Waiting[]): string {

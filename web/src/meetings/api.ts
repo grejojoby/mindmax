@@ -9,12 +9,14 @@ export type ActionItem = { task: string; owner: string | null; deadline: string 
 export type Conclusion = { kind: 'decision' | 'proposal' | 'open'; text: string; evidence: string[] };
 export type Minutes = { provider: string; language: OutputLanguage; createdAt: string; summary: SummaryPoint[]; actionItems: ActionItem[]; conclusions: Conclusion[] };
 export type OutputLanguage = 'en' | 'hi' | 'hinglish';
-export type MeetingStatus = 'recording' | 'audio_saved' | 'queued' | 'preparing_transcript' | 'preparing_minutes' | 'transcript_ready' | 'ready' | 'failed';
+export type MeetingStatus = 'recording' | 'audio_saved' | 'queued' | 'preparing_transcript' | 'preparing_minutes' | 'transcript_ready' | 'ready' | 'failed' | 'audio_deleted';
 export type Job = { kind: 'transcribe' | 'minutes'; state: string; language: string; errorCode?: string; errorMessage?: string };
 export type Meeting = {
   id: string; title: string; source: 'recording' | 'upload' | 'native'; status: MeetingStatus; waiting: Waiting[];
   createdAt: string; updatedAt: string; audioBytes: number; audioReady: boolean; noteId: string | null; minutesNoteId: string | null; durationSeconds: number | null;
   job: Job | null; transcript: Transcript | null; minutes: Minutes | null;
+  // P4.8: source-audio retention. audioExpiresAt is null when the audio is kept, deleted, or not yet transcribed.
+  keepAudio: boolean; audioDeletedAt: string | null; audioExpiresAt: string | null;
 };
 export type Settings = {
   baseUrl: string; providerHost: string; keyConfigured: boolean; transcriptionModel: string; summaryModel: string; language: string;
@@ -22,6 +24,8 @@ export type Settings = {
   // P3.1: embeddings consent, monthly budgets (null: no limit) and this month's usage.
   embeddingModel: string; consentEmbeddings: boolean; consentAsk: boolean;
   budgetAudioMinutes: number | null; budgetTextRequests: number | null; budgetEmbeddingChars: number | null;
+  // P4.8: days meeting audio is kept after its transcript; null keeps it until deleted.
+  audioRetentionDays: number | null;
   usage: Usage[];
 };
 export type Usage = { capability: 'audio' | 'text' | 'embedding'; units: number; requests: number; budget: number | null };
@@ -38,6 +42,7 @@ export function withDefaults(s: Settings): Settings {
   const v = s as Partial<Settings> & Settings;
   return { ...s, embeddingModel: typeof v.embeddingModel === 'string' ? v.embeddingModel : '', consentEmbeddings: v.consentEmbeddings === true, consentAsk: v.consentAsk === true,
     budgetAudioMinutes: nullableNumber(v.budgetAudioMinutes), budgetTextRequests: nullableNumber(v.budgetTextRequests), budgetEmbeddingChars: nullableNumber(v.budgetEmbeddingChars),
+    audioRetentionDays: v.audioRetentionDays === undefined ? 30 : nullableNumber(v.audioRetentionDays),
     usage: Array.isArray(v.usage) ? v.usage.filter(u => object(u) && typeof u.units === 'number') : [] };
 }
 export type Part = { part: number; chunks: number };
@@ -56,7 +61,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const uuid = (v: unknown): v is string => str(v) && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(str);
 const when = (v: unknown): v is string => str(v) && Number.isFinite(Date.parse(v));
-const STATUSES = ['recording', 'audio_saved', 'queued', 'preparing_transcript', 'preparing_minutes', 'transcript_ready', 'ready', 'failed'];
+const STATUSES = ['recording', 'audio_saved', 'queued', 'preparing_transcript', 'preparing_minutes', 'transcript_ready', 'ready', 'failed', 'audio_deleted'];
 const WAITING = ['api_key', 'audio_consent', 'text_consent', 'summary_model'];
 const LANGUAGES = ['en', 'hi', 'hinglish'];
 
@@ -78,7 +83,8 @@ export function validMeeting(v: unknown): v is Meeting {
     && Array.isArray(v.waiting) && v.waiting.every(w => WAITING.includes(w as string)) && when(v.createdAt) && when(v.updatedAt)
     && num(v.audioBytes) && typeof v.audioReady === 'boolean' && (v.noteId === null || uuid(v.noteId)) && (v.minutesNoteId === null || uuid(v.minutesNoteId)) && (v.durationSeconds === null || num(v.durationSeconds))
     && (job === null || (object(job) && (job.kind === 'transcribe' || job.kind === 'minutes') && str(job.state)))
-    && (v.transcript === null || validTranscript(v.transcript)) && (v.minutes === null || validMinutes(v.minutes));
+    && (v.transcript === null || validTranscript(v.transcript)) && (v.minutes === null || validMinutes(v.minutes))
+    && (v.keepAudio === undefined || typeof v.keepAudio === 'boolean') && (v.audioDeletedAt == null || when(v.audioDeletedAt)) && (v.audioExpiresAt == null || when(v.audioExpiresAt));
 }
 export function validSettings(v: unknown): v is Settings {
   return object(v) && str(v.baseUrl) && str(v.providerHost) && typeof v.keyConfigured === 'boolean' && str(v.transcriptionModel) && str(v.summaryModel)
@@ -87,6 +93,7 @@ export function validSettings(v: unknown): v is Settings {
 }
 // Normalise optional nulls from the server so the UI can rely on them.
 function normalise(m: Meeting): Meeting {
+  m.keepAudio = m.keepAudio === true; m.audioDeletedAt ??= null; m.audioExpiresAt ??= null;
   if (m.minutes) m.minutes.actionItems = m.minutes.actionItems.map(a => ({ ...a, owner: a.owner ?? null, deadline: a.deadline ?? null }));
   return m;
 }
@@ -155,6 +162,18 @@ export const meetingsApi = (fetcher: typeof fetch = fetch) => ({
   },
   async minutes(id: string, language: OutputLanguage): Promise<Meeting> {
     return meetingOf(await call(`${base}/${id}/minutes`, json('POST', { language }), fetcher));
+  },
+  async keepAudio(id: string, keepAudio: boolean): Promise<Meeting> {
+    return meetingOf(await call(`${base}/${id}/keep-audio`, json('PUT', { keepAudio }), fetcher));
+  },
+  /** Deletes this meeting's source audio now; the transcript and minutes stay. */
+  async deleteAudio(id: string): Promise<Meeting> {
+    return meetingOf(await call(`${base}/${id}/delete-audio`, json('POST'), fetcher));
+  },
+  /** Deletes the meeting from the server; with 'trash' its minutes note also moves to the trash. */
+  async deleteMeeting(id: string, minutes: 'trash' | 'keep'): Promise<{ minutesTrashed: boolean }> {
+    const body = await call(`${base}/${id}?minutes=${minutes}`, { method: 'DELETE', headers: { Accept: 'application/json' } }, fetcher);
+    return { minutesTrashed: object(body) && body.minutesTrashed === true };
   },
 });
 export type MeetingsApi = ReturnType<typeof meetingsApi>;

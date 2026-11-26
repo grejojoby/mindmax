@@ -1,7 +1,7 @@
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ApiError, meetingsApi, type Meeting, type OutputLanguage, type Settings } from './api.ts';
-import { LEVEL_TEXT, OUTPUT_LANGUAGES, STATUS_LABEL, AUDIO_ACCEPT, defaultMeetingTitle, formatBytes, formatClock, isBusy, validateAudioFile, waitingText } from './format.ts';
+import { LEVEL_TEXT, OUTPUT_LANGUAGES, STATUS_LABEL, AUDIO_ACCEPT, audioRetentionText, defaultMeetingTitle, formatBytes, formatClock, isBusy, validateAudioFile, waitingText } from './format.ts';
 import { meetingHost } from './host.ts';
 import { indexedDbChunks } from './local-chunks.ts';
 import { NativeBridge, NativeError, onNativeEvent, nativeMessage, type NativeCapabilities, type NativeEngine, type NativeEvent } from './native-bridge.ts';
@@ -46,6 +46,9 @@ export function MeetingBlockView(props: NodeViewProps) {
   const [nativePhase, setNativePhase] = useState<NativePhase>('idle');
   const [nativeElapsed, setNativeElapsed] = useState(0);
   const [nativeProgress, setNativeProgress] = useState('');
+  const [deleted, setDeleted] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [trashMinutes, setTrashMinutes] = useState(true);
   const picker = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const { session, snapshot } = useSession(meetingId);
@@ -58,7 +61,11 @@ export function MeetingBlockView(props: NodeViewProps) {
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!meetingId) return null;
     try { const m = await api.get(meetingId, signal); setMeeting(m); return m; }
-    catch (e) { if (!signal?.aborted) setError(e instanceof Error ? e.message : 'Could not load this meeting.'); return null; }
+    catch (e) {
+      if (signal?.aborted) return null;
+      if (e instanceof ApiError && e.status === 404) { setDeleted(true); return null; }
+      setError(e instanceof Error ? e.message : 'Could not load this meeting.'); return null;
+    }
   }, [meetingId]);
   useEffect(() => { setMeeting(null); const c = new AbortController(); void load(c.signal); return () => c.abort(); }, [load, session]);
   // Poll while a job runs.
@@ -196,6 +203,12 @@ export function MeetingBlockView(props: NodeViewProps) {
         </div>
       </>}
     </>;
+  } else if (deleted) {
+    body = <>
+      <p role="status">This meeting was deleted.</p>
+      {error && failure}
+      {editable && <div className="mt-actions"><button type="button" className="secondary" onClick={() => props.deleteNode()}>Remove from note</button></div>}
+    </>;
   } else if (session && snapshot) {
     const paused = snapshot.recorder === 'paused', interrupted = snapshot.recorder === 'interrupted';
     body = <>
@@ -220,11 +233,19 @@ export function MeetingBlockView(props: NodeViewProps) {
   } else {
     const t = meeting.transcript, m = meeting.minutes;
     const failed = meeting.status === 'failed' ? meeting.job : null;
-    const needsTranscript = meeting.audioReady && !t;
+    const needsTranscript = meeting.audioReady && !t && !meeting.audioDeletedAt;
+    const retention = audioRetentionText(meeting, settings?.audioRetentionDays);
+    const audioHere = meeting.source !== 'native' && meeting.audioReady && !meeting.audioDeletedAt;
     const waitingT = needsTranscript && meeting.waiting.length > 0;
     const waitingM = !!t && !m && meeting.waiting.length > 0;
     body = <>
       <p><strong>{meeting.source === 'native' && meeting.status === 'recording' ? 'Waiting for the Mac app' : STATUS_LABEL[meeting.status]}</strong>{meeting.durationSeconds ? ` · ${formatClock(meeting.durationSeconds)}` : ''}{meeting.audioReady ? ` · ${formatBytes(meeting.audioBytes)} audio` : ''}</p>
+      {retention && <p className="mt-hint">{retention}</p>}
+      {meeting.status === 'audio_deleted' && <p className="mt-hint">The audio was deleted before a transcript was made.</p>}
+      {audioHere && editable && !isBusy(meeting.status) && <div className="mt-actions">
+        <label className="mt-check"><input type="checkbox" checked={meeting.keepAudio} disabled={busy} onChange={e => { const keep = e.target.checked; void run(() => api.keepAudio(meeting.id, keep)); }} /><span>Keep this meeting's audio</span></label>
+        <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm("Delete this meeting's audio now? The transcript and minutes stay. This cannot be undone.")) void run(() => api.deleteAudio(meeting.id)); }}>Delete audio now</button>
+      </div>}
       {upload && <p role="status">Uploading {upload.name}: {upload.state.saved} of {upload.state.total} parts. Keep this page open.{upload.state.stalled && ` ${upload.state.stalled}`}</p>}
       {isBusy(meeting.status) && <p role="status">{meeting.status === 'queued' ? 'Queued. Waiting for the server to start.' : meeting.status === 'preparing_transcript' ? 'Preparing the transcript. This can take several minutes for a long recording.' : 'Writing the minutes.'}</p>}
       {localPending && !upload && <div className="mt-panel"><p><strong>This recording was not finished.</strong> Its audio is saved in this browser.</p><div className="mt-actions"><button type="button" className="primary" disabled={busy} onClick={() => void finishLocal()}>Finish uploading</button></div></div>}
@@ -271,6 +292,14 @@ export function MeetingBlockView(props: NodeViewProps) {
         </>}
       </div>}
       {meeting.source === 'native' && !m && !native && <p className="mt-hint">This meeting was recorded in the Mac app and has no results yet. Finish it there.</p>}
+      {editable && !isBusy(meeting.status) && !upload && (confirmDelete ? <div className="mt-panel" role="group" aria-label="Delete meeting">
+        <p>Delete this meeting from the server? Its audio, transcript and minutes data are removed and cannot be restored.{meeting.source === 'native' ? ' Audio on the Mac is not affected.' : ''}</p>
+        {meeting.minutesNoteId && <label className="mt-check"><input type="checkbox" checked={trashMinutes} onChange={e => setTrashMinutes(e.target.checked)} /><span>Also move the minutes note to Trash</span></label>}
+        <div className="mt-actions">
+          <button type="button" className="primary" disabled={busy} onClick={() => void guard(async () => { await api.deleteMeeting(meeting.id, meeting.minutesNoteId && trashMinutes ? 'trash' : 'keep'); setConfirmDelete(false); setDeleted(true); })}>Delete meeting</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</button>
+        </div></div>
+        : <div className="mt-actions"><button type="button" className="secondary" disabled={busy} onClick={() => { setTrashMinutes(true); setConfirmDelete(true); }}>Delete meeting…</button></div>)}
       {error && failure}
     </>;
   }

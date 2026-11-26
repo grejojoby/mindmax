@@ -214,6 +214,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	go func() { defer close(importDone); importHandler.Run(workerCtx) }()
 	workerDone := make(chan struct{})
 	go func() { defer close(workerDone); meetingHandler.Run(workerCtx) }()
+	lifecycleDone := make(chan struct{})
+	go func() { defer close(lifecycleDone); meetingHandler.RunLifecycle(workerCtx) }()
 	compactDone := make(chan struct{})
 	go func() { defer close(compactDone); syncfeed.RunCompaction(workerCtx, store.IdentityPool(), 6*time.Hour) }()
 	indexer := &semantic.Indexer{Pool: store.IdentityPool(), Config: meetingHandler.EmbeddingConfig, Embed: meetingHandler.Embed}
@@ -221,7 +223,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	go func() { defer close(indexDone); indexer.Run(workerCtx) }()
 	gitDone := make(chan struct{})
 	go func() { defer close(gitDone); gitSync.Run(workerCtx) }()
-	defer func() { stopWorker(); <-workerDone; <-compactDone; <-importDone; <-gitDone; <-indexDone }()
+	defer func() { stopWorker(); <-workerDone; <-lifecycleDone; <-compactDone; <-importDone; <-gitDone; <-indexDone }()
 	apiRoutes.Handle("/api/v1/password", api)
 	apiRoutes.Handle("/api/v1/people", api)
 	apiRoutes.Handle("/api/v1/people/", api)

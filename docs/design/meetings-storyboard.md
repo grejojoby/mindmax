@@ -66,6 +66,29 @@ write-only API key, models, language, and two independent switches (audio, trans
 
 `/table` inserts a 3×3 table with a header row. Cells hold text only. Tables scroll horizontally on small screens.
 
+## 9. Keeping and deleting meeting audio (P4.8, 26 November 2026, **awaiting review**)
+
+**Settings → AI settings**, new heading **Meeting audio** after the budgets:
+
+- Select **Keep meeting audio after the transcript is ready**: *Delete it once the transcript is ready* · *7 days* ·
+  *30 days* (default) · *90 days* · *1 year* · *Until I delete it*. A value saved some other way shows as "N days".
+- Hint: "Transcripts and minutes are kept until you delete the meeting. Audio recorded in the Mac app stays on that Mac."
+
+**Meeting block** (server-recorded or uploaded meetings, once the audio is saved), a small line under the status:
+
+- With a transcript and an expiry: "Audio is kept until 26 Dec 2026, then deleted. The transcript and minutes stay."
+- Kept: "This meeting keeps its audio until you delete it." Retention *Until I delete it*: "Audio is kept until you delete it."
+- Deleted: "Audio deleted on 26 Nov 2026. The transcript and minutes stay." Without a transcript, the status reads
+  **Audio deleted** and the transcript panel is gone ("The audio was deleted before a transcript was made.").
+- While the audio exists and nothing is processing: checkbox **Keep this meeting's audio** and button **Delete audio now**.
+  The button asks: "Delete this meeting's audio now? The transcript and minutes stay. This cannot be undone."
+- **Delete meeting…** (any meeting, when nothing is being processed) opens an inline panel: "Delete this meeting from the
+  server? Its audio, transcript and minutes data are removed and cannot be restored." Checkbox (when a minutes note exists,
+  checked): **Also move the minutes note to Trash**. Mac meetings add: "Audio on the Mac is not affected." Buttons
+  **Delete meeting** and **Cancel**.
+- After deletion, or when the meeting is no longer on the server: "This meeting was deleted." with **Remove from note**,
+  which deletes the block from the note.
+
 ## Accessibility and verification still to do
 
 Visible focus, labelled controls, live regions for state changes, 44 px targets, light/dark tokens, Devanagari wrapping. To verify in real

@@ -31,6 +31,8 @@ type settingsRow struct {
 	BudgetAudioMinutes   *int32
 	BudgetTextRequests   *int32
 	BudgetEmbeddingChars *int64
+	// AudioRetentionDays: days meeting audio is kept after a transcript; nil keeps it until deleted.
+	AudioRetentionDays *int32
 }
 
 // budget is a capability's monthly budget in metered units (audio seconds, text requests, embedding characters).
@@ -50,13 +52,14 @@ func (s settingsRow) budget(capability string) *int64 {
 }
 
 func defaultSettings() settingsRow {
-	return settingsRow{BaseURL: DefaultBaseURL, TranscriptionModel: DefaultTranscriptionModel, Language: "auto"}
+	days := int32(DefaultAudioRetentionDays)
+	return settingsRow{BaseURL: DefaultBaseURL, TranscriptionModel: DefaultTranscriptionModel, Language: "auto", AudioRetentionDays: &days}
 }
 
 func (h *Handler) loadSettings(ctx context.Context, workspace string) (settingsRow, error) {
 	s := defaultSettings()
-	err := h.pool.QueryRow(ctx, `SELECT base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask FROM public.mindmax_meeting_settings WHERE workspace_id=$1`, workspace).
-		Scan(&s.BaseURL, &s.KeyCiphertext, &s.TranscriptionModel, &s.SummaryModel, &s.Language, &s.ConsentAudio, &s.ConsentText, &s.EmbeddingModel, &s.ConsentEmbeddings, &s.BudgetAudioMinutes, &s.BudgetTextRequests, &s.BudgetEmbeddingChars, &s.ConsentAsk)
+	err := h.pool.QueryRow(ctx, `SELECT base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask,audio_retention_days FROM public.mindmax_meeting_settings WHERE workspace_id=$1`, workspace).
+		Scan(&s.BaseURL, &s.KeyCiphertext, &s.TranscriptionModel, &s.SummaryModel, &s.Language, &s.ConsentAudio, &s.ConsentText, &s.EmbeddingModel, &s.ConsentEmbeddings, &s.BudgetAudioMinutes, &s.BudgetTextRequests, &s.BudgetEmbeddingChars, &s.ConsentAsk, &s.AudioRetentionDays)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultSettings(), nil
 	}
@@ -101,6 +104,7 @@ type SettingsView struct {
 	BudgetAudioMinutes   *int32  `json:"budgetAudioMinutes"`
 	BudgetTextRequests   *int32  `json:"budgetTextRequests"`
 	BudgetEmbeddingChars *int64  `json:"budgetEmbeddingChars"`
+	AudioRetentionDays   *int32  `json:"audioRetentionDays"`
 	Usage                []Usage `json:"usage"`
 }
 
@@ -116,7 +120,7 @@ func (h *Handler) settingsView(s settingsRow) SettingsView {
 		EncryptionAvailable: h.sealer != nil, AudioToolAvailable: h.audio.Available(),
 		EmbeddingModel: s.EmbeddingModel, ConsentEmbeddings: s.ConsentEmbeddings, ConsentAsk: s.ConsentAsk,
 		BudgetAudioMinutes: s.BudgetAudioMinutes, BudgetTextRequests: s.BudgetTextRequests, BudgetEmbeddingChars: s.BudgetEmbeddingChars,
-		Usage: []Usage{},
+		AudioRetentionDays: s.AudioRetentionDays, Usage: []Usage{},
 	}
 }
 
@@ -153,6 +157,8 @@ type settingsInput struct {
 	BudgetAudioMinutes   *int32  `json:"budgetAudioMinutes"`
 	BudgetTextRequests   *int32  `json:"budgetTextRequests"`
 	BudgetEmbeddingChars *int64  `json:"budgetEmbeddingChars"`
+	// AudioRetentionDays: absent keeps the current value (older clients), null keeps audio until deleted.
+	AudioRetentionDays json.RawMessage `json:"audioRetentionDays"`
 }
 
 func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -204,6 +210,16 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 		fail(w, 400, "invalid", "Budgets are whole numbers from 0 (send nothing) upward; leave a budget empty for no limit.")
 		return
 	}
+	retentionGiven := len(in.AudioRetentionDays) > 0
+	var retention *int32
+	if retentionGiven && string(in.AudioRetentionDays) != "null" {
+		var d int32
+		if json.Unmarshal(in.AudioRetentionDays, &d) != nil || d < 0 || d > 3650 {
+			fail(w, 400, "invalid", "Keep meeting audio for 0 to 3,650 days, or until deleted.")
+			return
+		}
+		retention = &d
+	}
 	lang := strings.ToLower(strings.TrimSpace(in.Language))
 	if lang == "" {
 		lang = "auto"
@@ -216,6 +232,9 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 	if err != nil {
 		fail(w, 503, "unavailable", "")
 		return
+	}
+	if !retentionGiven {
+		retention = current.AudioRetentionDays
 	}
 	cipher := current.KeyCiphertext
 	switch {
@@ -237,10 +256,10 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 			return
 		}
 	}
-	_, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meeting_settings(workspace_id,base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,updated_by,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask)
-		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15 WHERE EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$9 AND workspace_id=$1 AND role='owner')
-		ON CONFLICT(workspace_id) DO UPDATE SET base_url=$2,api_key_ciphertext=$3,transcription_model=$4,summary_model=$5,language=$6,consent_audio=$7,consent_text=$8,updated_by=$9,embedding_model=$10,consent_embeddings=$11,budget_audio_minutes=$12,budget_text_requests=$13,budget_embedding_chars=$14,consent_ask=$15,updated_at=CURRENT_TIMESTAMP`,
-		p.WorkspaceID, base, cipher, tm, sm, lang, in.ConsentAudio, in.ConsentText, p.UserID, em, in.ConsentEmbeddings, in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars, in.ConsentAsk)
+	_, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meeting_settings(workspace_id,base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,updated_by,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask,audio_retention_days)
+		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16 WHERE EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$9 AND workspace_id=$1 AND role='owner')
+		ON CONFLICT(workspace_id) DO UPDATE SET base_url=$2,api_key_ciphertext=$3,transcription_model=$4,summary_model=$5,language=$6,consent_audio=$7,consent_text=$8,updated_by=$9,embedding_model=$10,consent_embeddings=$11,budget_audio_minutes=$12,budget_text_requests=$13,budget_embedding_chars=$14,consent_ask=$15,audio_retention_days=$16,updated_at=CURRENT_TIMESTAMP`,
+		p.WorkspaceID, base, cipher, tm, sm, lang, in.ConsentAudio, in.ConsentText, p.UserID, em, in.ConsentEmbeddings, in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars, in.ConsentAsk, retention)
 	if err != nil {
 		fail(w, 503, "unavailable", "")
 		return
@@ -257,6 +276,7 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 	}
 	current.EmbeddingModel, current.ConsentEmbeddings, current.ConsentAsk = em, in.ConsentEmbeddings, in.ConsentAsk
 	current.BudgetAudioMinutes, current.BudgetTextRequests, current.BudgetEmbeddingChars = in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars
+	current.AudioRetentionDays = retention
 	v := h.settingsView(current)
 	if v.Usage, err = h.usageThisMonth(r.Context(), p.WorkspaceID, current); err != nil {
 		fail(w, 503, "unavailable", "")

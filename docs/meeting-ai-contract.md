@@ -216,3 +216,22 @@ Clarifications the web implementation had to fix; none changes what the native a
 - A note holding a table or meeting block has `schemaVersion: 2`; clients must state the version their content requires.
 - If the containing note is gone when minutes arrive, the minutes note is created at the top level.
 
+
+## Audio retention and deleting a meeting (P4.8, 26 November 2026)
+
+- **Retention** (AI settings, per workspace): source audio is kept for `audioRetentionDays` after a transcript is made:
+  default **30**; `0` deletes it once the transcript is ready; `null` keeps it until deleted (0–3,650). A settings save
+  that omits the field keeps the current value. Existing transcribed meetings started their clock at migration 0023.
+- A meeting can **keep its audio** (`PUT /meetings/{id}/keep-audio {"keepAudio":bool}`) or **delete it now**
+  (`POST /meetings/{id}/delete-audio`). Deleting audio removes the chunk files and rows, sets `audioDeletedAt` and
+  `audioBytes` to 0, and keeps the transcript, minutes and segment IDs; a meeting without audio cannot be transcribed
+  again (`409 audio_deleted`). The view adds `keepAudio`, `audioDeletedAt`, `audioExpiresAt` and status `audio_deleted`
+  (audio deleted before any transcript).
+- **Expiry** runs at start and hourly. It never deletes audio while a job is queued or running, or when the latest
+  transcription failed (the audio may be needed to retry). Mac (`native`) meetings have no server audio and are skipped.
+- **Delete meeting**: `DELETE /meetings/{id}?minutes=trash|keep` removes the meeting row, its jobs, transcript, minutes
+  and audio; refused (`409 busy`) while a job is running. With `trash`, the latest minutes note moves to the Trash (it
+  can be restored there; earlier "(regenerated …)" sibling notes are not tracked and stay). The block in the note is
+  removed by the person ("Remove from note").
+- Rows change in one transaction before files are removed; chunk files without a row and older than an hour are
+  removed by the hourly sweep (an upload writes its file just before its row).

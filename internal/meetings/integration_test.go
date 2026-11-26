@@ -504,4 +504,165 @@ func TestMeetingsIntegration(t *testing.T) {
 	if err = pool.QueryRow(ctx, `SELECT error_code FROM public.mindmax_meeting_jobs WHERE state='failed' AND attempts=3`).Scan(&code); err != nil || code != "interrupted" {
 		t.Fatalf("%q %v", code, err)
 	}
+
+	// ---- Lifecycle (P4.8): audio retention, keep, delete audio, delete meeting, orphan files. ----
+	audioFiles := func(meeting string) int {
+		t.Helper()
+		entries, err := os.ReadDir(files.dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), "c-"+meeting+"-") {
+				n++
+			}
+		}
+		return n
+	}
+	// A transcribed upload with one chunk on disk, transcribed `ago` before now.
+	mk := func(ago time.Duration) string {
+		t.Helper()
+		mid := newUUID()
+		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,parts,audio_bytes,transcript,transcribed_at)
+			VALUES($1,'user0','workspace0','Kept?','upload',$2,'[{"part":0,"chunks":1,"format":"webm"}]',4,'{"segments":[]}',CURRENT_TIMESTAMP-$3::interval)`, mid, noteA, ago.String()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_meeting_chunks VALUES($1,0,0,4,$2)`, mid, make([]byte, 32)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(files.dir+"/"+chunkName(mid, 0, 0), []byte("abcd"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return mid
+	}
+	expire := func(at time.Time) int {
+		t.Helper()
+		n, err := h.ExpireAudio(ctx, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	now := time.Now()
+
+	// The default is 30 days and is kept when an older client saves settings without the field.
+	if got := js("GET", "/settings", "", 0); !strings.Contains(got.Body.String(), `"audioRetentionDays":30`) {
+		t.Fatalf("default retention: %s", got.Body.String())
+	}
+	// The processed web meeting shows when its audio goes, then loses only its audio when that time passes.
+	before := decodeMeeting(js("GET", "/"+id, "", 0))
+	if before.AudioExpiresAt == nil || before.AudioExpiresAt.Sub(now) < 29*24*time.Hour || before.AudioExpiresAt.Sub(now) > 31*24*time.Hour || audioFiles(id) == 0 {
+		t.Fatalf("expiry date and files: %+v, %d files", before.AudioExpiresAt, audioFiles(id))
+	}
+	if expire(now) != 0 || audioFiles(id) == 0 {
+		t.Fatal("audio must stay until its retention ends")
+	}
+	if expire(now.Add(31*24*time.Hour)) < 1 || audioFiles(id) != 0 {
+		t.Fatal("audio past its retention must be deleted")
+	}
+	after := decodeMeeting(js("GET", "/"+id, "", 0))
+	if after.AudioDeletedAt == nil || after.AudioExpiresAt != nil || after.Transcript == nil || after.Minutes == nil || after.AudioBytes != 0 {
+		t.Fatalf("only the audio goes: %+v", after)
+	}
+	var chunkRows int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_meeting_chunks WHERE meeting_id=$1`, id).Scan(&chunkRows); err != nil || chunkRows != 0 {
+		t.Fatalf("chunk rows left: %d %v", chunkRows, err)
+	}
+	if w := js("POST", "/"+id+"/process", "{}", 0); w.Code != 409 || !strings.Contains(w.Body.String(), "audio_deleted") {
+		t.Fatalf("transcribing deleted audio: %d %s", w.Code, w.Body.String())
+	}
+
+	// Keep audio overrides retention; turning it off lets the next run delete the audio.
+	kept := mk(40 * 24 * time.Hour)
+	expect(js("PUT", "/"+kept+"/keep-audio", `{"keepAudio":true}`, 0), 200)
+	expect(js("PUT", "/"+kept+"/keep-audio", `{"keepAudio":true}`, 1), 404)
+	if expire(now) != 0 || audioFiles(kept) != 1 {
+		t.Fatal("a meeting marked to keep its audio must keep it")
+	}
+	expect(js("PUT", "/"+kept+"/keep-audio", `{"keepAudio":false}`, 0), 200)
+	if expire(now) != 1 || audioFiles(kept) != 0 {
+		t.Fatal("unkept audio past retention must go")
+	}
+
+	// A failed latest transcription, or a job in progress, protects the only audio.
+	failedT := mk(40 * 24 * time.Hour)
+	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_meeting_jobs(id,meeting_id,kind,state) VALUES($1,$2,'transcribe','failed')`, newUUID(), failedT); err != nil {
+		t.Fatal(err)
+	}
+	busy := mk(40 * 24 * time.Hour)
+	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_meeting_jobs(id,meeting_id,kind,state) VALUES($1,$2,'minutes','queued')`, newUUID(), busy); err != nil {
+		t.Fatal(err)
+	}
+	if expire(now) != 0 || audioFiles(failedT) != 1 || audioFiles(busy) != 1 {
+		t.Fatal("audio needed for a retry or a running job must stay")
+	}
+	if w := js("POST", "/"+busy+"/delete-audio", "", 0); w.Code != 409 {
+		t.Fatalf("deleting audio during a job: %d", w.Code)
+	}
+
+	// Retention "until deleted" keeps everything; 0 days deletes as soon as a transcript exists.
+	settingsBody := `{` + base + `,"consentAudio":true,"consentText":true,"audioRetentionDays":%s}`
+	expect(settings(0, fmt.Sprintf(settingsBody, "null")), 200)
+	forever := mk(4000 * 24 * time.Hour)
+	if expire(now) != 0 || audioFiles(forever) != 1 || decodeMeeting(js("GET", "/"+forever, "", 0)).AudioExpiresAt != nil {
+		t.Fatal("until deleted must keep audio and show no expiry")
+	}
+	expect(settings(0, fmt.Sprintf(settingsBody, "-1")), 400)
+	expect(settings(0, fmt.Sprintf(settingsBody, "3651")), 400)
+	expect(settings(0, fmt.Sprintf(settingsBody, "0")), 200)
+	if expire(now) != 1 || audioFiles(forever) != 0 {
+		t.Fatal("0 days must delete audio once transcribed")
+	}
+	expect(settings(0, fmt.Sprintf(settingsBody, "30")), 200)
+
+	// Delete audio now: the person's own meeting only; native meetings have no server audio.
+	manual := mk(time.Minute)
+	expect(js("POST", "/"+manual+"/delete-audio", "", 1), 404)
+	if m := decodeMeeting(js("POST", "/"+manual+"/delete-audio", "", 0)); m.AudioDeletedAt == nil || audioFiles(manual) != 0 {
+		t.Fatalf("delete audio now: %+v", m)
+	}
+	expect(js("POST", "/"+manual+"/delete-audio", "", 0), 200) // already deleted: unchanged
+	expect(js("POST", "/"+nat+"/delete-audio", "", 0), 409)
+
+	// Deleting a meeting removes it, its jobs and audio; its minutes note goes to the trash only when asked.
+	gone := mk(time.Minute)
+	expect(js("DELETE", "/"+gone, "", 0), 400) // the choice is required
+	expect(js("DELETE", "/"+gone+"?minutes=keep", "", 1), 404)
+	expect(js("DELETE", "/"+gone+"?minutes=keep", "", 0), 200)
+	expect(js("GET", "/"+gone, "", 0), 404)
+	if audioFiles(gone) != 0 {
+		t.Fatal("a deleted meeting's audio must go")
+	}
+	natMinutes := *decodeMeeting(js("GET", "/"+nat, "", 0)).MinutesNoteID
+	del := js("DELETE", "/"+nat+"?minutes=trash", "", 0)
+	expect(del, 200)
+	if !strings.Contains(del.Body.String(), `"minutesTrashed":true`) {
+		t.Fatalf("minutes note not trashed: %s", del.Body.String())
+	}
+	var trashedAt *time.Time
+	var parent *string
+	if err = pool.QueryRow(ctx, `SELECT deleted_at,parent_id::text FROM public.mindmax_notes WHERE id=$1`, natMinutes).Scan(&trashedAt, &parent); err != nil || trashedAt == nil || parent != nil {
+		t.Fatalf("minutes note must be in the trash: %v %v %v", trashedAt, parent, err)
+	}
+	expect(js("DELETE", "/"+busy+"?minutes=keep", "", 0), 200) // a queued job does not block deletion
+	var jobsLeft int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_meeting_jobs WHERE meeting_id=$1`, busy).Scan(&jobsLeft); err != nil || jobsLeft != 0 {
+		t.Fatalf("jobs of a deleted meeting: %d %v", jobsLeft, err)
+	}
+
+	// Orphaned files (a crash between commit and removal) go; recent and referenced files stay.
+	orphan, fresh := newUUID(), newUUID()
+	for _, f := range []string{chunkName(orphan, 0, 0), chunkName(orphan, 1, 3), chunkName(fresh, 0, 0), "c-not-a-chunk"} {
+		if err := os.WriteFile(files.dir+"/"+f, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := now.Add(-2 * time.Hour)
+	_ = os.Chtimes(files.dir+"/"+chunkName(orphan, 0, 0), old, old)
+	_ = os.Chtimes(files.dir+"/"+chunkName(orphan, 1, 3), old, old)
+	_ = os.Chtimes(files.dir+"/"+chunkName(failedT, 0, 0), old, old)
+	if n, err := h.SweepOrphanAudio(ctx, now.Add(-time.Hour)); err != nil || n != 2 || audioFiles(orphan) != 0 || audioFiles(fresh) != 1 || audioFiles(failedT) != 1 {
+		t.Fatalf("orphan sweep: %d %v", n, err)
+	}
 }
