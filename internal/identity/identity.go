@@ -31,6 +31,10 @@ type User struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Email string `json:"email"`
+	// Admin may add and remove people. MustChangePassword is set for a one-time password; until it is
+	// changed, feature APIs refuse the session.
+	Admin              bool `json:"admin"`
+	MustChangePassword bool `json:"mustChangePassword"`
 }
 type Workspace struct {
 	ID   string `json:"id"`
@@ -77,6 +81,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
+	if path == "/api/v1/password" || path == "/api/v1/people" || strings.HasPrefix(path, "/api/v1/people/") {
+		h.people(w, r)
+		return
+	}
 	if path != "/api/v1/session" && path != "/api/v1/setup" && path != "/api/v1/login" && path != "/api/v1/logout" {
 		fail(w, 404, "Not found.")
 		return
@@ -144,7 +152,7 @@ func (h *Handler) state(ctx context.Context, r *http.Request) (State, error) {
 	sum := sha256.Sum256([]byte(cookie.Value))
 	u := &User{}
 	ws := &Workspace{}
-	err = h.pool.QueryRow(ctx, `SELECT u.id,u.name,u.email,w.id,w.name FROM public.mindmax_sessions s JOIN public.mindmax_users u ON u.id=s.user_id JOIN public.mindmax_workspaces w ON w.id=s.workspace_id JOIN public.mindmax_memberships m ON m.user_id=s.user_id AND m.workspace_id=s.workspace_id WHERE s.token_hash=$1 AND s.expires_at>CURRENT_TIMESTAMP`, sum[:]).Scan(&u.ID, &u.Name, &u.Email, &ws.ID, &ws.Name)
+	err = h.pool.QueryRow(ctx, `SELECT u.id,u.name,u.email,u.admin,u.must_change_password,w.id,w.name FROM public.mindmax_sessions s JOIN public.mindmax_users u ON u.id=s.user_id JOIN public.mindmax_workspaces w ON w.id=s.workspace_id JOIN public.mindmax_memberships m ON m.user_id=s.user_id AND m.workspace_id=s.workspace_id WHERE s.token_hash=$1 AND s.expires_at>CURRENT_TIMESTAMP AND u.disabled_at IS NULL`, sum[:]).Scan(&u.ID, &u.Name, &u.Email, &u.Admin, &u.MustChangePassword, &ws.ID, &ws.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, nil
 	}
@@ -259,7 +267,7 @@ func (h *Handler) setup(ctx context.Context, in credentials) (State, string, err
 	if err != nil {
 		return State{}, "", err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$2,$3,$4,$5)`, userID, in.Name, in.Email, salt, hash); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash,admin) VALUES($1,$2,$3,$4,$5,true)`, userID, in.Name, in.Email, salt, hash); err != nil {
 		return State{}, "", err
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_workspaces(id,name) VALUES($1,$2)`, workspaceID, in.WorkspaceName); err != nil {
@@ -278,14 +286,14 @@ func (h *Handler) setup(ctx context.Context, in credentials) (State, string, err
 	if err = tx.Commit(ctx); err != nil {
 		return State{}, "", err
 	}
-	return State{User: &User{userID, in.Name, in.Email}, Workspace: &Workspace{workspaceID, in.WorkspaceName}}, token, nil
+	return State{User: &User{ID: userID, Name: in.Name, Email: in.Email, Admin: true}, Workspace: &Workspace{workspaceID, in.WorkspaceName}}, token, nil
 }
 func (h *Handler) login(ctx context.Context, in credentials) (State, string, error) {
 	var salt, hash []byte
 	var iterations int
 	u := &User{}
 	ws := &Workspace{}
-	err := h.pool.QueryRow(ctx, `SELECT u.id,u.name,u.email,u.password_salt,u.password_hash,u.password_iterations,w.id,w.name FROM public.mindmax_users u JOIN public.mindmax_memberships m ON m.user_id=u.id JOIN public.mindmax_workspaces w ON w.id=m.workspace_id WHERE u.email=$1`, in.Email).Scan(&u.ID, &u.Name, &u.Email, &salt, &hash, &iterations, &ws.ID, &ws.Name)
+	err := h.pool.QueryRow(ctx, `SELECT u.id,u.name,u.email,u.admin,u.must_change_password,u.password_salt,u.password_hash,u.password_iterations,w.id,w.name FROM public.mindmax_users u JOIN public.mindmax_memberships m ON m.user_id=u.id JOIN public.mindmax_workspaces w ON w.id=m.workspace_id WHERE u.email=$1 AND u.disabled_at IS NULL`, in.Email).Scan(&u.ID, &u.Name, &u.Email, &u.Admin, &u.MustChangePassword, &salt, &hash, &iterations, &ws.ID, &ws.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		checkPassword(in.Password, make([]byte, 16), make([]byte, 32))
 		return State{}, "", errCredentials
@@ -374,3 +382,4 @@ func fail(w http.ResponseWriter, status int, message string) {
 func unavailable(w http.ResponseWriter) {
 	fail(w, 503, "Account service is unavailable. Check that database migrations are complete and try again.")
 }
+func sumToken(token string) [32]byte { return sha256.Sum256([]byte(token)) }

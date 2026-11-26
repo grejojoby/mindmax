@@ -1,6 +1,6 @@
 export type Session = {
   setupRequired: boolean;
-  user: { id: string; name: string; email: string } | null;
+  user: { id: string; name: string; email: string; admin?: boolean; mustChangePassword?: boolean } | null;
   workspace: { id: string; name: string } | null;
 };
 

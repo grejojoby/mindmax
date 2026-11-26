@@ -92,6 +92,10 @@ func (h *Handler) requireSession(next http.Handler, transfer bool) http.Handler 
 			fail(w, 401, "Your session has expired. Sign in again.")
 			return
 		}
+		if state.User.MustChangePassword {
+			fail(w, 403, "Choose a new password to continue.")
+			return
+		}
 		principal := Principal{state.User.ID, state.Workspace.ID}
 		// Device saves bind their stored scope to the live cookie. Account changes
 		// between an online check and a PUT cannot upload a new draft as that user.

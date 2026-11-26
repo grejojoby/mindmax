@@ -2,6 +2,9 @@ import { lazy, Suspense } from 'react';
 const Notes = lazy(() => import('./notes/Notes').then(module => ({ default: module.Notes })));
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { checkReadiness } from './readiness';
+import { shareToken } from './sharing/api';
+const PublicShare = lazy(() => import('./sharing/PublicShare').then(m => ({ default: m.PublicShare })));
+const ChangePassword = lazy(() => import('./sharing/ChangePassword').then(m => ({ default: m.ChangePassword })));
 import { setupPasswordFeedback } from './password';
 import { logout, requestSession, SessionError, type Session } from './session';
 import { clearProfile, enableProfile, lastProfile, lockLastProfile, profileScope, type Profile } from './offline/device-store';
@@ -11,6 +14,13 @@ type Fields = { name: string; email: string; password: string; workspaceName: st
 const empty: Fields = { name: '', email: '', password: '', workspaceName: '' };
 
 export function App() {
+  // A secret link is a page address fragment (/#share=…); follow changes in an already open tab too.
+  const [linkToken, setLinkToken] = useState(() => shareToken(window.location.hash));
+  useEffect(() => {
+    const changed = () => setLinkToken(shareToken(window.location.hash));
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [setup, setSetup] = useState(false);
@@ -188,12 +198,14 @@ export function App() {
     } finally { setPending(false); }
   }
 
+  if (linkToken) return <Suspense fallback={<p role="status">Opening the shared note…</p>}><PublicShare key={linkToken} token={linkToken} /></Suspense>;
+  if (signedIn && session!.user!.mustChangePassword) return <Suspense fallback={<p role="status">Loading…</p>}><ChangePassword name={session!.user!.name} onDone={() => void refresh().catch(() => {})} onSignOut={() => void signOut(false)} /></Suspense>;
   if (identity && deviceUnavailable && !continueOnline && !profile) return <main id="workspace">
     <h1>Device saving is unavailable.</h1>
     <p>Your browser could not open device storage. Existing device copies have not been removed.</p>
     <button onClick={() => setContinueOnline(true)}>Continue online without device saving</button>
   </main>;
-  if (identity) return <Suspense fallback={<p role="status">Loading notes…</p>}><Notes key={profileScope(identity.user.id, identity.workspace.id)} user={identity.user.name} workspace={identity.workspace.name} userId={identity.user.id} workspaceId={identity.workspace.id} profile={profile} offline={offline} onReconnect={reconnect} onSignOut={discard => void signOut(discard)} signOutError={error} pending={pending} /></Suspense>;
+  if (identity) return <Suspense fallback={<p role="status">Loading notes…</p>}><Notes key={profileScope(identity.user.id, identity.workspace.id)} user={identity.user.name} workspace={identity.workspace.name} userId={identity.user.id} workspaceId={identity.workspace.id} admin={signedIn ? !!session!.user!.admin : false} profile={profile} offline={offline} onReconnect={reconnect} onSignOut={discard => void signOut(discard)} signOutError={error} pending={pending} /></Suspense>;
 
   return <div className="app-shell">
     <a className="skip-link" href="#workspace">Skip to content</a>

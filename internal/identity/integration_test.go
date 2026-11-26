@@ -135,7 +135,7 @@ func identityTestStore(t *testing.T) (context.Context, *database.Store) {
 	t.Cleanup(func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
-		if _, err := store.IdentityPool().Exec(cleanup, `DROP FUNCTION IF EXISTS public.mindmax_record_note_change() CASCADE; DROP TABLE IF EXISTS public.mindmax_meeting_jobs,public.mindmax_meeting_chunks,public.mindmax_meetings,public.mindmax_meeting_settings,public.mindmax_sync_changes,public.mindmax_sync_counters,public.mindmax_note_versions,public.mindmax_attachments,public.mindmax_notes, public.mindmax_sessions,public.mindmax_auth_limits,public.mindmax_memberships,public.mindmax_workspaces,public.mindmax_users,public.mindmax_installation,public.mindmax_metadata,public.mindmax_schema_migrations`); err != nil {
+		if _, err := store.IdentityPool().Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
 			t.Error(err)
 		}
 	})
@@ -186,7 +186,7 @@ func TestBrowserSetupMigrationPreservesExistingAccountIntegration(t *testing.T) 
 		t.Helper()
 		var rows string
 		// Capture every retained field, including credential bytes and expiry times.
-		err := pool.QueryRow(ctx, `SELECT json_build_array((SELECT json_agg(u) FROM public.mindmax_users u),(SELECT json_agg(w) FROM public.mindmax_workspaces w),(SELECT json_agg(m) FROM public.mindmax_memberships m),(SELECT json_agg(s) FROM public.mindmax_sessions s),(SELECT configured FROM public.mindmax_installation))::text`).Scan(&rows)
+		err := pool.QueryRow(ctx, `SELECT json_build_array((SELECT json_agg(json_build_array(u.id,u.name,u.email,u.password_salt,u.password_hash,u.password_iterations,u.created_at)) FROM public.mindmax_users u),(SELECT json_agg(w) FROM public.mindmax_workspaces w),(SELECT json_agg(m) FROM public.mindmax_memberships m),(SELECT json_agg(s) FROM public.mindmax_sessions s),(SELECT configured FROM public.mindmax_installation))::text`).Scan(&rows)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -202,6 +202,11 @@ func TestBrowserSetupMigrationPreservesExistingAccountIntegration(t *testing.T) 
 	if after := snapshot(); after != before {
 		t.Fatal("migration changed account, membership, credentials or session data")
 	}
+	// Migration 0017 makes the installation's existing owner its administrator, and nothing else.
+	var admin, mustChange bool
+	if err = pool.QueryRow(ctx, `SELECT admin,must_change_password FROM public.mindmax_users WHERE id='existing-user'`).Scan(&admin, &mustChange); err != nil || !admin || mustChange {
+		t.Fatalf("the existing owner must become administrator without a password change: %v %v %v", admin, mustChange, err)
+	}
 	var columns int
 	if err = pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mindmax_installation' AND column_name LIKE 'setup_key%'`).Scan(&columns); err != nil || columns != 0 {
 		t.Fatal("setup key columns remain")
@@ -216,7 +221,7 @@ func TestBrowserSetupMigrationPreservesExistingAccountIntegration(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := State{User: &User{ID: "existing-user", Name: "Existing Owner", Email: "existing@example.invalid"}, Workspace: &Workspace{ID: "existing-workspace", Name: "Existing Workspace"}}
+	expected := State{User: &User{ID: "existing-user", Name: "Existing Owner", Email: "existing@example.invalid", Admin: true}, Workspace: &Workspace{ID: "existing-workspace", Name: "Existing Workspace"}}
 	if !reflect.DeepEqual(state, expected) {
 		t.Fatalf("existing session identity changed: %+v", state)
 	}

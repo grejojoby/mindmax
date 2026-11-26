@@ -20,6 +20,7 @@ Start with [the visual gallery and storyboard](index.html). It is a local review
 - [Import Markdown folders storyboard (web, inherited by macOS)](import-storyboard.md) — **approved**; built in Settings; no mockup image yet
 - [Export notes storyboard (web, inherited by macOS)](export-storyboard.md) — built, **awaiting review**; no mockup image yet
 - [Git sync storyboard (web, inherited by macOS)](gitsync-storyboard.md) — built, **awaiting review**; no mockup image yet
+- [People and read-only sharing storyboard (web, inherited by macOS)](sharing-storyboard.md) — built, **awaiting review**; no mockup image yet
 - [Tasks view storyboard (web, inherited by macOS)](tasks-storyboard.md) — built in the web app, **awaiting review**; no mockup image yet
 
 The five images are separate full-size references. Generated navigation/type variations are corrected in the design system. The storyboard covers first-release journeys and a separate future Projects flow: project → nested notes and meetings → scoped search.

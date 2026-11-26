@@ -1,6 +1,6 @@
 # Mindmax implementation handoff
 
-Updated 23 November 2026 · Snapshot of repository state at `6446365`
+Updated 26 November 2026 · Phase 2 features built (see "Phase 2 status"); verify Git state before relying on this
 
 <!-- Maintainers and coding agents: update this summary when behavior or priorities
 change. Keep completed work, pending qualification, and future work distinct.
@@ -81,11 +81,28 @@ just been rerun, every platform is qualified, or the app is production-ready.
   deleting a meeting, table row/column menus, map-reduce for long transcripts. See [verification](evaluations/web-meetings.md)
   and the [parity ledger](parity.md).
 
+- **Phase 2 status (26 November 2026).** Built and tested against real PostgreSQL, each still **unchecked** in the
+  backlog until its qualification gate passes:
+  - **Import** (P2.5 Markdown, P2.6 Notion Markdown & CSV with databases as tables, a zip inside a zip, source-ID map,
+    duplicate findings) and **restore** of a Mindmax complete archive, all through Settings → Import
+    ([import contract](import-contract.md)).
+  - **Export** (P2.7): a Markdown zip that re-imports, and a complete JSON archive with note history, meetings and files,
+    both checksummed ([export contract](export-contract.md)).
+  - **Git sync** (P2.8): one-way HTTPS-token export to a branch and folder, commit on change, never forced, divergence
+    refused ([contract](gitsync-contract.md), [decision 0005](decisions/0005-git-sync-uses-git-binary.md)). The image installs `git`.
+  - **People and read-only sharing** (P2.4): the administrator adds people with one-time passwords; notes are shared
+    with a person or a secret link, optionally with sub-notes, and revoked at once ([contract](sharing-contract.md)).
+  - **Tasks** (P2.9): a derived Tasks view, owner/due on task items (schema version 3), meeting action items as tasks,
+    offline toggle/edit/add ([contract](tasks-contract.md)).
+  Storyboards for Tasks, export, Git sync and sharing are **awaiting review**. Open Phase 2 gates: real-browser
+  multi-profile and offline sessions (P2.1–P2.3, Checkpoint 2), 100,000-note measurements, an old-client compatibility
+  fixture, a real Notion export, a hosted Git repository, and the Mac app passes. Permanent deletion and purge
+  tombstones are the separate recovery follow-up R1.1 (needs reviewed mockups first).
+
 ## What is not implemented yet
 
 Meeting speaker labels and quality qualification, AI search and
-answers, provider settings, agent proposals, authenticated sharing, full workspace
-imports/exports, and dedicated Projects are roadmap work. Evaluation prototypes and
+answers, provider settings, agent proposals, permanent deletion, and dedicated Projects are roadmap work. Evaluation prototypes and
 research are not application features. Consumer Claude, Codex/ChatGPT, and Cursor
 subscriptions must use supported provider-approved integration routes; API-key
 support alone is not subscription support. Never scrape consumer tokens or claim a

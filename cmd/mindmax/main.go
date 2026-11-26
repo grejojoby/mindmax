@@ -26,6 +26,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/portability/export"
 	"github.com/grejojoby/mindmax/internal/portability/importer"
+	"github.com/grejojoby/mindmax/internal/sharing"
 	"github.com/grejojoby/mindmax/internal/recovery"
 	"github.com/grejojoby/mindmax/internal/syncfeed"
 	"github.com/grejojoby/mindmax/internal/tasks"
@@ -169,6 +170,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	exportRoutes := api.RequireFileSession(&export.Handler{Exporter: exporter})
 	apiRoutes.Handle("/api/v1/exports/markdown", exportRoutes)
 	apiRoutes.Handle("/api/v1/exports/native", exportRoutes)
+	shares := &sharing.Handler{Pool: store.IdentityPool(), Blob: fileHandler.OpenBlob}
+	shareRoutes := api.RequireSession(shares)
+	apiRoutes.Handle("/api/v1/shares", shareRoutes)
+	apiRoutes.Handle("/api/v1/shares/", shareRoutes)
+	apiRoutes.Handle("/api/v1/shared", shareRoutes)
+	apiRoutes.Handle("/api/v1/shared/", api.RequireFileSession(shares))
+	apiRoutes.Handle("/api/v1/links/", http.HandlerFunc(shares.Links))
 	// A nil *Sealer must stay a nil interface, so Git sync refuses to store tokens without a key.
 	var gitSealer gitsync.Sealer
 	if sealer != nil {
@@ -196,6 +204,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	gitDone := make(chan struct{})
 	go func() { defer close(gitDone); gitSync.Run(workerCtx) }()
 	defer func() { stopWorker(); <-workerDone; <-compactDone; <-importDone; <-gitDone }()
+	apiRoutes.Handle("/api/v1/password", api)
+	apiRoutes.Handle("/api/v1/people", api)
+	apiRoutes.Handle("/api/v1/people/", api)
 	apiRoutes.Handle("/", api)
 	assets, err := web.Assets()
 	if err != nil {

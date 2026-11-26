@@ -38,6 +38,9 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { EditorContent, useEditor } from "@tiptap/react";
 const AiSettings = lazy(() => import("../meetings/AiSettings").then(m => ({ default: m.AiSettings })));
 const TasksView = lazy(() => import("../tasks/TasksView").then(m => ({ default: m.TasksView })));
+const SharedWithMe = lazy(() => import("../sharing/SharedWithMe").then(m => ({ default: m.SharedWithMe })));
+const SharePanel = lazy(() => import("../sharing/SharePanel").then(m => ({ default: m.SharePanel })));
+const PeopleSettings = lazy(() => import("../sharing/PeopleSettings").then(m => ({ default: m.PeopleSettings })));
 const GitSyncSettings = lazy(() => import("../gitsync/GitSyncSettings").then(m => ({ default: m.GitSyncSettings })));
 const ExportSettings = lazy(() => import("../exports/ExportSettings").then(m => ({ default: m.ExportSettings })));
 const ImportSettings = lazy(() => import("../imports/ImportSettings").then(m => ({ default: m.ImportSettings })));
@@ -73,7 +76,7 @@ export function Notes({
   workspace,
   onSignOut,
   signOutError,
-  pending, profile, offline, userId, workspaceId, onReconnect,
+  pending, profile, offline, userId, workspaceId, onReconnect, admin = false,
 }: {
   user: string;
   workspace: string;
@@ -85,17 +88,20 @@ export function Notes({
   userId: string;
   workspaceId: string;
   onReconnect: (quiet?: boolean) => Promise<void>;
+  admin?: boolean;
 }) {
   const [note, setNote] = useState<Note | null>(null),
     [status, setStatus] = useState(""),
     [error, setError] = useState(""),
     [conflict, setConflict] = useState<Note | null>(null),
     [drawer, setDrawer] = useState(false),
-    [area, setArea] = useState<"notes" | "settings" | "tasks">("notes"),
+    [area, setArea] = useState<"notes" | "settings" | "tasks" | "shared">("notes"),
     [settingsVisited, setSettingsVisited] = useState(false),
-    [tasksVisited, setTasksVisited] = useState(false);
+    [tasksVisited, setTasksVisited] = useState(false),
+    [sharedVisited, setSharedVisited] = useState(false),
+    [shareOpen, setShareOpen] = useState(false);
   const recordingMeeting = useSyncExternalStore(watchSessions, recordingActive);
-  const showArea = (next: "notes" | "settings" | "tasks") => { if (next === "settings") setSettingsVisited(true); if (next === "tasks") setTasksVisited(true); setArea(next); setDrawer(false); };
+  const showArea = (next: "notes" | "settings" | "tasks" | "shared") => { if (next === "settings") setSettingsVisited(true); if (next === "tasks") setTasksVisited(true); if (next === "shared") setSharedVisited(true); setArea(next); setDrawer(false); };
   const openImport = () => {
     showArea("settings");
     // The import section loads lazily; wait for its heading, then move focus there.
@@ -806,6 +812,7 @@ export function Notes({
         </fieldset>
         <div className="notes-sidebar-footer">
           <button type="button" className="recovery-sidebar" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}>Tasks</button>
+          <button type="button" className="recovery-sidebar" aria-current={area === "shared" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("shared")}>Shared with me</button>
           <button type="button" className="recovery-sidebar" aria-current={area === "settings" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("settings")}>Settings{recordingMeeting ? " · ● Recording" : ""}</button>
           {!remoteBlocked && <button type="button" className="recovery-sidebar" onClick={() => showRecovery('trash')}>Trash</button>}
           <div className="notes-account">
@@ -834,7 +841,7 @@ export function Notes({
           <span>Settings</span>
         </header>
         <main tabIndex={-1} className="notes-page meetings-page">
-          <Suspense fallback={<p role="status">Loading settings…</p>}><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} /></Suspense>
+          <Suspense fallback={<p role="status">Loading settings…</p>}><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} />{admin && <PeopleSettings offline={localMode} />}</Suspense>
         </main>
       </section>}
       {tasksVisited && <section className="notes-main" hidden={area !== "tasks"} aria-label="Tasks">
@@ -846,6 +853,16 @@ export function Notes({
           <Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} device={deviceTasksReady ? deviceTasks : undefined} reloadKey={tasksReload} openNote={id => meetingHost.openNote(id)} /></Suspense>
         </main>
       </section>}
+      {sharedVisited && <section className="notes-main" hidden={area !== "shared"} aria-label="Shared with me">
+        <header className="notes-top">
+          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={() => setDrawer(!drawer)}>☰</button>
+          <span>Shared with me</span>
+        </header>
+        <main tabIndex={-1} className="notes-page">
+          <Suspense fallback={<p role="status">Loading…</p>}><SharedWithMe active={area === "shared"} offline={localMode} /></Suspense>
+        </main>
+      </section>}
+      {shareOpen && note && note.revision > 0 && <Suspense fallback={null}><SharePanel noteId={note.id} noteTitle={note.title} onClose={() => setShareOpen(false)} /></Suspense>}
       <section className="notes-main" hidden={area !== "notes"}>
         <header className="notes-top">
           <button
@@ -874,6 +891,7 @@ export function Notes({
         {!remoteBlocked && !serverMissing.current && <div className="notes-navigation-slot">
           <fieldset disabled={!!profile && (device.busy || device.uncommitted() || syncBusy || dirty.current || flight.current || !!pendingPayload.current || !!conflict)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}>
+            <button onClick={() => setShareOpen(true)}>Share</button>
             <button onClick={() => showRecovery('history')}>History</button>
             <button onClick={() => showRecovery('trash-note')}>Move to trash</button>
           </NoteNavigationActions>
