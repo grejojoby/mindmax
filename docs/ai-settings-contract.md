@@ -35,6 +35,11 @@ settings show only whether a key is saved. Provider error messages keep the HTTP
 
 ## Tested
 
+The Mac app's direct FastRouter path (its own key, in the Mac's Keychain) is metered against the same budgets: after
+the Mac's confirmation the page reserves the recording's remaining audio seconds and one text request together with
+`POST /api/v1/meetings/{id}/reserve`, and the Mac sends nothing unless that succeeds (see the meeting AI contract,
+"Native bridge"). The Mac's on-device Apple engines send nothing and are not metered.
+
 Pipeline (fake provider): an exhausted budget sends nothing for transcription or minutes; every retry is reserved; a
 budget that runs out between retries stops them. PostgreSQL: atomic reservation at and over the budget, a single
 oversized request, no limit, per-workspace and per-month budgets, refused reservations not counted. Web: defaults from

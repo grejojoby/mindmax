@@ -446,6 +446,43 @@ func TestMeetingsIntegration(t *testing.T) {
 		t.Fatal("delivered results need no job")
 	}
 
+	// The Mac's direct provider path reserves audio and text together, before the Mac sends anything.
+	thisMonth := func(capability string) (units int64) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT coalesce(sum(units),0) FROM public.mindmax_ai_usage WHERE workspace_id='workspace0' AND capability=$1 AND month=(date_trunc('month', now() AT TIME ZONE 'UTC'))::date`, capability).Scan(&units); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_meeting_settings SET budget_audio_minutes=NULL, budget_text_requests=NULL WHERE workspace_id='workspace0'`); err != nil {
+		t.Fatal(err)
+	}
+	audio0, text0 := thisMonth("audio"), thisMonth("text")
+	expect(js("POST", "/"+nat+"/reserve", `{"audioSeconds":90,"textRequests":1}`, 0), 204)
+	if thisMonth("audio") != audio0+90 || thisMonth("text") != text0+1 {
+		t.Fatal("a native reservation must count audio seconds and one text request")
+	}
+	for _, body := range []string{`{"audioSeconds":-1,"textRequests":1}`, `{"audioSeconds":10,"textRequests":2}`, `{"audioSeconds":99999,"textRequests":0}`, `{"audioSeconds":1,"extra":1}`} {
+		expect(js("POST", "/"+nat+"/reserve", body, 0), 400)
+	}
+	expect(js("POST", "/"+id+"/reserve", `{"audioSeconds":1,"textRequests":0}`, 0), 409)  // not a Mac recording
+	expect(js("POST", "/"+nat+"/reserve", `{"audioSeconds":1,"textRequests":0}`, 1), 404) // another account
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_meeting_settings SET budget_text_requests=$1 WHERE workspace_id='workspace0'`, text0+1); err != nil {
+		t.Fatal(err)
+	}
+	over := js("POST", "/"+nat+"/reserve", `{"audioSeconds":30,"textRequests":1}`, 0)
+	expect(over, 409)
+	if !strings.Contains(over.Body.String(), "budget_exceeded") || !strings.Contains(over.Body.String(), "stays on this Mac") {
+		t.Fatalf("over budget: %s", over.Body.String())
+	}
+	if thisMonth("audio") != audio0+90 || thisMonth("text") != text0+1 {
+		t.Fatal("a refused native reservation must reserve nothing, audio included")
+	}
+	expect(js("POST", "/"+nat+"/reserve", `{"audioSeconds":0,"textRequests":0}`, 0), 204) // nothing left to send
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_meeting_settings SET budget_text_requests=NULL WHERE workspace_id='workspace0'`); err != nil {
+		t.Fatal(err)
+	}
+
 	// Unsupported audio is refused at finalize and stays unprocessed.
 	bad := "22222222-2222-4222-8222-222222222222"
 	expect(js("POST", "", `{"id":"`+bad+`","title":"Playlist","source":"upload","noteId":"`+noteA+`"}`, 0), 201)

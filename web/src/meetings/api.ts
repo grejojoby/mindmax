@@ -132,6 +132,10 @@ export const meetingsApi = (fetcher: typeof fetch = fetch) => ({
   async results(id: string, payload: NativeResults): Promise<Meeting> {
     return meetingOf(await call(`${base}/${id}/results`, json('POST', payload), fetcher));
   },
+  /** Counts what the Mac is about to send to its own provider against this workspace's AI budgets, all or nothing. */
+  async reserve(id: string, usage: { audioSeconds: number; textRequests: number }): Promise<void> {
+    await call(`${base}/${id}/reserve`, json('POST', usage), fetcher);
+  },
   async get(id: string, signal?: AbortSignal): Promise<Meeting> {
     return meetingOf(await call(`${base}/${id}`, { headers: { Accept: 'application/json' } }, fetcher, signal));
   },

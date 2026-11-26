@@ -67,6 +67,7 @@ func (h *Handler) Routes(session, fileSession func(http.Handler) http.Handler) h
 	mux.Handle("POST /api/v1/meetings/{id}/finalize", session(principal(h.finalize)))
 	mux.Handle("POST /api/v1/meetings/{id}/process", session(principal(h.process)))
 	mux.Handle("POST /api/v1/meetings/{id}/minutes", session(principal(h.minutes)))
+	mux.Handle("POST /api/v1/meetings/{id}/reserve", session(principal(h.reserveNative)))
 	mux.HandleFunc("/api/v1/meetings", methodNotAllowed)
 	mux.HandleFunc("/api/v1/meetings/", func(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not_found", "Not found.")

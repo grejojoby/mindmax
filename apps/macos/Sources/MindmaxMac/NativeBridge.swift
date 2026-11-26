@@ -19,6 +19,9 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var paused = false
     private var timer: Timer?
     private var processing = false
+    /// The meeting whose FastRouter send the user confirmed in `process.prepare`. The page reserves the usage on the
+    /// server in between; `process` with FastRouter refuses any other meeting, so nothing is sent unreserved.
+    private var prepared: String?
 
     init(model: AppModel) { self.model = model }
 
@@ -59,6 +62,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "record.pause": return setPaused(true)
         case "record.resume": return setPaused(false)
         case "record.stop": return stop()
+        case "process.prepare": return prepare(body)
         case "process": return await process(body)
         default: return ["error": "unknown-command"]
         }
@@ -127,15 +131,9 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
             let generator: any MinutesGenerator
             var locale = Locale(identifier: spoken)
             if engine == "fastrouter" {
-                guard model.settings.stored.audioConsent, model.settings.stored.textConsent else { return ["error": "consent-off"] }
+                guard prepared == id else { return ["error": "not-prepared"] }
+                prepared = nil
                 let client = try model.settings.client()
-                _ = try client.validate(model: client.config.transcriptionModel)
-                _ = try client.validate(model: client.config.summaryModel)
-                let host = URL(string: client.config.baseURL)?.host ?? "FastRouter"
-                guard confirm("Send this meeting to FastRouter?",
-                              "About \(Int(meeting.duration / 60) + 1) min of audio, then its transcript, go to \(host) using \(client.config.transcriptionModel) and \(client.config.summaryModel). Language: \(client.config.language ?? "auto-detect").") else {
-                    return ["error": "cancelled"]
-                }
                 transcriber = FastRouterTranscriber(client: client, workDirectory: model.store.directory(for: id))
                 generator = FastRouterMinutes(client: client)
                 locale = Locale(identifier: client.config.language ?? "auto")
@@ -156,6 +154,33 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
             meeting = try await Pipeline.generateMinutes(meeting, store: model.store, with: generator, outputLanguage: language)
             guard let payload = ResultPayload(meeting) else { return ["error": "no-result"] }
             return try payload.jsonObject() as? [String: Any] ?? ["error": "no-result"]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    /// FastRouter only: checks consent and models, asks the user, and reports what will be sent so the page can
+    /// reserve it against the server's budgets before calling `process`.
+    private func prepare(_ body: [String: Any]) -> [String: Any] {
+        guard !processing else { return ["error": "busy"] }
+        guard let raw = body["meetingId"] as? String, let id = MeetingID.canonical(raw),
+              let meeting = try? model.store.load(id: id), !meeting.chunks.isEmpty else { return ["error": "no-audio"] }
+        prepared = nil
+        guard model.settings.stored.audioConsent, model.settings.stored.textConsent else { return ["error": "consent-off"] }
+        do {
+            let client = try model.settings.client()
+            _ = try client.validate(model: client.config.transcriptionModel)
+            _ = try client.validate(model: client.config.summaryModel)
+            let transcriber = FastRouterTranscriber(client: client, workDirectory: model.store.directory(for: id))
+            let needsAudio = meeting.transcript?.provider != transcriber.providerName
+            let host = URL(string: client.config.baseURL)?.host ?? "FastRouter"
+            let what = needsAudio ? "About \(Int(meeting.duration / 60) + 1) min of audio, then its transcript, go" : "The transcript goes"
+            guard confirm("Send this meeting to FastRouter?",
+                          "\(what) to \(host) using \(needsAudio ? client.config.transcriptionModel + " and " : "")\(client.config.summaryModel). Language: \(client.config.language ?? "auto-detect").") else {
+                return ["error": "cancelled"]
+            }
+            prepared = id
+            return ["audioSeconds": needsAudio ? Int(meeting.duration.rounded(.up)) : 0, "textRequests": 1]
         } catch {
             return ["error": error.localizedDescription]
         }

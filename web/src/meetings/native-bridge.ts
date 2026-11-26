@@ -26,6 +26,7 @@ export function nativeMessage(code: string): string {
   if (code === 'not-recording') return 'The Mac app is not recording.';
   if (code === 'no-audio') return 'The Mac app has no recording for this meeting.';
   if (code === 'busy') return 'The Mac app is busy. Try again in a moment.';
+  if (code === 'not-prepared' || code === 'unknown-command') return 'This version of the Mac app cannot check AI budgets before sending to FastRouter. Update the Mac app, or choose Apple on this Mac.';
   return `The Mac app could not finish this step (${code.replace(/[^\w .:-]/g, '').slice(0, 80) || 'unknown'}). Your recording stays on this Mac.`;
 }
 
@@ -88,6 +89,16 @@ export class NativeBridge {
     const r = await this.call('record.stop');
     if (!isObject(r) || typeof r.durationSeconds !== 'number' || typeof r.chunks !== 'number') throw new NativeError('bad-reply');
     return { durationSeconds: r.durationSeconds, chunks: r.chunks };
+  }
+  /**
+   * FastRouter only: the Mac checks its consent and asks the user, then reports what it will send so the page can
+   * reserve it against the server's budgets before `process`.
+   */
+  async prepare(meetingId: string): Promise<{ audioSeconds: number; textRequests: number }> {
+    const r = await this.call('process.prepare', { meetingId });
+    const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+    if (!isObject(r) || !whole(r.audioSeconds) || !whole(r.textRequests)) throw new NativeError('bad-reply');
+    return { audioSeconds: r.audioSeconds, textRequests: r.textRequests };
   }
   /** Runs transcription and minutes on the Mac. The result is handed to the page to deliver. */
   async process(args: { meetingId: string; engine: NativeEngine; spokenLocale: string; outputLanguage: 'English' | 'Hindi' | 'Hinglish' }): Promise<NativeResult> {

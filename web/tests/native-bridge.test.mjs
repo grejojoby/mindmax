@@ -77,16 +77,40 @@ test('processing asks the Mac, then delivers exactly what it returned to /result
 });
 test('a failed or malformed native process delivers nothing', async () => {
   let delivered = 0;
-  const api = { results: async () => { delivered++; } };
+  const api = { results: async () => { delivered++; }, reserve: async () => {} };
   for (const reply of [{ error: 'cancelled' }, { nope: true }, null]) {
     const bridge = new NativeBridge({ postMessage: async () => reply });
     await assert.rejects(processNativeMeeting(bridge, api, { meetingId: 'm', engine: 'fastrouter', spokenLocale: 'auto', outputLanguage: 'en' }));
+    await assert.rejects(processNativeMeeting(bridge, api, { meetingId: 'm', engine: 'apple', spokenLocale: 'auto', outputLanguage: 'en' }));
   }
   assert.equal(delivered, 0);
   const transcriptOnly = new NativeBridge({ postMessage: async () => ({ transcript: { segments: [] } }) });
   let payload;
   await processNativeMeeting(transcriptOnly, { results: async (_id, p) => { payload = p; } }, { meetingId: 'm', engine: 'apple', spokenLocale: 'auto', outputLanguage: 'en' });
   assert.deepEqual(payload, { transcript: { segments: [] }, minutes: null }, 'explicit null is passed through');
+});
+test('FastRouter is confirmed on the Mac, reserved on the server, then sent; a refusal at either step sends nothing', async () => {
+  const transcript = { segments: [] };
+  const f = fake({ 'process.prepare': { audioSeconds: 125, textRequests: 1 }, process: { transcript, minutes: null } });
+  const { bridge } = await NativeBridge.detect({ webkit: { messageHandlers: { mindmaxNative: { postMessage: async m => m.cmd === 'capabilities' ? caps : f.host.webkit.messageHandlers.mindmaxNative.postMessage(m) } } } });
+  const steps = [];
+  const api = { reserve: async (id, usage) => { steps.push(['reserve', id, usage]); }, results: async () => ({ status: 'ready' }) };
+  await processNativeMeeting(bridge, api, { meetingId: 'm1', engine: 'fastrouter', spokenLocale: 'auto', outputLanguage: 'en' });
+  assert.deepEqual(f.calls.map(c => c.cmd), ['process.prepare', 'process']);
+  assert.deepEqual(steps, [['reserve', 'm1', { audioSeconds: 125, textRequests: 1 }]]);
+
+  const over = fake({ 'process.prepare': { audioSeconds: 10, textRequests: 1 }, process: { transcript, minutes: null } });
+  await assert.rejects(processNativeMeeting(new NativeBridge(over.host.webkit.messageHandlers.mindmaxNative), { reserve: async () => { throw new Error('budget_exceeded'); }, results: async () => assert.fail('nothing to deliver') }, { meetingId: 'm1', engine: 'fastrouter', spokenLocale: 'auto', outputLanguage: 'en' }), /budget_exceeded/);
+  assert.deepEqual(over.calls.map(c => c.cmd), ['process.prepare'], 'nothing is sent when the reservation is refused');
+
+  for (const reply of [{ error: 'cancelled' }, { error: 'unknown-command' }, { audioSeconds: -1, textRequests: 1 }, { audioSeconds: 1.5, textRequests: 1 }]) {
+    const g = fake({ 'process.prepare': reply, process: { transcript } });
+    let reserved = 0;
+    await assert.rejects(processNativeMeeting(new NativeBridge(g.host.webkit.messageHandlers.mindmaxNative), { reserve: async () => { reserved++; }, results: async () => {} }, { meetingId: 'm1', engine: 'fastrouter', spokenLocale: 'auto', outputLanguage: 'en' }));
+    assert.equal(reserved, 0);
+    assert.deepEqual(g.calls.map(c => c.cmd), ['process.prepare']);
+  }
+  assert.match(nativeMessage('unknown-command'), /Update the Mac app/);
 });
 test('record.status restores the UI after a reload, and an older app reads as idle', async () => {
   const live = new NativeBridge({ postMessage: async () => ({ state: 'paused', meetingId: 'm1', seconds: 42 }) });
@@ -96,7 +120,7 @@ test('record.status restores the UI after a reload, and an older app reads as id
   }
 });
 test('native error codes from the contract have plain messages', () => {
-  for (const code of ['consent-off', 'cancelled', 'already-recording', 'not-recording', 'no-audio', 'busy', 'permission-denied']) assert.doesNotMatch(nativeMessage(code), /could not finish this step/);
+  for (const code of ['consent-off', 'not-prepared', 'cancelled', 'already-recording', 'not-recording', 'no-audio', 'busy', 'permission-denied']) assert.doesNotMatch(nativeMessage(code), /could not finish this step/);
 });
 test('default meeting title is "Meeting <local date time>"', () => {
   assert.equal(defaultMeetingTitle(new Date(2026, 10, 23, 9, 5)), 'Meeting 2026-11-23 09:05');

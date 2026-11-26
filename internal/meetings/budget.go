@@ -9,8 +9,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"strings"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -48,26 +51,89 @@ func budgetExceeded(capability string) error {
 
 // Reserve atomically adds units to this month's usage if the result stays within the budget.
 func (m dbMeter) Reserve(ctx context.Context, capability string, units int64) error {
-	if units < 0 {
-		units = 0
-	}
-	budget := m.budgets[capability]
-	if budget != nil && units > *budget {
-		return budgetExceeded(capability)
-	}
 	now := time.Now
 	if m.now != nil {
 		now = m.now
 	}
+	return reserveIn(ctx, m.pool, m.workspace, monthOf(now()), capability, units, m.budgets[capability])
+}
+
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// reserveIn is the one atomic reservation, usable inside a transaction so that several capabilities are reserved
+// together or not at all.
+func reserveIn(ctx context.Context, q rowQuerier, workspace string, month time.Time, capability string, units int64, budget *int64) error {
+	if units < 0 {
+		units = 0
+	}
+	if budget != nil && units > *budget {
+		return budgetExceeded(capability)
+	}
 	var total int64
-	err := m.pool.QueryRow(ctx, `INSERT INTO public.mindmax_ai_usage AS u(workspace_id,month,capability,units,requests) VALUES($1,$2,$3,$4,1)
+	err := q.QueryRow(ctx, `INSERT INTO public.mindmax_ai_usage AS u(workspace_id,month,capability,units,requests) VALUES($1,$2,$3,$4,1)
 		ON CONFLICT(workspace_id,month,capability) DO UPDATE SET units=u.units+EXCLUDED.units, requests=u.requests+1
 		WHERE $5::bigint IS NULL OR u.units+EXCLUDED.units <= $5::bigint
-		RETURNING units`, m.workspace, monthOf(now()), capability, units, budget).Scan(&total)
+		RETURNING units`, workspace, month, capability, units, budget).Scan(&total)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return budgetExceeded(capability)
 	}
 	return err
+}
+
+// reserveNative counts a request the Mac app is about to send to its own provider (FastRouter) against this
+// workspace's budgets. The page calls it after the Mac's own confirmation and before the Mac sends anything; audio
+// (seconds still to transcribe) and text (the minutes request) are reserved together or not at all.
+func (h *Handler) reserveNative(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		AudioSeconds int64 `json:"audioSeconds"`
+		TextRequests int64 `json:"textRequests"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.AudioSeconds < 0 || in.AudioSeconds > 2*MaxDurationSecs || in.TextRequests < 0 || in.TextRequests > 1 {
+		fail(w, 400, "invalid", "Invalid request.")
+		return
+	}
+	m, s, ok := h.meetingOr(w, r, p)
+	if !ok {
+		return
+	}
+	if m.Source != "native" {
+		fail(w, 409, "not_native", "Only meetings recorded by the Mac app are processed there.")
+		return
+	}
+	tx, err := h.pool.Begin(r.Context())
+	if err != nil {
+		fail(w, 503, "unavailable", "")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	month := monthOf(time.Now())
+	for _, c := range []struct {
+		capability string
+		units      int64
+	}{{"audio", in.AudioSeconds}, {"text", in.TextRequests}} {
+		if c.units == 0 {
+			continue
+		}
+		if err := reserveIn(r.Context(), tx, p.WorkspaceID, month, c.capability, c.units, s.budget(c.capability)); err != nil {
+			var je *jobError
+			if errors.As(err, &je) {
+				fail(w, 409, je.code, strings.Replace(je.message, "Nothing more was sent; the audio and notes are kept.", "Nothing was sent; the recording stays on this Mac.", 1))
+				return
+			}
+			fail(w, 503, "unavailable", "")
+			return
+		}
+	}
+	if tx.Commit(r.Context()) != nil {
+		fail(w, 503, "unavailable", "")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // usageThisMonth lists every capability with its use and budget.
