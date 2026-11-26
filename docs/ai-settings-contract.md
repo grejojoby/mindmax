@@ -9,6 +9,7 @@
 |---|---|---|---|
 | Audio | Meeting audio slices, for transcripts | "Send audio" | Transcription model |
 | Transcript text | A transcript, for minutes | "Send transcript text" | Summary model |
+| Ask AI | The ticked notes' passages and the question (P3.5) | "Send the notes you tick … Ask AI" | Summary model |
 | Embeddings | Note text (P3.3 indexing) and the query when you choose "Also search by meaning" (P3.4) | "Send note text … embeddings" | Embedding model |
 
 Each permission covers only its own data. Models must be explicit IDs (no automatic routing). There is **no fallback**:

@@ -8,7 +8,7 @@ const settings = { baseUrl: 'https://api.fastrouter.ai/api/v1', providerHost: 'a
 const reply = (body, status = 200) => async () => Response.json(body, { status });
 
 test('settings responses never need a key and reject malformed bodies', async () => {
-  assert.deepEqual(await meetingsApi(reply(settings)).settings(), { ...settings, embeddingModel: '', consentEmbeddings: false, budgetAudioMinutes: null, budgetTextRequests: null, budgetEmbeddingChars: null, usage: [] });
+  assert.deepEqual(await meetingsApi(reply(settings)).settings(), { ...settings, embeddingModel: '', consentEmbeddings: false, consentAsk: false, budgetAudioMinutes: null, budgetTextRequests: null, budgetEmbeddingChars: null, usage: [] });
   await assert.rejects(meetingsApi(reply({ ...settings, consentAudio: 'yes' })).settings(), /read the server response/);
   assert.ok(!('apiKey' in settings));
 });

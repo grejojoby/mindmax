@@ -1,4 +1,5 @@
 import { segments, type Meaning, type SearchResult } from './api.ts';
+import { AskPanel } from '../answers/AskPanel';
 import './search.css';
 
 /** The results of a search (docs/design/search-storyboard.md). */
@@ -7,6 +8,7 @@ export function SearchResults({ query, results, loading, error, offline, open, m
   open: (r: SearchResult) => void;
   meaning?: Meaning; searchByMeaning?: () => void;
 }) {
+  const openSource = (s: { noteId: string; shareId?: string; title: string }) => open({ noteId: s.noteId, shareId: s.shareId, title: s.title, snippet: '', updatedAt: '', ownerName: results.find(r => r.noteId === s.noteId)?.ownerName });
   return <div className="sr">
     <h1 className="sr-title">Search</h1>
     <p role="status" className="sr-status">{loading ? 'Searching…' : error ? '' : query.trim() ? `${results.length === 30 ? '30+' : results.length} ${results.length === 1 ? 'result' : 'results'}${offline ? ' in notes saved on this device' : ''}` : 'Type to search your notes and notes shared with you.'}</p>
@@ -14,6 +16,7 @@ export function SearchResults({ query, results, loading, error, offline, open, m
     {!offline && query.trim() && searchByMeaning && !meaning && <p><button type="button" className="sr-meaning" onClick={searchByMeaning} disabled={loading}>Also search by meaning</button> <span className="sr-hint">Finds related notes in other words or languages. Sends your query to the embedding provider.</span></p>}
     {meaning && meaning.status !== 'used' && <p role="status" className="sr-hint">{meaning.reason}</p>}
     {meaning?.status === 'used' && <p role="status" className="sr-hint">Including notes related by meaning.</p>}
+    {!offline && !loading && <AskPanel query={query} results={results} openSource={openSource} />}
     <ol className="sr-list">
       {results.map(r => <li key={(r.shareId ?? '') + r.noteId}>
         <button type="button" className="sr-item" onClick={() => open(r)}>

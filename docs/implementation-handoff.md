@@ -99,10 +99,15 @@ just been rerun, every platform is qualified, or the app is production-ready.
   fixture, a real Notion export, a hosted Git repository, and the Mac app passes. Permanent deletion and purge
   tombstones are the separate recovery follow-up R1.1 (needs reviewed mockups first).
 
+- **Phase 3 status (26 November 2026).** Built and tested, all **unchecked** pending real-model evaluation and scale
+  measurements: keyword search (P3.2), AI permissions and monthly budgets (P3.1), the semantic index (P3.3), on-request
+  meaning search merged with keyword results (P3.4) and Ask AI with citations (P3.5). See the
+  [search](search-contract.md), [AI settings](ai-settings-contract.md), [semantic index](semantic-index-contract.md),
+  [hybrid search](hybrid-search-contract.md) and [Ask AI](ask-contract.md) contracts.
+
 ## What is not implemented yet
 
-Meeting speaker labels and quality qualification, AI search and
-answers, provider settings, agent proposals, permanent deletion, and dedicated Projects are roadmap work. Evaluation prototypes and
+Meeting speaker labels and quality qualification, real-model evaluation of search and answers, agent proposals, permanent deletion, and dedicated Projects are roadmap work. Evaluation prototypes and
 research are not application features. Consumer Claude, Codex/ChatGPT, and Cursor
 subscriptions must use supported provider-approved integration routes; API-key
 support alone is not subscription support. Never scrape consumer tokens or claim a

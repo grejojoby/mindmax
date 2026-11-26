@@ -20,7 +20,7 @@ export type Settings = {
   baseUrl: string; providerHost: string; keyConfigured: boolean; transcriptionModel: string; summaryModel: string; language: string;
   consentAudio: boolean; consentText: boolean; encryptionAvailable: boolean; audioToolAvailable: boolean;
   // P3.1: embeddings consent, monthly budgets (null: no limit) and this month's usage.
-  embeddingModel: string; consentEmbeddings: boolean;
+  embeddingModel: string; consentEmbeddings: boolean; consentAsk: boolean;
   budgetAudioMinutes: number | null; budgetTextRequests: number | null; budgetEmbeddingChars: number | null;
   usage: Usage[];
 };
@@ -36,7 +36,7 @@ export function budgetValue(v: string): number | null | undefined {
 /** Fills the P3.1 fields an older server does not send. */
 export function withDefaults(s: Settings): Settings {
   const v = s as Partial<Settings> & Settings;
-  return { ...s, embeddingModel: typeof v.embeddingModel === 'string' ? v.embeddingModel : '', consentEmbeddings: v.consentEmbeddings === true,
+  return { ...s, embeddingModel: typeof v.embeddingModel === 'string' ? v.embeddingModel : '', consentEmbeddings: v.consentEmbeddings === true, consentAsk: v.consentAsk === true,
     budgetAudioMinutes: nullableNumber(v.budgetAudioMinutes), budgetTextRequests: nullableNumber(v.budgetTextRequests), budgetEmbeddingChars: nullableNumber(v.budgetEmbeddingChars),
     usage: Array.isArray(v.usage) ? v.usage.filter(u => object(u) && typeof u.units === 'number') : [] };
 }

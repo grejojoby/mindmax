@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/answers"
 	"github.com/grejojoby/mindmax/internal/app"
 	"github.com/grejojoby/mindmax/internal/attachments"
 	"github.com/grejojoby/mindmax/internal/database"
@@ -172,6 +173,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	exportRoutes := api.RequireFileSession(&export.Handler{Exporter: exporter})
 	apiRoutes.Handle("/api/v1/exports/markdown", exportRoutes)
 	apiRoutes.Handle("/api/v1/exports/native", exportRoutes)
+	apiRoutes.Handle("/api/v1/ask", api.RequireSession(&answers.Handler{Pool: store.IdentityPool(), Config: meetingHandler.AskConfig, Chat: meetingHandler.Chat}))
 	retriever := &semantic.Retriever{Pool: store.IdentityPool(), Config: meetingHandler.EmbeddingConfig, Embed: meetingHandler.Embed}
 	apiRoutes.Handle("/api/v1/search", api.RequireSession(&search.Handler{Pool: store.IdentityPool(), Meaning: retriever.Search}))
 	shares := &sharing.Handler{Pool: store.IdentityPool(), Blob: fileHandler.OpenBlob}

@@ -141,3 +141,34 @@ func ErrorCode(err error) string {
 
 // Failure makes a job failure with a stable code, for other packages' tests and callers.
 func Failure(code, message string) error { return failure(code, message) }
+
+// AskConfig returns the chat (summary) model configuration for Ask AI, metered against the text budget. It fails
+// with consent_required or not_configured, sending nothing, unless Ask AI is allowed and a summary model and key are set.
+func (h *Handler) AskConfig(ctx context.Context, workspace string) (ProviderConfig, error) {
+	s, err := h.loadSettings(ctx, workspace)
+	if err != nil {
+		return ProviderConfig{}, err
+	}
+	switch {
+	case !s.ConsentAsk:
+		return ProviderConfig{}, failure("consent_required", "Ask AI is off. Allow sending selected notes for Ask AI in AI settings. Nothing was sent.")
+	case s.SummaryModel == "" || len(s.KeyCiphertext) == 0:
+		return ProviderConfig{}, failure("not_configured", "Set a summary model and an API key in AI settings. Nothing was sent.")
+	case h.sealer == nil:
+		return ProviderConfig{}, failure("not_configured", "The server has no encryption secret to read the provider key. Set MINDMAX_SECRET_KEY.")
+	}
+	key, err := h.sealer.Open(s.KeyCiphertext, []byte(workspace))
+	if err != nil {
+		return ProviderConfig{}, failure("not_configured", "The saved provider key cannot be read. Save it again in AI settings.")
+	}
+	meter := dbMeter{pool: h.pool, workspace: workspace, budgets: map[string]*int64{"text": s.budget("text")}}
+	return ProviderConfig{BaseURL: s.BaseURL, Key: string(key), Model: s.SummaryModel, Meter: meter}, nil
+}
+
+// Chat reserves one text request against the budget, then asks the chat model.
+func (h *Handler) Chat(ctx context.Context, cfg ProviderConfig, system, user string) (string, error) {
+	if err := cfg.reserve(ctx, "text", 1); err != nil {
+		return "", err
+	}
+	return h.provider.Chat(ctx, cfg, system, user)
+}

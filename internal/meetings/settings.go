@@ -26,6 +26,7 @@ type settingsRow struct {
 	ConsentText        bool
 	EmbeddingModel     string
 	ConsentEmbeddings  bool
+	ConsentAsk         bool
 	// Monthly budgets; nil means no limit.
 	BudgetAudioMinutes   *int32
 	BudgetTextRequests   *int32
@@ -54,8 +55,8 @@ func defaultSettings() settingsRow {
 
 func (h *Handler) loadSettings(ctx context.Context, workspace string) (settingsRow, error) {
 	s := defaultSettings()
-	err := h.pool.QueryRow(ctx, `SELECT base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars FROM public.mindmax_meeting_settings WHERE workspace_id=$1`, workspace).
-		Scan(&s.BaseURL, &s.KeyCiphertext, &s.TranscriptionModel, &s.SummaryModel, &s.Language, &s.ConsentAudio, &s.ConsentText, &s.EmbeddingModel, &s.ConsentEmbeddings, &s.BudgetAudioMinutes, &s.BudgetTextRequests, &s.BudgetEmbeddingChars)
+	err := h.pool.QueryRow(ctx, `SELECT base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask FROM public.mindmax_meeting_settings WHERE workspace_id=$1`, workspace).
+		Scan(&s.BaseURL, &s.KeyCiphertext, &s.TranscriptionModel, &s.SummaryModel, &s.Language, &s.ConsentAudio, &s.ConsentText, &s.EmbeddingModel, &s.ConsentEmbeddings, &s.BudgetAudioMinutes, &s.BudgetTextRequests, &s.BudgetEmbeddingChars, &s.ConsentAsk)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultSettings(), nil
 	}
@@ -96,6 +97,7 @@ type SettingsView struct {
 	AudioToolAvailable   bool    `json:"audioToolAvailable"`
 	EmbeddingModel       string  `json:"embeddingModel"`
 	ConsentEmbeddings    bool    `json:"consentEmbeddings"`
+	ConsentAsk           bool    `json:"consentAsk"`
 	BudgetAudioMinutes   *int32  `json:"budgetAudioMinutes"`
 	BudgetTextRequests   *int32  `json:"budgetTextRequests"`
 	BudgetEmbeddingChars *int64  `json:"budgetEmbeddingChars"`
@@ -112,7 +114,7 @@ func (h *Handler) settingsView(s settingsRow) SettingsView {
 		TranscriptionModel: s.TranscriptionModel, SummaryModel: s.SummaryModel, Language: s.Language,
 		ConsentAudio: s.ConsentAudio, ConsentText: s.ConsentText,
 		EncryptionAvailable: h.sealer != nil, AudioToolAvailable: h.audio.Available(),
-		EmbeddingModel: s.EmbeddingModel, ConsentEmbeddings: s.ConsentEmbeddings,
+		EmbeddingModel: s.EmbeddingModel, ConsentEmbeddings: s.ConsentEmbeddings, ConsentAsk: s.ConsentAsk,
 		BudgetAudioMinutes: s.BudgetAudioMinutes, BudgetTextRequests: s.BudgetTextRequests, BudgetEmbeddingChars: s.BudgetEmbeddingChars,
 		Usage: []Usage{},
 	}
@@ -147,6 +149,7 @@ type settingsInput struct {
 	ClearAPIKey          bool    `json:"clearApiKey"`
 	EmbeddingModel       string  `json:"embeddingModel"`
 	ConsentEmbeddings    bool    `json:"consentEmbeddings"`
+	ConsentAsk           bool    `json:"consentAsk"`
 	BudgetAudioMinutes   *int32  `json:"budgetAudioMinutes"`
 	BudgetTextRequests   *int32  `json:"budgetTextRequests"`
 	BudgetEmbeddingChars *int64  `json:"budgetEmbeddingChars"`
@@ -234,10 +237,10 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 			return
 		}
 	}
-	_, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meeting_settings(workspace_id,base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,updated_by,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars)
-		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 WHERE EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$9 AND workspace_id=$1 AND role='owner')
-		ON CONFLICT(workspace_id) DO UPDATE SET base_url=$2,api_key_ciphertext=$3,transcription_model=$4,summary_model=$5,language=$6,consent_audio=$7,consent_text=$8,updated_by=$9,embedding_model=$10,consent_embeddings=$11,budget_audio_minutes=$12,budget_text_requests=$13,budget_embedding_chars=$14,updated_at=CURRENT_TIMESTAMP`,
-		p.WorkspaceID, base, cipher, tm, sm, lang, in.ConsentAudio, in.ConsentText, p.UserID, em, in.ConsentEmbeddings, in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars)
+	_, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meeting_settings(workspace_id,base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,updated_by,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask)
+		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15 WHERE EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$9 AND workspace_id=$1 AND role='owner')
+		ON CONFLICT(workspace_id) DO UPDATE SET base_url=$2,api_key_ciphertext=$3,transcription_model=$4,summary_model=$5,language=$6,consent_audio=$7,consent_text=$8,updated_by=$9,embedding_model=$10,consent_embeddings=$11,budget_audio_minutes=$12,budget_text_requests=$13,budget_embedding_chars=$14,consent_ask=$15,updated_at=CURRENT_TIMESTAMP`,
+		p.WorkspaceID, base, cipher, tm, sm, lang, in.ConsentAudio, in.ConsentText, p.UserID, em, in.ConsentEmbeddings, in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars, in.ConsentAsk)
 	if err != nil {
 		fail(w, 503, "unavailable", "")
 		return
@@ -252,7 +255,7 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 			return
 		}
 	}
-	current.EmbeddingModel, current.ConsentEmbeddings = em, in.ConsentEmbeddings
+	current.EmbeddingModel, current.ConsentEmbeddings, current.ConsentAsk = em, in.ConsentEmbeddings, in.ConsentAsk
 	current.BudgetAudioMinutes, current.BudgetTextRequests, current.BudgetEmbeddingChars = in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars
 	v := h.settingsView(current)
 	if v.Usage, err = h.usageThisMonth(r.Context(), p.WorkspaceID, current); err != nil {

@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { ApiError, budgetValue, type MeetingsApi, type Settings } from './api.ts';
 
 type Form = { baseUrl: string; transcriptionModel: string; summaryModel: string; language: string; consentAudio: boolean; consentText: boolean;
-  embeddingModel: string; consentEmbeddings: boolean; budgetAudioMinutes: string; budgetTextRequests: string; budgetEmbeddingChars: string };
+  embeddingModel: string; consentEmbeddings: boolean; consentAsk: boolean; budgetAudioMinutes: string; budgetTextRequests: string; budgetEmbeddingChars: string };
 const str = (n: number | null) => n === null ? '' : String(n);
 const toForm = (s: Settings): Form => ({ baseUrl: s.baseUrl, transcriptionModel: s.transcriptionModel, summaryModel: s.summaryModel, language: s.language, consentAudio: s.consentAudio, consentText: s.consentText,
-  embeddingModel: s.embeddingModel, consentEmbeddings: s.consentEmbeddings, budgetAudioMinutes: str(s.budgetAudioMinutes), budgetTextRequests: str(s.budgetTextRequests), budgetEmbeddingChars: str(s.budgetEmbeddingChars) });
+  embeddingModel: s.embeddingModel, consentEmbeddings: s.consentEmbeddings, consentAsk: s.consentAsk, budgetAudioMinutes: str(s.budgetAudioMinutes), budgetTextRequests: str(s.budgetTextRequests), budgetEmbeddingChars: str(s.budgetEmbeddingChars) });
 const usageLine = (u: Settings['usage'][number]) => {
   const used = u.capability === 'audio' ? `${Math.ceil(u.units / 60)} min` : u.capability === 'text' ? `${u.units} requests` : `${u.units.toLocaleString()} characters`;
   const cap = u.budget === null ? 'no limit' : u.capability === 'audio' ? `${Math.round(u.budget / 60)} min` : u.capability === 'text' ? `${u.budget} requests` : `${u.budget.toLocaleString()} characters`;
@@ -83,6 +83,8 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
         <span>Send transcript text to the provider (needed for minutes). This does not allow sending audio.</span></label>
       <label className="mt-check"><input type="checkbox" checked={form.consentEmbeddings} onChange={e => set('consentEmbeddings', e.target.checked)} />
         <span>Send note text, and the queries you search by meaning, to the provider to build embeddings for meaning-based search. This does not allow sending audio or transcripts for minutes.</span></label>
+      <label className="mt-check"><input type="checkbox" checked={form.consentAsk} onChange={e => set('consentAsk', e.target.checked)} />
+        <span>Send the notes you tick, and your question, to the summary model when you use Ask AI. Nothing is sent until you press Ask.</span></label>
       <p className="mt-hint">All are off by default. Each permission covers only its own kind of data, and Mindmax never falls back to another provider or model. Mindmax does not verify the provider's routing or data retention; check them with your provider.</p>
       <label htmlFor="ai-emodel">Embedding model</label>
       <input id="ai-emodel" type="text" value={form.embeddingModel} onChange={e => set('embeddingModel', e.target.value)} autoComplete="off" spellCheck={false} placeholder="Not set" />
