@@ -40,9 +40,9 @@ public struct FastRouterMinutes: MinutesGenerator {
 
     public init(client: FastRouterClient) { self.client = client }
 
-    public func generate(from transcript: Transcript, outputLanguage: String) async throws -> Minutes {
+    public func generate(from transcript: Transcript, outputLanguage: String, meetingDate: String?) async throws -> Minutes {
         let user = try MinutesParsing.user(for: transcript)
-        let reply = try await client.complete(system: MinutesParsing.system(outputLanguage: outputLanguage), user: user)
+        let reply = try await client.complete(system: MinutesParsing.system(outputLanguage: outputLanguage, meetingDate: meetingDate), user: user)
         return try MinutesParsing.parse(reply, outputLanguage: outputLanguage, provider: providerName)
     }
 }

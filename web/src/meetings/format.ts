@@ -97,9 +97,9 @@ export function validateAudioFile(file: Pick<File, 'name' | 'size'>): string {
 }
 
 export const OUTPUT_LANGUAGES = [{ value: 'en', label: 'English' }, { value: 'hi', label: 'Hindi' }, { value: 'hinglish', label: 'Hinglish' }] as const;
-export const CONCLUSION_LABEL = { decision: 'Decision', proposal: 'Proposal (not accepted)', open: 'Still open' } as const;
+export const CONCLUSION_LABEL = { decision: 'Decision', conditional: 'Conditional', rejected: 'Rejected', proposal: 'Proposal (not accepted)', open: 'Still open' } as const;
 export function groupConclusions(minutes: Minutes) {
-  return (['decision', 'proposal', 'open'] as const).map(kind => ({ kind, label: CONCLUSION_LABEL[kind], items: minutes.conclusions.filter(c => c.kind === kind) })).filter(g => g.items.length > 0);
+  return (['decision', 'conditional', 'rejected', 'proposal', 'open'] as const).map(kind => ({ kind, label: CONCLUSION_LABEL[kind], items: minutes.conclusions.filter(c => c.kind === kind) })).filter(g => g.items.length > 0);
 }
 export function provenance(meeting: Meeting): string {
   const t = meeting.transcript;

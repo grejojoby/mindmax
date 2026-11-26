@@ -17,12 +17,12 @@ enum MinutesError: LocalizedError {
 struct OnDeviceMinutes: MinutesGenerator {
     let providerName = "apple-systemlanguagemodel-ondevice"
 
-    func generate(from transcript: MindmaxCore.Transcript, outputLanguage: String) async throws -> Minutes {
+    func generate(from transcript: MindmaxCore.Transcript, outputLanguage: String, meetingDate: String?) async throws -> Minutes {
         let model = SystemLanguageModel.default
         guard case .available = model.availability else {
             throw MinutesError.modelUnavailable(String(describing: model.availability))
         }
-        let session = LanguageModelSession(model: model, instructions: MinutesParsing.system(outputLanguage: outputLanguage))
+        let session = LanguageModelSession(model: model, instructions: MinutesParsing.system(outputLanguage: outputLanguage, meetingDate: meetingDate))
         let response = try await session.respond(to: try MinutesParsing.user(for: transcript), options: GenerationOptions(temperature: 0))
         return try MinutesParsing.parse(response.content, outputLanguage: outputLanguage, provider: providerName)
     }

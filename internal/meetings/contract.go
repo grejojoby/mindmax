@@ -163,13 +163,19 @@ type SummaryPoint struct {
 type ActionItem struct {
 	Task     string   `json:"task"`
 	Owner    *string  `json:"owner"`
-	Deadline *string  `json:"deadline"`
+	Deadline *string  `json:"deadline"` // YYYY-MM-DD when unambiguous, otherwise the words used
 	Evidence []string `json:"evidence"`
+	// Review is a short reason when the owner, deadline or commitment is uncertain (P4.6).
+	Review *string `json:"review,omitempty"`
 }
 type Conclusion struct {
-	Kind     string   `json:"kind"`
+	Kind     string   `json:"kind"` // decision, conditional, rejected, proposal or open
 	Text     string   `json:"text"`
 	Evidence []string `json:"evidence"`
+	// Condition is what a conditional agreement depends on; Replaces describes an earlier outcome this one changes
+	// or reverses (P4.7).
+	Condition *string `json:"condition,omitempty"`
+	Replaces  *string `json:"replaces,omitempty"`
 }
 type Minutes struct {
 	Provider    string         `json:"provider"`
@@ -186,14 +192,22 @@ var (
 )
 
 const minutesSchema = `{"summary":[{"text":"","evidence":["s0001"]}],
- "actionItems":[{"task":"","owner":null,"deadline":null,"evidence":["s0001"]}],
- "conclusions":[{"kind":"decision|proposal|open","text":"","evidence":["s0001"]}]}`
+ "actionItems":[{"task":"","owner":null,"deadline":null,"review":null,"evidence":["s0001"]}],
+ "conclusions":[{"kind":"decision|conditional|rejected|proposal|open","text":"","condition":null,"replaces":null,"evidence":["s0001"]}]}`
 
-const minutesSystem = "You write meeting minutes from a transcript. Write all output text in %s, keeping names, numbers and negations exact. Only state what the transcript says. Never invent an owner or deadline: leave them null unless a speaker names them. Every item must cite the transcript segment ids it relies on, such as s0003. A proposal that was not accepted is kind \"proposal\", an agreed outcome is \"decision\", and anything unresolved is \"open\". Reply with one JSON object and nothing else."
+const minutesSystem = "You write meeting minutes from a transcript. Write all output text in %s, keeping names, numbers and negations exact. Only state what the transcript says.%s Every item must cite the transcript segment ids it relies on, such as s0003. " +
+	"Never invent an owner or deadline. Action items are only commitments someone accepted; a request, suggestion or hypothetical is not one unless someone agreed to it. The owner is the person who committed, who may not be the speaker; leave owner null unless the transcript makes it clear. Give deadline as YYYY-MM-DD only when the transcript fixes the date unambiguously; otherwise give the words used, such as \"next Friday\", or null. Set review to a short reason whenever the owner, the deadline or the commitment itself is uncertain; otherwise null. " +
+	"Conclusions: an agreed outcome is kind \"decision\"; an agreement that depends on something is \"conditional\", with the dependency in condition; an option that was explicitly turned down is \"rejected\"; a proposal that was neither accepted nor rejected is \"proposal\"; anything unresolved is \"open\". When a later outcome changes or reverses an earlier one, give only the later outcome, describe the earlier one in replaces, and cite both. If the meeting reached no decision, add an \"open\" conclusion that says so. Reply with one JSON object and nothing else."
+
+// meetingDateNote tells the model when the meeting happened so it can resolve relative dates.
+const meetingDateNote = " The meeting took place on %s; use it to resolve relative dates."
+
+// ConclusionKinds are the allowed conclusion kinds. decision, proposal and open are the original three.
+var ConclusionKinds = map[string]bool{"decision": true, "conditional": true, "rejected": true, "proposal": true, "open": true}
 
 // mergeSystem merges per-window minutes of a long meeting (P4.5). Later decisions replace earlier ones; evidence IDs
 // may only come from the parts.
-const mergeSystem = "You merge meeting minutes that were written separately for consecutive parts of one meeting, given in order. Write all output text in %s, keeping names, numbers and negations exact. Combine items that say the same thing into one item that keeps all of their evidence ids. When a later part changes, reverses or decides something that an earlier part proposed or decided, keep only the later outcome and say what changed. Keep anything still unresolved as kind \"open\". Do not add facts, owners or deadlines that are not in the parts. Use only evidence ids that appear in the parts. Reply with one JSON object and nothing else."
+const mergeSystem = "You merge meeting minutes that were written separately for consecutive parts of one meeting, given in order. Write all output text in %s, keeping names, numbers and negations exact. Combine items that say the same thing into one item that keeps all of their evidence ids. When a later part changes, reverses or decides something that an earlier part proposed or decided, keep only the later outcome and say what changed. Keep anything still unresolved as kind \"open\". Keep each item's owner, deadline, review, condition and replaces. Do not add facts, owners or deadlines that are not in the parts. Use only evidence ids that appear in the parts. Reply with one JSON object and nothing else."
 
 // mergeMessages builds the merge request: the schema, then the parts as JSON in meeting order.
 func mergeMessages(language string, parts []Minutes) (system, user string) {
@@ -256,8 +270,14 @@ func transcriptLength(segments []Segment) int {
 // must not become owners.
 const speakerNote = " Lines may start with an anonymous speaker label such as \"Speaker 1\"; never use such a label as an owner's name."
 
-func minutesMessages(language string, segments []Segment) (system, user string) {
-	system = fmt.Sprintf(minutesSystem, OutputLanguages[language])
+// minutesMessages builds the minutes request. meetingDate (for example "Thursday 26 November 2026, time zone
+// Asia/Kolkata") is optional.
+func minutesMessages(language string, segments []Segment, meetingDate string) (system, user string) {
+	date := ""
+	if meetingDate != "" {
+		date = fmt.Sprintf(meetingDateNote, meetingDate)
+	}
+	system = fmt.Sprintf(minutesSystem, OutputLanguages[language], date)
 	for _, s := range segments {
 		if s.Speaker != "" {
 			system += speakerNote
@@ -293,6 +313,20 @@ func parseMinutes(raw string, segments []Segment) (Minutes, error) {
 	return m, nil
 }
 
+// shortText trims an optional text field to nil when empty and reports whether it is within 500 characters.
+func shortText(v **string) bool {
+	if *v == nil {
+		return true
+	}
+	t := strings.TrimSpace(**v)
+	if t == "" {
+		*v = nil
+		return true
+	}
+	*v = &t
+	return utf8.RuneCountInString(t) <= 500
+}
+
 // validateMinutes checks that every item has text and cites existing segments.
 func validateMinutes(m *Minutes, segments []Segment) error {
 	known := make(map[string]bool, len(segments))
@@ -315,17 +349,25 @@ func validateMinutes(m *Minutes, segments []Segment) error {
 			return err
 		}
 	}
-	for _, a := range m.ActionItems {
+	for i := range m.ActionItems {
+		a := &m.ActionItems[i]
 		if err := check(a.Task, a.Evidence); err != nil {
 			return err
 		}
+		if !shortText(&a.Review) || !shortText(&a.Owner) || !shortText(&a.Deadline) {
+			return errBadOutput
+		}
 	}
-	for _, c := range m.Conclusions {
+	for i := range m.Conclusions {
+		c := &m.Conclusions[i]
 		if err := check(c.Text, c.Evidence); err != nil {
 			return err
 		}
-		if c.Kind != "decision" && c.Kind != "proposal" && c.Kind != "open" {
+		if !ConclusionKinds[c.Kind] || !shortText(&c.Condition) || !shortText(&c.Replaces) {
 			return errBadOutput
+		}
+		if c.Kind == "conditional" && c.Condition == nil {
+			return errBadOutput // a conditional agreement must say what it depends on
 		}
 	}
 	return nil

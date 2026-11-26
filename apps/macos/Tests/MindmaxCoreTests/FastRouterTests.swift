@@ -129,6 +129,24 @@ final class TextAndAudioTests: XCTestCase {
         XCTAssertTrue(SentenceTiming.segments(text: "  ", start: 0, end: 1, language: nil).isEmpty)
     }
 
+    func testMinutesContractMatchesServerAndCarriesNewFields() throws {
+        let sys = MinutesParsing.system(outputLanguage: "English", meetingDate: "Friday 27 November 2026, time zone Asia/Kolkata")
+        XCTAssertTrue(sys.contains("The meeting took place on Friday 27 November 2026, time zone Asia/Kolkata; use it to resolve relative dates."))
+        XCTAssertTrue(sys.contains("Never invent an owner or deadline.") && sys.contains("\"conditional\"") && sys.contains("Set review to a short reason"))
+        XCTAssertFalse(MinutesParsing.system(outputLanguage: "English").contains("took place"))
+        let kolkata = TimeZone(identifier: "Asia/Kolkata")!
+        XCTAssertEqual(MinutesParsing.meetingDate(Date(timeIntervalSince1970: 1_795_723_200), timeZone: kolkata), "Friday 27 November 2026, time zone Asia/Kolkata")
+        let m = try MinutesParsing.parse(#"{"summary":[],"actionItems":[{"task":"Quote","owner":null,"deadline":"next Friday","review":"relative date","evidence":["s0001"]}],"conclusions":[{"kind":"conditional","text":"Launch","condition":"security review","evidence":["s0001"]},{"kind":"rejected","text":"Agency","evidence":["s0001"]}]}"#, outputLanguage: "English", provider: "x")
+        XCTAssertEqual(m.actionItems[0].review, "relative date")
+        XCTAssertEqual(m.conclusions[0].kind, .conditional)
+        XCTAssertEqual(m.conclusions[0].condition, "security review")
+        let t = Transcript(provider: "p", locale: "en", segments: [TranscriptSegment(id: "s0001", start: 0, end: 1, text: "x")])
+        XCTAssertNoThrow(try Pipeline.validate(m, against: t))
+        var bad = m
+        bad.conclusions[0].condition = nil
+        XCTAssertThrowsError(try Pipeline.validate(bad, against: t))
+    }
+
     func testMinutesParsingToleratesProseAndRejectsGarbage() throws {
         let ok = "Here you go:\n{\"summary\":[{\"text\":\"a\",\"evidence\":[\"s0001\"]}],\"actionItems\":[],\"conclusions\":[{\"kind\":\"open\",\"text\":\"b\",\"evidence\":[\"s0001\"]}]}\nThanks"
         let m = try MinutesParsing.parse(ok, outputLanguage: "English", provider: "p")

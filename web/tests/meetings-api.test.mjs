@@ -117,3 +117,12 @@ test('transcript corrections send the revision and every line; restore sends res
   const old = await meetingsApi(reply({ meeting })).get(id);
   assert.deepEqual([old.transcriptRevision, old.transcriptEdited, old.minutesStale], [0, false, false], 'an older server reads as unedited');
 });
+test('minutes with review notes, conditions and reversals validate; malformed extras do not', () => {
+  const transcript = { provider: 'fastrouter:m', locale: 'auto', timing: 'estimated', createdAt: '2026-11-23T09:00:00Z', durationSeconds: 5, segments: [{ id: 's0001', start: 0, end: 5, text: 'Hi.' }] };
+  const minutes = { provider: 'fastrouter:m', language: 'en', createdAt: '2026-11-23T09:00:00Z', summary: [],
+    actionItems: [{ task: 't', owner: null, deadline: 'next Friday', review: 'deadline is relative', evidence: ['s0001'] }],
+    conclusions: [{ kind: 'conditional', text: 'Launch', condition: 'security review', replaces: null, evidence: ['s0001'] }, { kind: 'rejected', text: 'Agency', evidence: ['s0001'] }] };
+  assert.ok(validMeeting({ ...meeting, transcript, minutes }));
+  assert.equal(validMeeting({ ...meeting, transcript, minutes: { ...minutes, actionItems: [{ ...minutes.actionItems[0], review: 5 }] } }), false);
+  assert.equal(validMeeting({ ...meeting, transcript, minutes: { ...minutes, conclusions: [{ kind: 'maybe', text: 'x', evidence: ['s0001'] }] } }), false);
+});

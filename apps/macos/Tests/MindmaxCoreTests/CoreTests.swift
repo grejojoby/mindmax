@@ -25,7 +25,7 @@ struct FakeTranscriber: Transcriber {
 struct FakeMinutes: MinutesGenerator {
     var providerName = "fake"
     var minutes: Minutes
-    func generate(from transcript: Transcript, outputLanguage: String) async throws -> Minutes { minutes }
+    func generate(from transcript: Transcript, outputLanguage: String, meetingDate: String?) async throws -> Minutes { minutes }
 }
 
 final class StoreTests: XCTestCase {

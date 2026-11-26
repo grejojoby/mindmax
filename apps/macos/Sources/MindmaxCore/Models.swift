@@ -84,23 +84,31 @@ public struct ActionItem: Codable, Equatable, Sendable {
     public var owner: String?
     public var deadline: String?
     public var evidence: [String]
-    public init(task: String, owner: String? = nil, deadline: String? = nil, evidence: [String]) {
+    /// Why the owner, deadline or commitment needs checking (P4.6).
+    public var review: String?
+    public init(task: String, owner: String? = nil, deadline: String? = nil, evidence: [String], review: String? = nil) {
         self.task = task
         self.owner = owner
         self.deadline = deadline
         self.evidence = evidence
+        self.review = review
     }
 }
 
 public struct Conclusion: Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case decision, proposal, open }
+    public enum Kind: String, Codable, Sendable { case decision, conditional, rejected, proposal, open }
     public var kind: Kind
     public var text: String
     public var evidence: [String]
-    public init(kind: Kind, text: String, evidence: [String]) {
+    /// What a conditional agreement depends on, and the earlier outcome this one replaces (P4.7).
+    public var condition: String?
+    public var replaces: String?
+    public init(kind: Kind, text: String, evidence: [String], condition: String? = nil, replaces: String? = nil) {
         self.kind = kind
         self.text = text
         self.evidence = evidence
+        self.condition = condition
+        self.replaces = replaces
     }
 }
 

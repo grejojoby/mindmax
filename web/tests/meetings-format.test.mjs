@@ -75,3 +75,9 @@ test('speaker renames change every line, same names merge, empties are not speak
   assert.deepEqual(speakersOf(merged), ['Asha K']);
   assert.equal(renameSpeaker(lines, 'Speaker 1', 'x'.repeat(60))[0].speaker.length, 40);
 });
+test('conclusions group in order decision, conditional, rejected, proposal, open', async () => {
+  const { groupConclusions } = await import('../src/meetings/format.ts');
+  const c = (kind) => ({ kind, text: kind, evidence: ['s0001'] });
+  const groups = groupConclusions({ conclusions: [c('open'), c('rejected'), c('decision'), c('conditional')] });
+  assert.deepEqual(groups.map(g => g.label), ['Decision', 'Conditional', 'Rejected', 'Still open']);
+});

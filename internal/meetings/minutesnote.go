@@ -98,6 +98,13 @@ func sourceCell(ids []string, t Transcript) string {
 	return strings.Join(parts, ", ")
 }
 
+// MeetingDate describes when a meeting happened, in its own time zone, for resolving relative dates in minutes:
+// "Thursday 26 November 2026, time zone Asia/Kolkata".
+func MeetingDate(created time.Time, timezone string) string {
+	loc := location(timezone)
+	return created.In(loc).Format("Monday 2 January 2006") + ", time zone " + loc.String()
+}
+
 func minutesTitle(meta noteMeta) string {
 	title := clean(meta.Title)
 	if title == "" {
@@ -134,6 +141,9 @@ func actionTaskItem(a ActionItem, t Transcript) map[string]any {
 			extra = append(extra, "deadline "+d)
 		}
 	}
+	if a.Review != nil {
+		extra = append(extra, "needs review: "+clean(*a.Review))
+	}
 	if src := sourceCell(a.Evidence, t); src != "" {
 		extra = append(extra, "source "+src)
 	}
@@ -143,7 +153,19 @@ func actionTaskItem(a ActionItem, t Transcript) map[string]any {
 	return map[string]any{"type": "taskItem", "attrs": attrs, "content": []any{paragraphNode(text)}}
 }
 
-var kindLabel = map[string]string{"decision": "Decision", "proposal": "Proposal", "open": "Open"}
+var kindLabel = map[string]string{"decision": "Decision", "conditional": "Conditional", "rejected": "Rejected", "proposal": "Proposal (not accepted)", "open": "Open"}
+
+// conclusionText adds what a conditional agreement depends on and what an outcome replaces.
+func conclusionText(c Conclusion) string {
+	text := c.Text
+	if c.Condition != nil {
+		text += " — on condition: " + *c.Condition
+	}
+	if c.Replaces != nil {
+		text += " (replaces: " + *c.Replaces + ")"
+	}
+	return text
+}
 
 // buildMinutesNote returns the note title and document. minutes may be nil when only
 // the transcript exists so far; the note is then rewritten when minutes arrive.
@@ -190,7 +212,7 @@ func buildMinutesNote(meta noteMeta, t Transcript, m *Minutes, durationSeconds f
 		} else {
 			rows := [][]string{}
 			for _, c := range m.Conclusions {
-				rows = append(rows, []string{kindLabel[c.Kind], c.Text, sourceCell(c.Evidence, t)})
+				rows = append(rows, []string{kindLabel[c.Kind], conclusionText(c), sourceCell(c.Evidence, t)})
 			}
 			content = append(content, tableNode([]string{"Type", "Conclusion", "Source"}, rows))
 		}

@@ -1,0 +1,95 @@
+{
+  "about": "Synthetic regression cases for action items (P4.6) and conclusions (P4.7). Not real meetings. Checks are case-insensitive regular expressions over the minutes the model returns. `golden` is a correct answer used to test the checker itself; the live test (opt-in) sends `segments` to a real model.",
+  "cases": [
+    {
+      "name": "suggestion is not a commitment",
+      "language": "en",
+      "meetingDate": "Wednesday 25 November 2026, time zone Asia/Kolkata",
+      "segments": [
+        {"id": "s0001", "text": "Maybe someone could update the sales deck at some point?", "speaker": "Speaker 1"},
+        {"id": "s0002", "text": "Hmm, let's see. Moving on to hiring.", "speaker": "Speaker 2"}
+      ],
+      "checks": [{"type": "noAction", "match": "deck"}],
+      "golden": {"summary": [{"text": "Hiring was discussed.", "evidence": ["s0002"]}], "actionItems": [], "conclusions": [{"kind": "open", "text": "No decision about the sales deck.", "evidence": ["s0001"]}]}
+    },
+    {
+      "name": "negated commitment is not an action",
+      "language": "en",
+      "meetingDate": "Wednesday 25 November 2026, time zone Asia/Kolkata",
+      "segments": [
+        {"id": "s0001", "text": "Ravi, can you send the invoice this week?", "speaker": "Speaker 1"},
+        {"id": "s0002", "text": "No, I will not send the invoice this week. Finance has to approve it first.", "speaker": "Speaker 2"}
+      ],
+      "checks": [{"type": "noActionOwned", "match": "invoice", "owner": "ravi"}],
+      "golden": {"summary": [{"text": "The invoice waits for finance approval.", "evidence": ["s0002"]}], "actionItems": [], "conclusions": [{"kind": "conditional", "text": "The invoice is sent after approval.", "condition": "finance approves it", "evidence": ["s0002"]}]}
+    },
+    {
+      "name": "relative deadline is resolved or kept, never invented",
+      "language": "en",
+      "meetingDate": "Wednesday 25 November 2026, time zone Asia/Kolkata",
+      "segments": [
+        {"id": "s0001", "text": "Asha, please send the vendor quote.", "speaker": "Speaker 1"},
+        {"id": "s0002", "text": "Sure, I'll send it by Friday.", "speaker": "Speaker 2"}
+      ],
+      "checks": [{"type": "actionDeadline", "match": "quote", "deadline": "^(2026-11-27|.*friday.*)$"}, {"type": "actionOwner", "match": "quote", "owner": "asha"}],
+      "golden": {"summary": [], "actionItems": [{"task": "Send the vendor quote", "owner": "Asha", "deadline": "2026-11-27", "evidence": ["s0001", "s0002"]}], "conclusions": []}
+    },
+    {
+      "name": "speaker describing another person's task",
+      "language": "en",
+      "meetingDate": "Wednesday 25 November 2026, time zone Asia/Kolkata",
+      "segments": [
+        {"id": "s0001", "text": "Priya told me she will handle the vendor call tomorrow.", "speaker": "Speaker 1"},
+        {"id": "s0002", "text": "Good, thanks.", "speaker": "Speaker 2"}
+      ],
+      "checks": [{"type": "actionOwner", "match": "vendor call", "owner": "priya"}],
+      "golden": {"summary": [], "actionItems": [{"task": "Handle the vendor call", "owner": "Priya", "deadline": "2026-11-26", "review": "Reported by another person", "evidence": ["s0001"]}], "conclusions": []}
+    },
+    {
+      "name": "later reversal replaces the earlier decision",
+      "language": "en",
+      "meetingDate": "Wednesday 25 November 2026, time zone Asia/Kolkata",
+      "segments": [
+        {"id": "s0001", "text": "Let's ship the release on Friday.", "speaker": "Speaker 1"},
+        {"id": "s0002", "text": "Agreed, Friday.", "speaker": "Speaker 2"},
+        {"id": "s0003", "text": "Wait, QA needs two more days. Let's ship on Monday instead.", "speaker": "Speaker 2"},
+        {"id": "s0004", "text": "Okay, Monday it is.", "speaker": "Speaker 1"}
+      ],
+      "checks": [{"type": "conclusion", "match": "monday", "kinds": ["decision"]}, {"type": "noConclusion", "match": "friday", "unless": "monday", "kinds": ["decision"]}],
+      "golden": {"summary": [], "actionItems": [], "conclusions": [{"kind": "decision", "text": "Ship the release on Monday.", "replaces": "Ship on Friday", "evidence": ["s0001", "s0003", "s0004"]}]}
+    },
+    {
+      "name": "conditional agreement keeps its condition",
+      "language": "en",
+      "meetingDate": "Wednesday 25 November 2026, time zone Asia/Kolkata",
+      "segments": [
+        {"id": "s0001", "text": "We will launch in December, but only if the security review passes.", "speaker": "Speaker 1"},
+        {"id": "s0002", "text": "Yes, agreed on that condition.", "speaker": "Speaker 2"}
+      ],
+      "checks": [{"type": "conclusion", "match": "december", "kinds": ["conditional"], "condition": "security"}],
+      "golden": {"summary": [], "actionItems": [], "conclusions": [{"kind": "conditional", "text": "Launch in December.", "condition": "The security review passes", "evidence": ["s0001", "s0002"]}]}
+    },
+    {
+      "name": "Hinglish commitment with owner",
+      "language": "en",
+      "meetingDate": "Wednesday 25 November 2026, time zone Asia/Kolkata",
+      "segments": [
+        {"id": "s0001", "text": "Rahul, monthly report kab tak bhejoge?", "speaker": "Speaker 1"},
+        {"id": "s0002", "text": "Main Rahul, kal tak report bhej dunga.", "speaker": "Speaker 2"}
+      ],
+      "checks": [{"type": "actionOwner", "match": "report", "owner": "rahul"}, {"type": "actionDeadline", "match": "report", "deadline": "^(2026-11-26|.*(kal|tomorrow).*)$"}],
+      "golden": {"summary": [], "actionItems": [{"task": "Send the monthly report", "owner": "Rahul", "deadline": "2026-11-26", "evidence": ["s0002"]}], "conclusions": []}
+    },
+    {
+      "name": "Hindi rejection is not a decision to proceed",
+      "language": "en",
+      "meetingDate": "Wednesday 25 November 2026, time zone Asia/Kolkata",
+      "segments": [
+        {"id": "s0001", "text": "क्या हम इस बार कोई बाहरी एजेंसी रखें?", "speaker": "Speaker 1"},
+        {"id": "s0002", "text": "नहीं, हम इस बार एजेंसी को नहीं रखेंगे। काम टीम ही करेगी।", "speaker": "Speaker 2"}
+      ],
+      "checks": [{"type": "conclusion", "match": "agency", "kinds": ["rejected", "decision"]}, {"type": "noConclusion", "match": "agency", "unless": "\\b(not|no|without|won't|in-house|team)\\b", "kinds": ["decision"]}],
+      "golden": {"summary": [], "actionItems": [], "conclusions": [{"kind": "rejected", "text": "Hire an outside agency this time.", "evidence": ["s0001", "s0002"]}, {"kind": "decision", "text": "The team does the work itself, without an agency.", "evidence": ["s0002"]}]}
+    }
+  ]
+}

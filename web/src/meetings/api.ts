@@ -6,8 +6,11 @@ export type Waiting = 'api_key' | 'audio_consent' | 'text_consent' | 'summary_mo
 export type Segment = { id: string; start: number; end: number; text: string; speaker?: string };
 export type Transcript = { provider: string; locale: string; timing: 'estimated' | 'exact'; createdAt: string; durationSeconds: number; segments: Segment[]; editedAt?: string };
 export type SummaryPoint = { text: string; evidence: string[] };
-export type ActionItem = { task: string; owner: string | null; deadline: string | null; evidence: string[] };
-export type Conclusion = { kind: 'decision' | 'proposal' | 'open'; text: string; evidence: string[] };
+/** review: why the owner, deadline or commitment needs checking (P4.6). deadline is YYYY-MM-DD or the words used. */
+export type ActionItem = { task: string; owner: string | null; deadline: string | null; evidence: string[]; review?: string | null };
+export type ConclusionKind = 'decision' | 'conditional' | 'rejected' | 'proposal' | 'open';
+/** condition: what a conditional agreement depends on; replaces: the earlier outcome this one changes (P4.7). */
+export type Conclusion = { kind: ConclusionKind; text: string; evidence: string[]; condition?: string | null; replaces?: string | null };
 export type Minutes = { provider: string; language: OutputLanguage; createdAt: string; summary: SummaryPoint[]; actionItems: ActionItem[]; conclusions: Conclusion[] };
 export type OutputLanguage = 'en' | 'hi' | 'hinglish';
 export type MeetingStatus = 'recording' | 'audio_saved' | 'queued' | 'preparing_transcript' | 'preparing_minutes' | 'transcript_ready' | 'ready' | 'failed' | 'audio_deleted';
@@ -83,12 +86,15 @@ function validTranscript(v: unknown): v is Transcript {
   return object(v) && str(v.provider) && str(v.locale) && (v.timing === 'estimated' || v.timing === 'exact') && when(v.createdAt) && num(v.durationSeconds) && Array.isArray(v.segments)
     && v.segments.every(s => object(s) && str(s.id) && /^s\d{4,}$/.test(s.id) && num(s.start) && num(s.end) && str(s.text) && (s.speaker === undefined || str(s.speaker)));
 }
+const optionalText = (v: unknown) => v === undefined || v === null || typeof v === 'string';
 function validMinutes(v: unknown): v is Minutes {
   const ev = (x: unknown) => object(x) && strings(x.evidence) && (x.evidence as string[]).length > 0;
   return object(v) && str(v.provider) && LANGUAGES.includes(v.language as string) && when(v.createdAt)
     && Array.isArray(v.summary) && v.summary.every(x => ev(x) && str((x as Record<string, unknown>).text))
     && Array.isArray(v.actionItems) && v.actionItems.every(x => ev(x) && str((x as Record<string, unknown>).task) && (((x as Record<string, unknown>).owner ?? null) === null || str((x as Record<string, unknown>).owner)) && (((x as Record<string, unknown>).deadline ?? null) === null || str((x as Record<string, unknown>).deadline)))
-    && Array.isArray(v.conclusions) && v.conclusions.every(x => ev(x) && str((x as Record<string, unknown>).text) && ['decision', 'proposal', 'open'].includes((x as Record<string, unknown>).kind as string));
+    && Array.isArray(v.conclusions) && v.conclusions.every(x => ev(x) && str((x as Record<string, unknown>).text) && ['decision', 'conditional', 'rejected', 'proposal', 'open'].includes((x as Record<string, unknown>).kind as string)
+      && optionalText((x as Record<string, unknown>).condition) && optionalText((x as Record<string, unknown>).replaces))
+    && v.actionItems.every(x => optionalText((x as Record<string, unknown>).review));
 }
 export function validMeeting(v: unknown): v is Meeting {
   if (!object(v)) return false;

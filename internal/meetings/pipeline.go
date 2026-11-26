@@ -134,20 +134,20 @@ func providerMessage(err error, what string) string {
 // Minutes asks the summary model and validates the answer against the transcript. A transcript longer than one
 // request allows is summarised per window and then merged (P4.5). progress is called before each request so a job
 // lease can be extended.
-func (p *pipeline) Minutes(ctx context.Context, cfg ProviderConfig, language string, segments []Segment, progress func()) (Minutes, error) {
+func (p *pipeline) Minutes(ctx context.Context, cfg ProviderConfig, language, meetingDate string, segments []Segment, progress func()) (Minutes, error) {
 	length := transcriptLength(segments)
 	if length > maxLongTranscriptLen {
 		return Minutes{}, failure("transcript_too_long", "This transcript is too long to summarize (more than about 500,000 characters).")
 	}
 	if length <= maxTranscriptLen {
 		progress()
-		return p.minutesOnce(ctx, cfg, language, segments)
+		return p.minutesOnce(ctx, cfg, language, meetingDate, segments)
 	}
 	var parts []Minutes
 	evidence := map[string]bool{}
 	for _, w := range windows(segments, windowLen) {
 		progress()
-		m, err := p.minutesOnce(ctx, cfg, language, w)
+		m, err := p.minutesOnce(ctx, cfg, language, meetingDate, w)
 		if err != nil {
 			return Minutes{}, err
 		}
@@ -185,8 +185,8 @@ func evidenceLists(m Minutes) [][]string {
 }
 
 // minutesOnce sends one minutes request for segments that fit in one request.
-func (p *pipeline) minutesOnce(ctx context.Context, cfg ProviderConfig, language string, segments []Segment) (Minutes, error) {
-	system, user := minutesMessages(language, segments)
+func (p *pipeline) minutesOnce(ctx context.Context, cfg ProviderConfig, language, meetingDate string, segments []Segment) (Minutes, error) {
+	system, user := minutesMessages(language, segments, meetingDate)
 	return p.ask(ctx, cfg, language, system, user, segments)
 }
 

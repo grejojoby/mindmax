@@ -294,3 +294,29 @@ no successor with speaker labels (decided with the owner 26 November 2026).
 - Minutes record the transcript revision they were written from; `minutesStale` is true once the transcript has
   changed since. The block then says so and allows regenerating in the same language; regenerating also rewrites
   the minutes note (unless it was edited, as before). Not built: audio seek from a line (no playback exists).
+
+## Action items and conclusions, second version (P4.6/P4.7, 26 November 2026)
+
+Supersedes the system message and schema above (both clients; additive, so older minutes stay valid).
+
+- System message: as before, plus, when the meeting date is known, " The meeting took place on {Weekday D Month YYYY,
+  time zone Zone}; use it to resolve relative dates." Then: "Never invent an owner or deadline. Action items are only
+  commitments someone accepted; a request, suggestion or hypothetical is not one unless someone agreed to it. The
+  owner is the person who committed, who may not be the speaker; leave owner null unless the transcript makes it
+  clear. Give deadline as YYYY-MM-DD only when the transcript fixes the date unambiguously; otherwise give the words
+  used, such as "next Friday", or null. Set review to a short reason whenever the owner, the deadline or the
+  commitment itself is uncertain; otherwise null. Conclusions: an agreed outcome is kind "decision"; an agreement
+  that depends on something is "conditional", with the dependency in condition; an option that was explicitly turned
+  down is "rejected"; a proposal that was neither accepted nor rejected is "proposal"; anything unresolved is "open".
+  When a later outcome changes or reverses an earlier one, give only the later outcome, describe the earlier one in
+  replaces, and cite both. If the meeting reached no decision, add an "open" conclusion that says so." The exact text
+  lives in `internal/meetings/contract.go` (`minutesSystem`) and `MinutesParsing.system` (Mac); they must match.
+- Schema: action items add `review`; conclusions add `condition` and `replaces`; kinds are `decision`,
+  `conditional`, `rejected`, `proposal`, `open`. Validation: a `conditional` needs a condition; each optional text is
+  at most 500 characters (empty becomes null). The merge for long meetings keeps these fields.
+- Minutes note: action items add "needs review: …"; the Conclusions table labels Decision, Conditional, Rejected,
+  Proposal (not accepted), Open, and adds "— on condition: …" and "(replaces: …)".
+- Regression cases: `internal/meetings/testdata/minutes_regression.json` (eight synthetic English, Hindi and
+  Hinglish cases: suggestion vs commitment, negation, relative deadline, another person's task, reversal,
+  conditional, Hinglish owner, Hindi rejection). `TestMinutesRegressionLive` runs them against a real model when
+  `MINDMAX_EVAL_CHAT_URL`, `_KEY` and `_MODEL` are set. Eight synthetic cases are not a quality claim.

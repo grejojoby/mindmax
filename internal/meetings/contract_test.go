@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"strings"
 	"testing"
+	"time"
 )
 
 func pcmWith(samples int, loud int16, quietAt int) []byte {
@@ -115,8 +116,8 @@ func TestParseMinutesRejectsBadOrUnsupportedOutput(t *testing.T) {
 }
 
 func TestMinutesMessagesFollowContract(t *testing.T) {
-	system, user := minutesMessages("hi", testSegments)
-	for _, want := range []string{"Write all output text in Hindi,", "Never invent an owner or deadline", `kind "proposal"`, "Reply with one JSON object and nothing else."} {
+	system, user := minutesMessages("hi", testSegments, "")
+	for _, want := range []string{"Write all output text in Hindi,", "Never invent an owner or deadline", `"proposal"`, `"conditional"`, `"rejected"`, "Set review to a short reason", "Reply with one JSON object and nothing else."} {
 		if !strings.Contains(system, want) {
 			t.Errorf("system prompt lacks %q", want)
 		}
@@ -143,5 +144,42 @@ func TestSniffFormat(t *testing.T) {
 		if _, err := sniffFormat(head); err == nil {
 			t.Errorf("accepted %q", head)
 		}
+	}
+}
+
+func TestMinutesCarryReviewConditionsAndReversals(t *testing.T) {
+	raw := `{"summary":[],"actionItems":[{"task":"Send the vendor quote","owner":"Asha","deadline":"next Friday","review":" deadline is relative ","evidence":["s0001"]},{"task":"Book the room","owner":null,"deadline":"2026-12-01","review":"","evidence":["s0002"]}],
+	"conclusions":[{"kind":"conditional","text":"Launch in December","condition":"security review passes","replaces":null,"evidence":["s0001"]},
+	{"kind":"decision","text":"Ship Monday","replaces":"Ship Friday","evidence":["s0001","s0002"]},{"kind":"rejected","text":"Hire an agency","evidence":["s0002"]}]}`
+	m, err := parseMinutes(raw, testSegments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *m.ActionItems[0].Review != "deadline is relative" || m.ActionItems[1].Review != nil || *m.Conclusions[0].Condition != "security review passes" || *m.Conclusions[1].Replaces != "Ship Friday" || m.Conclusions[2].Kind != "rejected" {
+		t.Fatalf("%+v", m)
+	}
+	for name, bad := range map[string]string{
+		"conditional without a condition": `{"summary":[],"actionItems":[],"conclusions":[{"kind":"conditional","text":"x","evidence":["s0001"]}]}`,
+		"unknown kind":                    `{"summary":[],"actionItems":[],"conclusions":[{"kind":"maybe","text":"x","evidence":["s0001"]}]}`,
+		"overlong review":                 `{"summary":[],"actionItems":[{"task":"x","review":"` + strings.Repeat("r", 501) + `","evidence":["s0001"]}],"conclusions":[]}`,
+	} {
+		if _, err := parseMinutes(bad, testSegments); err == nil {
+			t.Errorf("%s must be rejected", name)
+		}
+	}
+	// Old minutes (three kinds, no new fields) stay valid.
+	if _, err := parseMinutes(`{"summary":[],"actionItems":[{"task":"x","owner":null,"deadline":null,"evidence":["s0001"]}],"conclusions":[{"kind":"proposal","text":"y","evidence":["s0001"]}]}`, testSegments); err != nil {
+		t.Fatal(err)
+	}
+	system, _ := minutesMessages("en", testSegments, MeetingDate(time.Date(2026, 11, 26, 20, 0, 0, 0, time.UTC), "Asia/Kolkata"))
+	if !strings.Contains(system, "The meeting took place on Friday 27 November 2026, time zone Asia/Kolkata") || !strings.Contains(system, `"conditional"`) || !strings.Contains(system, "not one unless someone agreed") {
+		t.Fatalf("system prompt: %s", system)
+	}
+	if plain, _ := minutesMessages("en", testSegments, ""); strings.Contains(plain, "took place") {
+		t.Fatal("no meeting date sentence without a date")
+	}
+	_, note, err := buildMinutesNote(noteMeta{Created: time.Now(), Timezone: "UTC"}, Transcript{Segments: testSegments}, &m, 10)
+	if err != nil || !strings.Contains(string(note), "needs review: deadline is relative") || !strings.Contains(string(note), "on condition: security review passes") || !strings.Contains(string(note), "(replaces: Ship Friday)") || !strings.Contains(string(note), "Rejected") {
+		t.Fatalf("note: %v %s", err, note)
 	}
 }

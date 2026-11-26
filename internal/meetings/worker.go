@@ -215,7 +215,12 @@ func (h *Handler) executeMinutes(ctx context.Context, j job, workspace string, t
 	if err != nil {
 		return err
 	}
-	minutes, err := h.pipe.Minutes(ctx, cfg, j.language, transcript.Segments, func() { h.extendLease(ctx, j.id) })
+	var created time.Time
+	var timezone string
+	if err := h.pool.QueryRow(ctx, `SELECT created_at, timezone FROM public.mindmax_meetings WHERE id=$1`, j.meeting).Scan(&created, &timezone); err != nil {
+		return err
+	}
+	minutes, err := h.pipe.Minutes(ctx, cfg, j.language, MeetingDate(created, timezone), transcript.Segments, func() { h.extendLease(ctx, j.id) })
 	if err != nil {
 		return err
 	}

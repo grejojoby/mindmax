@@ -267,7 +267,7 @@ func TestMinutesRequestAndValidation(t *testing.T) {
 	router.chat = `{"summary":[{"text":"Ship","evidence":["s0001"]}],"actionItems":[],"conclusions":[{"kind":"open","text":"Date","evidence":["s0002"]}]}`
 	p, _ := testPipeline(t, 5)
 	cfg := ProviderConfig{BaseURL: router.URL + "/v1", Key: "sk-test-key", Model: "openai/gpt-5.1"}
-	m, err := p.Minutes(context.Background(), cfg, "hinglish", testSegments, func() {})
+	m, err := p.Minutes(context.Background(), cfg, "hinglish", "", testSegments, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,12 +287,12 @@ func TestMinutesRequestAndValidation(t *testing.T) {
 	}
 
 	router.chat = `{"summary":[{"text":"Invented","evidence":["s0042"]}],"actionItems":[],"conclusions":[]}`
-	if _, err = p.Minutes(context.Background(), cfg, "en", testSegments, func() {}); err == nil || err.(*jobError).code != "bad_output" {
+	if _, err = p.Minutes(context.Background(), cfg, "en", "", testSegments, func() {}); err == nil || err.(*jobError).code != "bad_output" {
 		t.Fatalf("unknown evidence must be rejected: %v", err)
 	}
 	huge := []Segment{{ID: "s0001", Text: strings.Repeat("x", maxLongTranscriptLen+1)}}
 	before := len(router.requests)
-	if _, err = p.Minutes(context.Background(), cfg, "en", huge, func() {}); err == nil || err.(*jobError).code != "transcript_too_long" || len(router.requests) != before {
+	if _, err = p.Minutes(context.Background(), cfg, "en", "", huge, func() {}); err == nil || err.(*jobError).code != "transcript_too_long" || len(router.requests) != before {
 		t.Fatalf("over-long transcript must be rejected before any request: %v", err)
 	}
 }
@@ -317,7 +317,7 @@ func TestLongMeetingMinutesAreWindowedThenMerged(t *testing.T) {
 	meter := &countingMeter{allow: 100}
 	cfg := ProviderConfig{BaseURL: router.URL + "/v1", Key: "k-12345678", Model: "m", Meter: meter}
 	beats := 0
-	m, err := p.Minutes(context.Background(), cfg, "en", segs, func() { beats++ })
+	m, err := p.Minutes(context.Background(), cfg, "en", "", segs, func() { beats++ })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func TestLongMeetingMinutesAreWindowedThenMerged(t *testing.T) {
 	}
 	// The merge may cite only lines the windows cited: s0002 is in the transcript but no window cited it.
 	merge = `{"summary":[{"text":"x","evidence":["s0002"]}],"actionItems":[],"conclusions":[]}`
-	if _, err = p.Minutes(context.Background(), cfg, "en", segs, func() {}); ErrorCode(err) != "bad_output" {
+	if _, err = p.Minutes(context.Background(), cfg, "en", "", segs, func() {}); ErrorCode(err) != "bad_output" {
 		t.Fatalf("a merge citing uncited lines must be rejected: %v", err)
 	}
 	if got := windows(segs, windowLen); len(got) != 3 || len(got[0]) != 60 || len(got[2]) != 30 {

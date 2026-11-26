@@ -28,12 +28,14 @@ public struct ResultPayload: Encodable, Equatable {
         public var task: String
         public var owner: String?, deadline: String?
         public var evidence: [String]
+        public var review: String? = nil
         public func encode(to e: Encoder) throws {
             var c = e.container(keyedBy: Keys.self)
             try c.encode(task, forKey: .task); try c.encode(owner, forKey: .owner)
             try c.encode(deadline, forKey: .deadline); try c.encode(evidence, forKey: .evidence)
+            try c.encodeIfPresent(review, forKey: .review)
         }
-        enum Keys: String, CodingKey { case task, owner, deadline, evidence }
+        enum Keys: String, CodingKey { case task, owner, deadline, evidence, review }
     }
 
     public var transcript: PTranscript
@@ -45,7 +47,7 @@ public struct ResultPayload: Encodable, Equatable {
         transcript = PTranscript(provider: t.provider, locale: t.locale, timing: (t.timing ?? .exact).rawValue,
                                  segments: t.segments.map { PSegment(id: $0.id, text: $0.text, start: $0.start, end: $0.end, language: $0.language) })
         minutes = PMinutes(provider: m.provider, outputLanguage: m.outputLanguage, summary: m.summary,
-                           actionItems: m.actionItems.map { PAction(task: $0.task, owner: $0.owner, deadline: $0.deadline, evidence: $0.evidence) },
+                           actionItems: m.actionItems.map { PAction(task: $0.task, owner: $0.owner, deadline: $0.deadline, evidence: $0.evidence, review: $0.review) },
                            conclusions: m.conclusions)
     }
 

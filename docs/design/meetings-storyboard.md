@@ -139,6 +139,13 @@ inside the block (the block stays in the note; nothing else changes until **Save
   the minutes to update them and the minutes note." **Regenerate minutes** is then enabled in any language. The
   transcript line shows "Corrected · {date}".
 
+## 13. Minutes note: review notes, conditions and reversals (P4.6/P4.7, 26 November 2026, **awaiting review**)
+
+Action-item to-dos end with "(needs review: {reason})" when the owner, deadline or commitment is uncertain; a
+deadline that is not a clear date stays in its spoken words ("deadline next Friday"). The Conclusions table's Type
+column reads Decision, Conditional, Rejected, Proposal (not accepted) or Open; a conditional row ends with "— on
+condition: {condition}", and a changed decision with "(replaces: {earlier outcome})".
+
 ## Accessibility and verification still to do
 
 Visible focus, labelled controls, live regions for state changes, 44 px targets, light/dark tokens, Devanagari wrapping. To verify in real

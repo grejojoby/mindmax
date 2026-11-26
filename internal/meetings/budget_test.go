@@ -41,7 +41,7 @@ func TestExhaustedBudgetSendsNothing(t *testing.T) {
 	if je, ok := err.(*jobError); !ok || je.code != "budget_exceeded" {
 		t.Fatalf("want budget_exceeded, got %v", err)
 	}
-	_, err = p.Minutes(context.Background(), cfg, "en", testSegments, func() {})
+	_, err = p.Minutes(context.Background(), cfg, "en", "", testSegments, func() {})
 	if je, ok := err.(*jobError); !ok || je.code != "budget_exceeded" {
 		t.Fatalf("want budget_exceeded for minutes, got %v", err)
 	}

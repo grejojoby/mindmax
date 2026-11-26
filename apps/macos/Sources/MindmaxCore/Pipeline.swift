@@ -16,7 +16,7 @@ extension Transcriber {
 /// Produces minutes from a transcript. Output is untrusted until validated.
 public protocol MinutesGenerator: Sendable {
     var providerName: String { get }
-    func generate(from transcript: Transcript, outputLanguage: String) async throws -> Minutes
+    func generate(from transcript: Transcript, outputLanguage: String, meetingDate: String?) async throws -> Minutes
 }
 
 public enum PipelineError: Error, Equatable, LocalizedError {
@@ -68,7 +68,8 @@ public enum Pipeline {
     public static func generateMinutes(_ meeting: Meeting, store: MeetingStore,
                                        with generator: any MinutesGenerator, outputLanguage: String) async throws -> Meeting {
         guard let transcript = meeting.transcript else { throw PipelineError.emptyTranscript }
-        let minutes = try await generator.generate(from: transcript, outputLanguage: outputLanguage)
+        let minutes = try await generator.generate(from: transcript, outputLanguage: outputLanguage,
+                                                   meetingDate: MinutesParsing.meetingDate(meeting.createdAt))
         try validate(minutes, against: transcript)
         var out = meeting
         out.minutes = minutes
@@ -86,6 +87,9 @@ public enum Pipeline {
         }
         for p in minutes.summary { try check("summary: \(p.text)", p.evidence) }
         for a in minutes.actionItems { try check("action: \(a.task)", a.evidence) }
-        for c in minutes.conclusions { try check("conclusion: \(c.text)", c.evidence) }
+        for c in minutes.conclusions {
+            try check("conclusion: \(c.text)", c.evidence)
+            if c.kind == .conditional, (c.condition ?? "").trimmingCharacters(in: .whitespaces).isEmpty { throw PipelineError.badOutput }
+        }
     }
 }

@@ -206,11 +206,11 @@ func TestSarvamSegmentsFallBackToChunksThenText(t *testing.T) {
 
 func TestSpeakersReachTheMinutesPromptAndNote(t *testing.T) {
 	segs := []Segment{{ID: "s0001", Start: 0, End: 2, Text: "We ship Friday.", Speaker: "Speaker 1"}}
-	system, user := minutesMessages("en", segs)
+	system, user := minutesMessages("en", segs, "")
 	if !strings.Contains(user, "[s0001] Speaker 1: We ship Friday.") || !strings.Contains(system, "never use such a label as an owner") {
 		t.Fatalf("prompt:\n%s\n%s", system, user)
 	}
-	plainSystem, _ := minutesMessages("en", []Segment{{ID: "s0001", Text: "x"}})
+	plainSystem, _ := minutesMessages("en", []Segment{{ID: "s0001", Text: "x"}}, "")
 	if strings.Contains(plainSystem, "speaker label") {
 		t.Fatal("the speaker note is only for transcripts with speakers")
 	}
