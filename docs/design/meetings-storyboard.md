@@ -89,6 +89,19 @@ write-only API key, models, language, and two independent switches (audio, trans
 - After deletion, or when the meeting is no longer on the server: "This meeting was deleted." with **Remove from note**,
   which deletes the block from the note.
 
+## 10. Always-visible meeting buttons (requested 26 November 2026, **awaiting review**)
+
+Starting a meeting no longer needs the `/meeting` command (which stays).
+
+- **Sidebar:** **＋ New meeting** directly under **＋ New note**, same size. It creates a note titled
+  "Meeting yyyy-mm-dd hh:mm" (local time) at the top level of the notes, holding an empty meeting block and an empty
+  paragraph below it for notes. The note is saved on the server before it opens, so the block shows **Record** /
+  **Upload audio** at once. Recording still starts only when **Record** is pressed (one more click), so the microphone
+  is never opened by accident. Disabled while offline ("Meetings need a connection to the server.") or while another
+  save is in progress. When Projects exist (P7), a meeting started from inside a project is created in that project.
+- **Note action row:** **Add meeting** next to **Share** and **History** for a saved note. It appends a meeting block at
+  the end of the note and scrolls to it. Disabled for a note that is not saved yet, offline, or read-only.
+
 ## Accessibility and verification still to do
 
 Visible focus, labelled controls, live regions for state changes, 44 px targets, light/dark tokens, Devanagari wrapping. To verify in real

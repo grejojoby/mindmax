@@ -14,6 +14,7 @@ import { meetingHost } from "../meetings/host";
 import { meetingsApi } from "../meetings/api";
 import { recordingActive, watchSessions } from "../meetings/session";
 import { schemaVersionFor, withoutEmptyTaskAttrs } from "./schema-version";
+import { defaultMeetingTitle } from "../meetings/format.ts";
 import { changeRecord, tasksFromRecords } from "../tasks/device";
 import { flushQueue, newQueued } from "../tasks/queue";
 import { tasksApi } from "../tasks/api";
@@ -554,6 +555,35 @@ export function Notes({
     setDrawer(false);
     setError("");
   }
+  // New meeting (storyboard §10): a note holding an empty meeting block, saved on the server first so the block can
+  // record at once. Recording still starts only when Record is pressed.
+  const [meetingStarting, setMeetingStarting] = useState(false);
+  async function newMeeting() {
+    if (localMode || remoteBlocked || meetingStarting || !allow()) return;
+    setMeetingStarting(true);
+    setError("");
+    const content = { type: "doc", content: [{ type: "meetingBlock", attrs: { meetingId: null } }, { type: "paragraph", attrs: { id: id() } }] };
+    const noteID = id();
+    try {
+      const data = await request("/api/v1/notes/" + noteID, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", 'X-Mindmax-User': userId, 'X-Mindmax-Workspace': workspaceId },
+        body: JSON.stringify({ mutationId: id(), expectedRevision: 0, title: defaultMeetingTitle(), schemaVersion: schemaVersionFor(content), content }),
+      });
+      if (!validNote(data.note) || data.note.id !== noteID) throw new Error("Invalid note");
+      setNavigationRevision(v => v + 1);
+      setArea("notes");
+      await open(data.note);
+    } catch (e: any) {
+      if (e?.status === 401) await pauseIdentity();
+      setError("Could not start a meeting note. Check the connection and try again.");
+    } finally { setMeetingStarting(false); }
+  }
+  // Add meeting (storyboard §10): appends a meeting block to the open, saved note.
+  function addMeeting() {
+    if (!editor || !editor.isEditable || localMode || !current.current || current.current.revision === 0) return;
+    editor.chain().focus("end").insertContent([{ type: "meetingBlock", attrs: { meetingId: null } }, { type: "paragraph", attrs: { id: id() } }]).scrollIntoView().run();
+  }
   function showRecovery(mode: RecoveryProps['mode']) {
     if (remoteBlocked || syncing.current || device.busy || device.uncommitted() || recoveryOpen.current) return;
     if (pending || navigationBusy.current || dirty.current || flight.current || pendingPayload.current || conflict || composing.current || attachmentPending.current) {
@@ -841,6 +871,10 @@ export function Notes({
         <button className="notes-new" onClick={() => { setArea("notes"); create(); }} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>
           ＋ New note
         </button>
+        <button className="notes-new notes-new-meeting" onClick={() => void newMeeting()} disabled={localMode || meetingStarting || writerBlocked || deviceAction || pending || syncBusy || accountLocked}
+          title={localMode ? "Meetings need a connection to the server." : undefined}>
+          {meetingStarting ? "Starting meeting…" : "＋ New meeting"}
+        </button>
         <label className="notes-search">
           <span className="sh-sr">Search notes</span>
           <input ref={searchInput} type="search" placeholder="Search  ⌘K" value={query} maxLength={500} autoComplete="off" spellCheck={false}
@@ -946,6 +980,7 @@ export function Notes({
         {!remoteBlocked && !serverMissing.current && <div className="notes-navigation-slot">
           <fieldset disabled={!!profile && (device.busy || device.uncommitted() || syncBusy || dirty.current || flight.current || !!pendingPayload.current || !!conflict)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}>
+            <button onClick={addMeeting} disabled={localMode || !note || note.revision === 0} title={localMode ? "Meetings need a connection to the server." : undefined}>Add meeting</button>
             <button onClick={() => setShareOpen(true)}>Share</button>
             <button onClick={() => showRecovery('history')}>History</button>
             <button onClick={() => showRecovery('trash-note')}>Move to trash</button>

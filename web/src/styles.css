@@ -132,6 +132,7 @@ footer { padding-top: 64px; }
 }
 .notes-brand { font-size: 18px; line-height: 24px; font-weight: 600; padding: 0 8px; }
 .notes-brand span { font: italic bold 24px/1 Georgia, serif; }
+.notes-workspace .notes-new + .notes-new-meeting { margin-top: -8px; }
 .notes-workspace .notes-new {
   min-height: 32px;
   margin: 24px 0 16px;
