@@ -8,7 +8,7 @@ const settings = { baseUrl: 'https://api.fastrouter.ai/api/v1', providerHost: 'a
 const reply = (body, status = 200) => async () => Response.json(body, { status });
 
 test('settings responses never need a key and reject malformed bodies', async () => {
-  assert.deepEqual(await meetingsApi(reply(settings)).settings(), { ...settings, embeddingModel: '', consentEmbeddings: false, consentAsk: false, budgetAudioMinutes: null, budgetTextRequests: null, budgetEmbeddingChars: null, audioRetentionDays: 30, speechProvider: 'fastrouter', speechHost: 'api.fastrouter.ai', sarvamKeyConfigured: false, sarvamModel: 'saaras:v4', sarvamMode: 'transcribe', usage: [] });
+  assert.deepEqual(await meetingsApi(reply(settings)).settings(), { ...settings, embeddingModel: '', consentEmbeddings: false, consentAsk: false, consentAgents: false, budgetAudioMinutes: null, budgetTextRequests: null, budgetEmbeddingChars: null, audioRetentionDays: 30, speechProvider: 'fastrouter', speechHost: 'api.fastrouter.ai', sarvamKeyConfigured: false, sarvamModel: 'saaras:v4', sarvamMode: 'transcribe', usage: [] });
   assert.equal((await meetingsApi(reply({ ...settings, audioRetentionDays: null })).settings()).audioRetentionDays, null, 'null keeps audio until deleted');
   await assert.rejects(meetingsApi(reply({ ...settings, consentAudio: 'yes' })).settings(), /read the server response/);
   assert.ok(!('apiKey' in settings));

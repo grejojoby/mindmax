@@ -33,6 +33,8 @@ export type Settings = {
   consentAudio: boolean; consentText: boolean; encryptionAvailable: boolean; audioToolAvailable: boolean;
   // P3.1: embeddings consent, monthly budgets (null: no limit) and this month's usage.
   embeddingModel: string; consentEmbeddings: boolean; consentAsk: boolean;
+  /** P5: agents may send requests and the notes they read to the summary model. */
+  consentAgents: boolean;
   budgetAudioMinutes: number | null; budgetTextRequests: number | null; budgetEmbeddingChars: number | null;
   // P4.8: days meeting audio is kept after its transcript; null keeps it until deleted.
   audioRetentionDays: number | null;
@@ -54,7 +56,7 @@ export function budgetValue(v: string): number | null | undefined {
 /** Fills the P3.1 fields an older server does not send. */
 export function withDefaults(s: Settings): Settings {
   const v = s as Partial<Settings> & Settings;
-  return { ...s, embeddingModel: typeof v.embeddingModel === 'string' ? v.embeddingModel : '', consentEmbeddings: v.consentEmbeddings === true, consentAsk: v.consentAsk === true,
+  return { ...s, embeddingModel: typeof v.embeddingModel === 'string' ? v.embeddingModel : '', consentEmbeddings: v.consentEmbeddings === true, consentAsk: v.consentAsk === true, consentAgents: v.consentAgents === true,
     budgetAudioMinutes: nullableNumber(v.budgetAudioMinutes), budgetTextRequests: nullableNumber(v.budgetTextRequests), budgetEmbeddingChars: nullableNumber(v.budgetEmbeddingChars),
     audioRetentionDays: v.audioRetentionDays === undefined ? 30 : nullableNumber(v.audioRetentionDays),
     speechProvider: v.speechProvider === 'sarvam' ? 'sarvam' : 'fastrouter', speechHost: typeof v.speechHost === 'string' && v.speechHost ? v.speechHost : s.providerHost,

@@ -3,7 +3,7 @@ import { ApiError, budgetValue, type MeetingsApi, type SarvamMode, type Settings
 import { RETENTION_CHOICES } from './format.ts';
 
 type Form = { baseUrl: string; transcriptionModel: string; summaryModel: string; language: string; consentAudio: boolean; consentText: boolean;
-  embeddingModel: string; consentEmbeddings: boolean; consentAsk: boolean; budgetAudioMinutes: string; budgetTextRequests: string; budgetEmbeddingChars: string; audioRetentionDays: number | null;
+  embeddingModel: string; consentEmbeddings: boolean; consentAsk: boolean; consentAgents: boolean; budgetAudioMinutes: string; budgetTextRequests: string; budgetEmbeddingChars: string; audioRetentionDays: number | null;
   speechProvider: 'fastrouter' | 'sarvam'; sarvamModel: string; sarvamMode: SarvamMode };
 const SARVAM_MODES: { value: SarvamMode; label: string }[] = [
   { value: 'transcribe', label: 'Original language and script' }, { value: 'codemix', label: 'Code-mixed (Hinglish as spoken)' },
@@ -11,7 +11,7 @@ const SARVAM_MODES: { value: SarvamMode; label: string }[] = [
 ];
 const str = (n: number | null) => n === null ? '' : String(n);
 const toForm = (s: Settings): Form => ({ baseUrl: s.baseUrl, transcriptionModel: s.transcriptionModel, summaryModel: s.summaryModel, language: s.language, consentAudio: s.consentAudio, consentText: s.consentText,
-  embeddingModel: s.embeddingModel, consentEmbeddings: s.consentEmbeddings, consentAsk: s.consentAsk, budgetAudioMinutes: str(s.budgetAudioMinutes), budgetTextRequests: str(s.budgetTextRequests), budgetEmbeddingChars: str(s.budgetEmbeddingChars), audioRetentionDays: s.audioRetentionDays,
+  embeddingModel: s.embeddingModel, consentEmbeddings: s.consentEmbeddings, consentAsk: s.consentAsk, consentAgents: s.consentAgents, budgetAudioMinutes: str(s.budgetAudioMinutes), budgetTextRequests: str(s.budgetTextRequests), budgetEmbeddingChars: str(s.budgetEmbeddingChars), audioRetentionDays: s.audioRetentionDays,
   speechProvider: s.speechProvider, sarvamModel: s.sarvamModel, sarvamMode: s.sarvamMode });
 const usageLine = (u: Settings['usage'][number]) => {
   const used = u.capability === 'audio' ? `${Math.ceil(u.units / 60)} min` : u.capability === 'text' ? `${u.units} requests` : `${u.units.toLocaleString()} characters`;
@@ -125,6 +125,8 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
         <span>Send note text, and the queries you search by meaning, to the provider to build embeddings for meaning-based search. This does not allow sending audio or transcripts for minutes.</span></label>
       <label className="mt-check"><input type="checkbox" checked={form.consentAsk} onChange={e => set('consentAsk', e.target.checked)} />
         <span>Send the notes you tick, and your question, to the summary model when you use Ask AI. Nothing is sent until you press Ask.</span></label>
+      <label className="mt-check"><input type="checkbox" checked={form.consentAgents} onChange={e => set('consentAgents', e.target.checked)} />
+        <span>Let agents send your request, and the notes they search and read, to the summary model. Agents only propose changes; nothing changes until you apply them.</span></label>
       <p className="mt-hint">All are off by default. Each permission covers only its own kind of data, and Mindmax never falls back to another provider or model. Mindmax does not verify the provider's routing or data retention; check them with your provider.</p>
       <label htmlFor="ai-emodel">Embedding model</label>
       <input id="ai-emodel" type="text" value={form.embeddingModel} onChange={e => set('embeddingModel', e.target.value)} autoComplete="off" spellCheck={false} placeholder="Not set" />

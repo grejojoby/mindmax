@@ -39,6 +39,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { EditorContent, useEditor } from "@tiptap/react";
 const AiSettings = lazy(() => import("../meetings/AiSettings").then(m => ({ default: m.AiSettings })));
 const TasksView = lazy(() => import("../tasks/TasksView").then(m => ({ default: m.TasksView })));
+const AgentView = lazy(() => import("../agents/AgentView").then(m => ({ default: m.AgentView })));
 import { search, searchCached, searchWith, type Meaning, type SearchResult } from "../search/api";
 import { SearchResults } from "../search/SearchResults";
 const SharedWithMe = lazy(() => import("../sharing/SharedWithMe").then(m => ({ default: m.SharedWithMe })));
@@ -98,9 +99,11 @@ export function Notes({
     [error, setError] = useState(""),
     [conflict, setConflict] = useState<Note | null>(null),
     [drawer, setDrawer] = useState(false),
-    [area, setArea] = useState<"notes" | "settings" | "tasks" | "shared" | "search">("notes"),
+    [area, setArea] = useState<"notes" | "settings" | "tasks" | "shared" | "search" | "agent">("notes"),
     [settingsVisited, setSettingsVisited] = useState(false),
     [tasksVisited, setTasksVisited] = useState(false),
+    [agentVisited, setAgentVisited] = useState(false),
+    [agentContext, setAgentContext] = useState<{ id: string; title: string } | null>(null),
     [sharedVisited, setSharedVisited] = useState(false),
     [shareOpen, setShareOpen] = useState(false),
     [query, setQuery] = useState(""),
@@ -112,7 +115,7 @@ export function Notes({
     [meaning, setMeaning] = useState<Meaning | undefined>(undefined),
     [sharedTarget, setSharedTarget] = useState<{ shareId: string; noteId: string; ownerName: string; at: number } | undefined>(undefined);
   const recordingMeeting = useSyncExternalStore(watchSessions, recordingActive);
-  const showArea = (next: "notes" | "settings" | "tasks" | "shared" | "search") => { if (next === "settings") setSettingsVisited(true); if (next === "tasks") setTasksVisited(true); if (next === "shared") setSharedVisited(true); setArea(next); setDrawer(false); };
+  const showArea = (next: "notes" | "settings" | "tasks" | "shared" | "search" | "agent") => { if (next === "settings") setSettingsVisited(true); if (next === "tasks") setTasksVisited(true); if (next === "agent") setAgentVisited(true); if (next === "shared") setSharedVisited(true); setArea(next); setDrawer(false); };
   const openImport = () => {
     showArea("settings");
     // The import section loads lazily; wait for its heading, then move focus there.
@@ -891,6 +894,7 @@ export function Notes({
         </fieldset>
         <div className="notes-sidebar-footer">
           <button type="button" className="recovery-sidebar" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}>Tasks</button>
+          <button type="button" className="recovery-sidebar" aria-current={area === "agent" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("agent")}>Agent</button>
           <button type="button" className="recovery-sidebar" aria-current={area === "shared" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("shared")}>Shared with me</button>
           <button type="button" className="recovery-sidebar" aria-current={area === "settings" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("settings")}>Settings{recordingMeeting ? " · ● Recording" : ""}</button>
           {!remoteBlocked && <button type="button" className="recovery-sidebar" onClick={() => showRecovery('trash')}>Trash</button>}
@@ -930,6 +934,16 @@ export function Notes({
         </header>
         <main tabIndex={-1} className="notes-page">
           <Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} device={deviceTasksReady ? deviceTasks : undefined} reloadKey={tasksReload} openNote={id => meetingHost.openNote(id)} /></Suspense>
+        </main>
+      </section>}
+      {agentVisited && <section className="notes-main" hidden={area !== "agent"} aria-label="Agent">
+        <header className="notes-top">
+          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={() => setDrawer(!drawer)}>☰</button>
+          <span>Agent</span>
+        </header>
+        <main tabIndex={-1} className="notes-page">
+          <Suspense fallback={<p role="status">Loading agent…</p>}><AgentView active={area === "agent"} context={agentContext} clearContext={() => setAgentContext(null)}
+            openNote={id => meetingHost.openNote(id)} openSettings={() => showArea("settings")} loadSettings={() => settingsApi.settings()} onChanged={() => setNavigationRevision(v => v + 1)} /></Suspense>
         </main>
       </section>}
       {area === "search" && <section className="notes-main" aria-label="Search results">
@@ -981,6 +995,7 @@ export function Notes({
           <fieldset disabled={!!profile && (device.busy || device.uncommitted() || syncBusy || dirty.current || flight.current || !!pendingPayload.current || !!conflict)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}>
             <button onClick={addMeeting} disabled={localMode || !note || note.revision === 0} title={localMode ? "Meetings need a connection to the server." : undefined}>Add meeting</button>
+            <button onClick={() => { if (note) { setAgentContext({ id: note.id, title: note.title }); showArea("agent"); } }} disabled={localMode || !note || note.revision === 0}>Ask agent</button>
             <button onClick={() => setShareOpen(true)}>Share</button>
             <button onClick={() => showRecovery('history')}>History</button>
             <button onClick={() => showRecovery('trash-note')}>Move to trash</button>
