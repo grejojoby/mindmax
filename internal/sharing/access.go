@@ -44,9 +44,15 @@ func MoveAccessChange(ctx context.Context, q Querier, owner, workspace, id strin
 		}
 		return out, rows.Err()
 	}
-	var oldParent *string
-	if err = q.QueryRow(ctx, `SELECT parent_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, owner, workspace).Scan(&oldParent); err != nil {
+	var oldParent, fromProject *string
+	if err = q.QueryRow(ctx, `SELECT parent_id::text, project_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, owner, workspace).Scan(&oldParent, &fromProject); err != nil {
 		return nil, nil, err
+	}
+	toProject := fromProject // moved to the top level, a note keeps its project
+	if newParent != nil {
+		if err = q.QueryRow(ctx, `SELECT project_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, *newParent, owner, workspace).Scan(&toProject); err != nil {
+			return nil, nil, err
+		}
 	}
 	before, err := covering(oldParent)
 	if err != nil {
@@ -56,6 +62,45 @@ func MoveAccessChange(ctx context.Context, q Querier, owner, workspace, id strin
 	if err != nil {
 		return nil, nil, err
 	}
+	// Project grants (P7.4) follow the note's project.
+	if err = addGrants(ctx, q, owner, workspace, fromProject, before); err != nil {
+		return nil, nil, err
+	}
+	if err = addGrants(ctx, q, owner, workspace, toProject, after); err != nil {
+		return nil, nil, err
+	}
+	return diffAccess(before, after)
+}
+
+// ProjectAccessChange lists who would stop or start reading a top-level note (and its sub-notes) if it moved from its
+// project to toProject (nil: no project). Shares on the note itself move with it.
+func ProjectAccessChange(ctx context.Context, q Querier, owner, workspace, id string, toProject *string) (lost, gained []string, err error) {
+	var fromProject *string
+	if err = q.QueryRow(ctx, `SELECT project_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, owner, workspace).Scan(&fromProject); err != nil {
+		return nil, nil, err
+	}
+	before, after := map[string]string{}, map[string]string{}
+	if err = addGrants(ctx, q, owner, workspace, fromProject, before); err != nil {
+		return nil, nil, err
+	}
+	if err = addGrants(ctx, q, owner, workspace, toProject, after); err != nil {
+		return nil, nil, err
+	}
+	return diffAccess(before, after)
+}
+
+func addGrants(ctx context.Context, q Querier, owner, workspace string, project *string, into map[string]string) error {
+	if project == nil {
+		return nil
+	}
+	people, err := GrantRecipients(ctx, q, owner, workspace, *project)
+	for _, g := range people {
+		into[g.ID] = g.Name
+	}
+	return err
+}
+
+func diffAccess(before, after map[string]string) (lost, gained []string, err error) {
 	diff := func(a, b map[string]string) []string {
 		var keys []string
 		for k := range a {

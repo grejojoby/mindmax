@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import "../meetings/meetings.css";
 import "./projects.css";
-import { cleanName, createProject, deletePreview, deleteProject, listProjects, projectError, updateProject, type DeletePreview, type Project } from "./api";
+import { cleanName, createProject, deletePreview, deleteProject, grantProject, listGrants, listProjects, projectError, revokeGrant, updateProject, type DeletePreview, type Grantee, type Project } from "./api";
+import { sharesApi, type Contact } from "../sharing/api";
 
 const changedText = "This project changed elsewhere. Reload and try again.";
 
@@ -13,7 +14,9 @@ export function ProjectsSettings({ offline = false, onChanged }: { offline?: boo
     [name, setName] = useState(""),
     [busy, setBusy] = useState(false),
     [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null),
-    [deleting, setDeleting] = useState<{ preview: DeletePreview; contents: "" | "unassign" | "trash" } | null>(null);
+    [deleting, setDeleting] = useState<{ preview: DeletePreview; contents: "" | "unassign" | "trash" } | null>(null),
+    // Sharing a project read-only (storyboard §6).
+    [sharing, setSharing] = useState<{ id: string; people: Grantee[]; contacts: Contact[]; person: string } | null>(null);
 
   async function reload() {
     try { setProjects(await listProjects()); setError(""); }
@@ -59,8 +62,37 @@ export function ProjectsSettings({ offline = false, onChanged }: { offline?: boo
           <span className="pj-actions">
             {!p.archived && <button type="button" className="secondary" disabled={busy || offline} onClick={() => setRenaming({ id: p.id, name: p.name })}>Rename</button>}
             <button type="button" className="secondary" disabled={busy || offline} onClick={() => void run(async () => { await updateProject(p, { archived: !p.archived }); })}>{p.archived ? "Restore" : "Archive"}</button>
+            {!p.archived && <button type="button" className="secondary" disabled={busy || offline} onClick={() => void run(async () => {
+              const [people, contacts] = await Promise.all([listGrants(p.id), sharesApi().directory()]);
+              setSharing({ id: p.id, people, contacts, person: "" });
+            })}>Share…</button>}
             <button type="button" className="secondary" disabled={busy || offline} onClick={() => void run(async () => { setDeleting({ preview: await deletePreview(p.id), contents: "" }); })}>Delete…</button>
           </span>
+        </div>
+      )}
+      {sharing?.id === p.id && (
+        <div className="pj-delete" role="group" aria-label={`Share ${p.name}`}>
+          <p><strong>Share “{p.name}” read-only.</strong> They can read every note in this project, including notes added later, with their sub-notes and files. They cannot edit.</p>
+          {sharing.contacts.length === 0 ? <p className="mt-hint">No one else has an account here yet. The administrator can add people in Settings → People.</p> : <div className="mt-actions">
+            <label className="sh-sr" htmlFor={`pj-person-${p.id}`}>Person</label>
+            <select id={`pj-person-${p.id}`} value={sharing.person} onChange={e => setSharing({ ...sharing, person: e.target.value })}>
+              <option value="">Choose a person…</option>
+              {sharing.contacts.filter(c => !sharing.people.some(g => g.id === c.id)).map(c => <option key={c.id} value={c.id}>{c.name} ({c.email})</option>)}
+            </select>
+            <button type="button" className="primary" disabled={busy || !sharing.person} onClick={() => void run(async () => {
+              const people = await grantProject(p.id, sharing.person);
+              setSharing({ ...sharing, people, person: "" });
+              return `Shared “${p.name}” with ${people.find(g => g.id === sharing.person)?.name ?? "them"}.`;
+            })}>Share</button>
+          </div>}
+          {sharing.people.length === 0 ? <p className="mt-hint">Not shared.</p> : <ul className="pj-titles">{sharing.people.map(g => <li key={g.shareId}>
+            {g.name} ({g.email}) <button type="button" className="secondary" disabled={busy} onClick={() => void run(async () => {
+              await revokeGrant(p.id, g.shareId);
+              setSharing({ ...sharing, people: sharing.people.filter(x => x.shareId !== g.shareId) });
+              return `${g.name} can no longer read “${p.name}”.`;
+            })}>Stop sharing</button>
+          </li>)}</ul>}
+          <div className="mt-actions"><button type="button" className="secondary" onClick={() => setSharing(null)}>Done</button></div>
         </div>
       )}
       {deleting?.preview.project.id === p.id && (

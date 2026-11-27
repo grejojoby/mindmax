@@ -4,6 +4,7 @@
 account or a secret link, with or without sub-notes, the Share dialog, Shared with me, and the link page.
 Code: `internal/identity/people.go`, `internal/sharing`, migration `0017_people_and_shares.sql`, web `src/sharing/`.
 Decisions (user, 26 November 2026): share with **both** accounts and secret links; sub-notes **chosen per share**.
+Whole projects can also be shared read-only with named people (P7.4): see [projects-contract.md](projects-contract.md#read-only-project-grants-p74).
 
 ## People
 

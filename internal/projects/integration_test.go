@@ -16,6 +16,8 @@ import (
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/navigation"
 	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/grejojoby/mindmax/internal/search"
+	"github.com/grejojoby/mindmax/internal/sharing"
 )
 
 func TestProjectsIntegration(t *testing.T) {
@@ -72,6 +74,10 @@ func TestProjectsIntegration(t *testing.T) {
 	mux.Handle("/api/v1/projects", projectRoutes)
 	mux.Handle("/api/v1/projects/", projectRoutes)
 	mux.Handle("/api/v1/notes/", auth.RequireSession(notes.New(pool)))
+	shares := auth.RequireSession(&sharing.Handler{Pool: pool})
+	mux.Handle("/api/v1/shares", shares)
+	mux.Handle("/api/v1/shared", shares)
+	mux.Handle("/api/v1/shared/", shares)
 	nav := auth.RequireSession(navigation.New(pool))
 	mux.Handle("/api/v1/navigation", nav)
 	mux.Handle("/api/v1/navigation/", nav)
@@ -304,6 +310,99 @@ func TestProjectsIntegration(t *testing.T) {
 		t.Fatal("projects are personal")
 	}
 
+	// Read-only project grants (P7.4).
+	var grants struct {
+		People []sharing.Grantee `json:"people"`
+	}
+	if code := call(1, "POST", "/api/v1/projects/"+alpha+"/shares", `{"recipientId":"user0"}`, nil); code != 404 {
+		t.Fatalf("another account must not share the project: %d", code)
+	}
+	var gainPreview struct{ Lost, Gained []string }
+	if code := call(0, "GET", "/api/v1/projects/assign-preview?noteId="+top+"&projectId="+alpha, "", &gainPreview); code != 200 || len(gainPreview.Gained) != 0 {
+		t.Fatalf("assign preview before sharing: %d %+v", code, gainPreview)
+	}
+	if code := call(0, "POST", "/api/v1/projects/"+alpha+"/shares", `{"recipientId":"user0"}`, nil); code != 422 {
+		t.Fatalf("sharing with yourself: %d", code)
+	}
+	if code := call(0, "POST", "/api/v1/projects/"+alpha+"/shares", `{"recipientId":"user1"}`, &grants); code != 200 || len(grants.People) != 1 || grants.People[0].ID != "user1" {
+		t.Fatalf("grant: %d %+v", code, grants)
+	}
+	call(0, "POST", "/api/v1/projects/"+alpha+"/shares", `{"recipientId":"user1"}`, &grants)
+	if len(grants.People) != 1 {
+		t.Fatal("granting twice must keep one grant")
+	}
+	grantID := grants.People[0].ShareID
+	if code := call(0, "GET", "/api/v1/projects/assign-preview?noteId="+top+"&projectId="+alpha, "", &gainPreview); code != 200 || len(gainPreview.Gained) != 1 || gainPreview.Gained[0] != "user1" {
+		t.Fatalf("assign preview into a shared project: %d %+v", code, gainPreview)
+	}
+	var mp2 struct{ Lost, Gained []string }
+	call(0, "GET", "/api/v1/navigation/"+top+"/move-preview?parentId="+created, "", &mp2)
+	if len(mp2.Gained) != 1 {
+		t.Fatalf("move preview into a shared project: %+v", mp2)
+	}
+	// The recipient: Shared with me, the project's notes, reading a sub-note, search; nothing outside the project.
+	var mine struct {
+		Shares []sharing.Share `json:"shares"`
+	}
+	projectEntries := func() []sharing.Share {
+		mine.Shares = nil
+		call(1, "GET", "/api/v1/shared", "", &mine)
+		var out []sharing.Share
+		for _, sh := range mine.Shares {
+			if sh.Kind == "project" {
+				out = append(out, sh)
+			}
+		}
+		return out
+	}
+	if got := projectEntries(); len(got) != 1 || got[0].ProjectName != "Alpha 2" || got[0].ID != grantID {
+		t.Fatalf("shared with me: %+v", got)
+	}
+	var listing struct {
+		Name  string         `json:"name"`
+		Notes []sharing.Item `json:"notes"`
+	}
+	if code := call(1, "GET", "/api/v1/shared/"+grantID+"/project", "", &listing); code != 200 || listing.Name != "Alpha 2" || len(listing.Notes) != 2 {
+		t.Fatalf("shared project listing: %d %+v", code, listing)
+	}
+	if code := call(1, "GET", "/api/v1/shared/"+grantID+"/notes/"+grandchild, "", nil); code != 200 {
+		t.Fatalf("reading a sub-note of a shared project: %d", code)
+	}
+	if code := call(1, "GET", "/api/v1/shared/"+grantID+"/notes/"+top, "", nil); code != 404 {
+		t.Fatalf("a note outside the project must stay hidden: %d", code)
+	}
+	if code := call(0, "GET", "/api/v1/shared/"+grantID+"/project", "", nil); code != 404 {
+		t.Fatalf("only the recipient reads through a grant: %d", code)
+	}
+	finder := &search.Handler{Pool: pool}
+	found, err := finder.Search(ctx, identity.Principal{UserID: "user1", WorkspaceID: "workspace1"}, "alpha", 20)
+	if err != nil || len(found) != 1 || found[0].NoteID != created || found[0].ShareID != grantID {
+		t.Fatalf("search for the recipient: %v %+v", err, found)
+	}
+	// The owner's Share panel names the inherited grant.
+	var panel struct {
+		Project *sharing.Inherited `json:"project"`
+	}
+	call(0, "GET", "/api/v1/shares?noteId="+child, "", &panel)
+	if panel.Project == nil || panel.Project.ProjectID != alpha || len(panel.Project.People) != 1 {
+		t.Fatalf("inherited grant in the share panel: %+v", panel.Project)
+	}
+	// Revoking ends access at once.
+	if code := call(1, "DELETE", "/api/v1/projects/"+alpha+"/shares/"+grantID, "", nil); code != 404 {
+		t.Fatalf("another account must not revoke: %d", code)
+	}
+	if code := call(0, "DELETE", "/api/v1/projects/"+alpha+"/shares/"+grantID, "", nil); code != 200 {
+		t.Fatalf("revoke: %d", code)
+	}
+	if code := call(1, "GET", "/api/v1/shared/"+grantID+"/notes/"+created, "", nil); code != 404 {
+		t.Fatalf("a revoked grant must not read: %d", code)
+	}
+	if found, _ := finder.Search(ctx, identity.Principal{UserID: "user1", WorkspaceID: "workspace1"}, "alpha", 20); len(found) != 0 {
+		t.Fatalf("a revoked grant must leave search: %+v", found)
+	}
+	// A live grant again, to check that deleting the project ends it.
+	call(0, "POST", "/api/v1/projects/"+alpha+"/shares", `{"recipientId":"user1"}`, &grants)
+
 	// Delete: preview, then keep the notes (unassign) or trash them deepest first.
 	var preview Preview
 	if code := call(0, "GET", "/api/v1/projects/"+alpha+"/delete-preview", "", &preview); code != 200 || preview.Project.NoteCount != 4 || len(preview.Titles) != 2 {
@@ -334,6 +433,9 @@ func TestProjectsIntegration(t *testing.T) {
 	}
 	if code := call(0, "POST", "/api/v1/projects/"+alpha+"/delete", `{"expectedRevision":2,"contents":"trash"}`, nil); code != 404 {
 		t.Fatalf("a deleted project is gone: %d", code)
+	}
+	if got := projectEntries(); len(got) != 0 {
+		t.Fatalf("deleting a project must end its grants: %+v", got)
 	}
 	call(0, "PATCH", "/api/v1/projects/"+beta, `{"expectedRevision":2,"archived":false}`, &pr)
 	call(0, "POST", "/api/v1/projects/assign", `{"noteId":"`+top+`","projectId":"`+beta+`"}`, nil)

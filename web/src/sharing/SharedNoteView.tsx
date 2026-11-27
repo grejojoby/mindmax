@@ -5,8 +5,8 @@ import { ReadOnlyNote } from './ReadOnlyNote';
 const size = (n: number) => n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`;
 
 /** One shared note, read-only, with its visible sub-notes and files. `read` fetches a note in this share. */
-export function SharedNoteView({ rootId, ownerName, read, download, onBack }: {
-  rootId: string; ownerName: string;
+export function SharedNoteView({ rootId, ownerName, read, download, onBack, backLabel = 'All shared notes' }: {
+  rootId: string; ownerName: string; backLabel?: string;
   read: (noteId: string) => Promise<{ note: SharedNote }>;
   download: (f: SharedFile) => void;
   onBack?: () => void;
@@ -20,7 +20,7 @@ export function SharedNoteView({ rootId, ownerName, read, download, onBack }: {
   useEffect(() => { open(rootId); }, [open, rootId]);
 
   return <article className="shared-view" aria-label="Shared note">
-    <p className="mt-hint">Shared by {ownerName} · read-only{onBack ? <> · <button type="button" className="sh-textlink" onClick={onBack}>All shared notes</button></> : null}</p>
+    <p className="mt-hint">Shared by {ownerName} · read-only{onBack ? <> · <button type="button" className="sh-textlink" onClick={onBack}>{backLabel}</button></> : null}</p>
     {note && note.id !== rootId && <p><button type="button" className="sh-textlink" onClick={() => open(note.parentId || rootId)}>← Back</button></p>}
     {error && <p role="alert" className="mt-alert">{error}</p>}
     {!note && !error && <p role="status">Loading…</p>}

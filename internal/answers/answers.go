@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"sort"
@@ -20,6 +21,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/search"
 	"github.com/grejojoby/mindmax/internal/semantic"
+	"github.com/grejojoby/mindmax/internal/sharing"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -96,6 +98,10 @@ func (h *Handler) load(ctx context.Context, p identity.Principal, sel []Selected
 					WHERE n.owner_id=sh.owner_id AND n.workspace_id=sh.workspace_id AND n.deleted_at IS NULL AND up.depth<64)
 				SELECT n.title, public.mindmax_note_text(n.content) FROM public.mindmax_notes n, sh
 				WHERE n.id=$1 AND EXISTS(SELECT 1 FROM up WHERE up.id=sh.note_id AND (up.depth=0 OR sh.include_children))`, s.NoteID, s.ShareID, p.UserID).Scan(&title, &text)
+			if errors.Is(err, pgx.ErrNoRows) { // a project grant (P7.4): any live note of the shared project
+				err = h.Pool.QueryRow(ctx, `SELECT n.title, public.mindmax_note_text(n.content) FROM public.mindmax_notes n WHERE n.id=$1 AND `+
+					fmt.Sprintf(sharing.ProjectGrantNoteSQL, "$2", "$3"), s.NoteID, s.ShareID, p.UserID).Scan(&title, &text)
+			}
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrUnavailable

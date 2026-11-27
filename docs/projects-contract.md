@@ -43,6 +43,26 @@ account; **＋ New note** and **＋ New meeting** start in the selected project;
 note's action row; Settings → **Projects** (create, rename, archive/restore, delete with a preview and a required
 choice). Offline the selector shows "All notes (offline)" and is disabled.
 
+## Read-only project grants (P7.4)
+
+Migration `0028_project_shares.sql`. A grant lets one named person (not a link) read every live note of the project,
+with sub-notes and files, including notes added or moved in later. Archiving keeps grants; deleting the project
+ends them; revoking takes effect on the next request.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/v1/projects/{id}/shares` | `{people: [{shareId, id, name, email, createdAt}]}` |
+| `POST /api/v1/projects/{id}/shares {recipientId}` | 200 with the people; repeating changes nothing; yourself 422; unknown or disabled person 404 |
+| `DELETE /api/v1/projects/{id}/shares/{shareId}` | revokes |
+| `GET /api/v1/projects/assign-preview?noteId=&projectId=` | `{lost, gained}`: who would stop or start reading a top-level note moved to that project (or none) |
+
+The recipient reads through the grant's id like a note share: `GET /api/v1/shared` lists it as `kind: "project"`
+(`projectId`, `projectName`, `ownerName`); `GET /api/v1/shared/{grant}/project` lists its top-level notes;
+`GET /api/v1/shared/{grant}/notes|files/{id}` reads any live note or file of the project. Search, Ask AI and agents'
+`read_note` accept the grant id as the share id. `GET /api/v1/shares?noteId=` adds `project: {projectId, projectName,
+people}` so the note's Share panel names inherited access. The move preview (`/navigation/{id}/move-preview`) and the
+Project selector count grants; the selector asks to confirm when someone would gain or lose access.
+
 ## Meetings in projects (P7.3)
 
 A meeting has no project of its own: it belongs to the note that holds its block, so it is in that note's project,
@@ -61,4 +81,6 @@ note, so it is created in the same project, and a regenerated sibling too (`inte
 - Offline: notes created or moved while offline land in No project; the device does not store projects (P7.5).
 - A project deleted with *trash* while one of its notes is open elsewhere: the open copy's next save gets the usual
   conflict.
-- Search, Ask AI, agents and Tasks are not scoped by project (P7.4); exports carry no project (P7.6).
+- Tasks are not scoped by project; agent runs search everything the person may read (no project scope); exports
+  carry no project (P7.6). Project grants are read-only and for people only (no links, no editing).
+- Shared projects are not available offline to the recipient, as with shared notes.

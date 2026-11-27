@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { shareURL, sharesApi, type Contact, type Item, type Share, type SharesApi } from './api.ts';
+import { shareURL, sharesApi, type Contact, type Inherited, type Item, type Share, type SharesApi } from './api.ts';
 import '../meetings/meetings.css';
 import './sharing.css';
 
@@ -9,6 +9,7 @@ export function SharePanel({ noteId, noteTitle, onClose, api: given }: { noteId:
   const [include, setInclude] = useState(false);
   const [preview, setPreview] = useState<{ notes: Item[]; truncated: boolean } | null>(null);
   const [shares, setShares] = useState<Share[]>([]);
+  const [inherited, setInherited] = useState<Inherited | null>(null);
   const [people, setPeople] = useState<Contact[]>([]);
   const [person, setPerson] = useState('');
   const [link, setLink] = useState('');
@@ -17,7 +18,7 @@ export function SharePanel({ noteId, noteTitle, onClose, api: given }: { noteId:
   const [busy, setBusy] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong.');
-  const reload = () => api.list(noteId).then(setShares, fail);
+  const reload = () => api.listWithProject(noteId).then(r => { setShares(r.shares); setInherited(r.project); }, fail);
 
   useEffect(() => { void reload(); api.directory().then(setPeople, fail); dialog.current?.focus(); }, [noteId]);
   useEffect(() => { setPreview(null); api.preview(noteId, include).then(setPreview, fail); }, [noteId, include]);
@@ -63,6 +64,7 @@ export function SharePanel({ noteId, noteTitle, onClose, api: given }: { noteId:
         <span>{s.kind === 'link' ? `Secret link, created ${new Date(s.createdAt).toLocaleDateString()}` : `${s.recipientName} (${s.recipientEmail})`}{s.includeChildren ? ' · with sub-notes' : ''}</span>
         <button type="button" className="secondary" disabled={busy} onClick={() => void run(async () => { await api.revoke(s.id); setStatus(s.kind === 'link' ? 'The link no longer works.' : `${s.recipientName} can no longer read it.`); await reload(); })}>{s.kind === 'link' ? 'Turn off' : 'Stop sharing'}</button>
       </li>)}</ul>}
+      {inherited && inherited.people.length > 0 && <p className="mt-hint">Also readable through the project “{inherited.projectName}”: {inherited.people.join(', ')}. Change this in Settings → Projects.</p>}
 
       {error && <p role="alert" className="mt-alert">{error}</p>}
       <p role="status">{status}</p>

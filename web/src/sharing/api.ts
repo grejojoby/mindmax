@@ -2,7 +2,10 @@
 // (/api/v1/people, /api/v1/password). See docs/sharing-contract.md.
 import type { JSONContent } from '@tiptap/core';
 
-export type Share = { id: string; noteId: string; noteTitle: string; kind: 'person' | 'link'; recipientId?: string; recipientName?: string; recipientEmail?: string; ownerName?: string; includeChildren: boolean; createdAt: string };
+export type Share = { id: string; noteId: string; noteTitle: string; kind: 'person' | 'link' | 'project'; recipientId?: string; recipientName?: string; recipientEmail?: string; ownerName?: string; includeChildren: boolean; createdAt: string; projectId?: string; projectName?: string };
+/** Who can read a note through its project's grants (P7.4). */
+export type Inherited = { projectId: string; projectName: string; people: string[] };
+export type SharedProject = { projectId: string; name: string; ownerName: string; notes: Item[]; truncated: boolean };
 export type Item = { id: string; title: string; files?: number };
 export type SharedFile = { id: string; name: string; mediaType: string; size: number };
 export type SharedNote = { id: string; title: string; schemaVersion: number; updatedAt: string; content: JSONContent; children: Item[]; files: SharedFile[]; rootId: string; parentId?: string };
@@ -36,6 +39,8 @@ export function sharesApi(fetcher: typeof fetch = fetch) {
   return {
     preview: async (noteId: string, includeChildren: boolean) => (await call(`/api/v1/shares/preview?noteId=${noteId}&includeChildren=${includeChildren}`, {}, fetcher)) as { notes: Item[]; truncated: boolean },
     list: async (noteId: string) => (await call(`/api/v1/shares?noteId=${noteId}`, {}, fetcher)).shares as Share[],
+    listWithProject: async (noteId: string) => { const b = await call(`/api/v1/shares?noteId=${noteId}`, {}, fetcher); return { shares: b.shares as Share[], project: (b.project ?? null) as Inherited | null }; },
+    sharedProject: async (shareId: string) => (await call(`/api/v1/shared/${shareId}/project`, {}, fetcher)) as unknown as SharedProject,
     shareWith: async (noteId: string, recipientId: string, includeChildren: boolean) => (await call('/api/v1/shares', post({ noteId, recipientId, includeChildren }), fetcher)).share as Share,
     createLink: async (noteId: string, includeChildren: boolean) => { const b = await call('/api/v1/shares', post({ noteId, link: true, includeChildren }), fetcher); return { share: b.share as Share, token: b.linkToken as string }; },
     revoke: async (id: string) => { await call(`/api/v1/shares/${id}`, { method: 'DELETE' }, fetcher); },

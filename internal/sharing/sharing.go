@@ -37,6 +37,8 @@ type share struct {
 	id, owner, workspace, note, ownerName string
 	recipient                             *string
 	include                               bool
+	// project is set for a project grant (P7.4): every live note of the project is visible, note is empty.
+	project string
 }
 
 type Share struct {
@@ -50,6 +52,9 @@ type Share struct {
 	OwnerName       string    `json:"ownerName,omitempty"`
 	IncludeChildren bool      `json:"includeChildren"`
 	CreatedAt       time.Time `json:"createdAt"`
+	// A project grant (kind "project", P7.4) names its project instead of a note.
+	ProjectID   string `json:"projectId,omitempty"`
+	ProjectName string `json:"projectName,omitempty"`
 }
 
 type NoteView struct {
@@ -109,6 +114,10 @@ func linkHash(token string) []byte {
 // visible reports whether noteID can be read through s.
 func (h *Handler) visible(ctx context.Context, s share, noteID string) (bool, error) {
 	var ok bool
+	if s.project != "" {
+		err := h.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL AND project_id=$4)`, noteID, s.owner, s.workspace, s.project).Scan(&ok)
+		return ok, err
+	}
 	err := h.Pool.QueryRow(ctx, `WITH RECURSIVE up(id,parent_id,depth) AS (
 		SELECT id,parent_id,0 FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
 		UNION ALL
@@ -162,6 +171,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]bool{"ok": true})
 	case path == "/api/v1/shared" && r.Method == http.MethodGet:
 		h.sharedWithMe(w, r, p)
+	case strings.HasPrefix(path, "/api/v1/shared/") && strings.HasSuffix(path, "/project") && r.Method == http.MethodGet:
+		h.sharedProject(w, r, p, strings.TrimSuffix(strings.TrimPrefix(path, "/api/v1/shared/"), "/project"))
 	case strings.HasPrefix(path, "/api/v1/shared/") && r.Method == http.MethodGet:
 		parts := strings.Split(strings.TrimPrefix(path, "/api/v1/shared/"), "/")
 		if len(parts) != 3 || !validUUID(parts[0]) || !validUUID(parts[2]) || (parts[1] != "notes" && parts[1] != "files") {
@@ -169,6 +180,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s, err := scanShare(h.Pool.QueryRow(r.Context(), `SELECT `+shareColumns+liveShare+` AND s.id=$1 AND s.recipient_id=$2`, parts[0], p.UserID))
+		if errors.Is(err, pgx.ErrNoRows) {
+			s, err = h.projectGrant(r.Context(), parts[0], p.UserID)
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			fail(w, 404, "not_found", "This note is no longer shared with you.")
 			return
@@ -400,7 +414,12 @@ func (h *Handler) listForNote(w http.ResponseWriter, r *http.Request, p identity
 			out = append(out, s)
 		}
 	}
-	reply(w, 200, map[string]any{"shares": out})
+	inherited, err := h.inheritedGrants(r.Context(), p, noteID)
+	if err != nil {
+		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
+		return
+	}
+	reply(w, 200, map[string]any{"shares": out, "project": inherited})
 }
 
 // preview lists exactly what a share would expose: the note, and with sub-notes every live descendant.
@@ -452,6 +471,19 @@ func (h *Handler) sharedWithMe(w http.ResponseWriter, r *http.Request, p identit
 	for rows.Next() {
 		s := Share{Kind: "person"}
 		if rows.Scan(&s.ID, &s.NoteID, &s.NoteTitle, &s.OwnerName, &s.IncludeChildren, &s.CreatedAt) == nil {
+			out = append(out, s)
+		}
+	}
+	rows.Close()
+	projects, err := h.Pool.Query(r.Context(), `SELECT s.id::text,s.project_id::text,pr.name,u.name,s.created_at`+liveProjectGrant+` AND s.recipient_id=$1 ORDER BY s.created_at DESC,s.id LIMIT 500`, p.UserID)
+	if err != nil {
+		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
+		return
+	}
+	defer projects.Close()
+	for projects.Next() {
+		s := Share{Kind: "project", IncludeChildren: true}
+		if projects.Scan(&s.ID, &s.ProjectID, &s.ProjectName, &s.OwnerName, &s.CreatedAt) == nil {
 			out = append(out, s)
 		}
 	}

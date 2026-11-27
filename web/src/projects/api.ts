@@ -87,6 +87,36 @@ export async function assignProject(noteId: string, projectId: string | null): P
   if (data.noteId !== noteId) throw new Error("Invalid response");
 }
 
+// Read-only project grants (P7.4).
+export type Grantee = { shareId: string; id: string; name: string; email: string; createdAt: string };
+const grantees = (data: Record<string, unknown>): Grantee[] => {
+  if (!Array.isArray(data.people)) throw new Error("Invalid response");
+  return data.people as Grantee[];
+};
+export async function listGrants(projectId: string): Promise<Grantee[]> {
+  return grantees(await request("/api/v1/projects/" + projectId + "/shares"));
+}
+export async function grantProject(projectId: string, recipientId: string): Promise<Grantee[]> {
+  return grantees(await request("/api/v1/projects/" + projectId + "/shares", json("POST", { recipientId })));
+}
+export async function revokeGrant(projectId: string, shareId: string): Promise<void> {
+  await request("/api/v1/projects/" + projectId + "/shares/" + shareId, { method: "DELETE", headers: { "Content-Type": "application/json" } });
+}
+export type AccessChange = { lost: string[]; gained: string[] };
+export async function assignPreview(noteId: string, projectId: string | null): Promise<AccessChange> {
+  const data = await request("/api/v1/projects/assign-preview?noteId=" + noteId + (projectId ? "&projectId=" + projectId : ""));
+  const names = (v: unknown) => Array.isArray(v) && v.every(x => typeof x === "string");
+  if (!names(data.lost) || !names(data.gained)) throw new Error("Invalid response");
+  return data as unknown as AccessChange;
+}
+/** accessText says who gains or loses read access, or "" when nobody does. */
+export function accessText(c: AccessChange): string {
+  const parts: string[] = [];
+  if (c.gained.length) parts.push(`${c.gained.join(", ")} will be able to read it`);
+  if (c.lost.length) parts.push(`${c.lost.join(", ")} will no longer be able to read it`);
+  return parts.length ? parts.join("; ") + "." : "";
+}
+
 /** A message for a failed project request. */
 export function projectError(e: unknown, fallback: string): string {
   const err = e as { status?: number; data?: { error?: unknown } };

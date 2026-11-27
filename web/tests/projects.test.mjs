@@ -86,3 +86,10 @@ test('search asks the server for the selected scope only', async () => {
   assert.equal(searchURL('बजट', true, 'none'), '/api/v1/search?q=%E0%A4%AC%E0%A4%9C%E0%A4%9F&limit=30&mode=meaning&project=none');
   assert.equal(searchURL('x', false, a), '/api/v1/search?q=x&limit=30&project=' + a);
 });
+
+test('a project move says who gains or loses read access', async () => {
+  const { accessText } = await import('../src/projects/api.ts');
+  assert.equal(accessText({ lost: [], gained: [] }), '');
+  assert.equal(accessText({ lost: [], gained: ['Asha'] }), 'Asha will be able to read it.');
+  assert.equal(accessText({ lost: ['Ravi', 'Mei'], gained: ['Asha'] }), 'Asha will be able to read it; Ravi, Mei will no longer be able to read it.');
+});

@@ -64,6 +64,10 @@ func (h *Handler) Routes(session func(http.Handler) http.Handler) http.Handler {
 	route("PATCH /api/v1/projects/{id}", h.update)
 	route("GET /api/v1/projects/{id}/delete-preview", h.deletePreview)
 	route("POST /api/v1/projects/{id}/delete", h.delete)
+	route("GET /api/v1/projects/assign-preview", h.assignPreview)
+	route("GET /api/v1/projects/{id}/shares", h.listGrants)
+	route("POST /api/v1/projects/{id}/shares", h.grant)
+	route("DELETE /api/v1/projects/{id}/shares/{share}", h.revokeGrant)
 	mux.HandleFunc("/api/v1/projects/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "not_found", "Not found.") })
 	return mux
 }

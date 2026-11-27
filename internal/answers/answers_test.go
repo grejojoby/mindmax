@@ -126,6 +126,7 @@ func TestAskIntegration(t *testing.T) {
 	}
 	p0 := identity.Principal{UserID: "user0", WorkspaceID: "workspace0"}
 	p2 := identity.Principal{UserID: "user2", WorkspaceID: "workspace2"}
+	p1 := identity.Principal{UserID: "user1", WorkspaceID: "workspace1"}
 	plan := create("user0", "", "Launch plan", "We ship the beta on Friday.")
 	secret := create("user0", "", "Private diary", "Nobody else may read this sentence.")
 	child := create("user0", plan, "Launch details", "QA signs off on Thursday.")
@@ -201,6 +202,31 @@ func TestAskIntegration(t *testing.T) {
 	sent()
 	if _, err := h.Ask(ctx, p2, "When?", []Selected{{NoteID: plan, ShareID: share}}); !errors.Is(err, ErrUnavailable) || len(sent()) != 0 {
 		t.Fatal("a revoked share must stop Ask AI before anything is sent")
+	}
+	// A project grant (P7.4): any live note of the project, nothing outside it, nothing after revoking.
+	project, grant := notes.NewID(), notes.NewID()
+	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch')`, project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=$1 WHERE id=ANY($2::uuid[])`, project, []string{plan, child}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_project_shares(id,owner_id,workspace_id,project_id,recipient_id) VALUES($1,'user0','workspace0',$2,'user2')`, grant, project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Ask(ctx, p2, "When?", []Selected{{NoteID: child, ShareID: grant}}); err != nil {
+		t.Fatalf("a note of a shared project: %v", err)
+	}
+	if _, err := h.Ask(ctx, p2, "When?", []Selected{{NoteID: secret, ShareID: grant}}); !errors.Is(err, ErrUnavailable) {
+		t.Fatal("a note outside the shared project must be refused")
+	}
+	if _, err := h.Ask(ctx, p1, "When?", []Selected{{NoteID: child, ShareID: grant}}); !errors.Is(err, ErrUnavailable) {
+		t.Fatal("only the recipient may use a project grant")
+	}
+	_, _ = pool.Exec(ctx, `UPDATE public.mindmax_project_shares SET revoked_at=now() WHERE id=$1`, grant)
+	sent()
+	if _, err := h.Ask(ctx, p2, "When?", []Selected{{NoteID: child, ShareID: grant}}); !errors.Is(err, ErrUnavailable) || len(sent()) != 0 {
+		t.Fatal("a revoked project grant must stop Ask AI before anything is sent")
 	}
 	// Trash, and consent off: nothing is sent.
 	_, _ = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=now() WHERE id=$1`, secret)

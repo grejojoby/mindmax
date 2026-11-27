@@ -168,6 +168,20 @@ func (h *Handler) SearchIn(ctx context.Context, p identity.Principal, raw string
 			return nil, err
 		}
 		out = append(out, shared...)
+		// Notes of projects shared with the person (P7.4); a note also reachable through a note share is listed once.
+		granted, err := h.sharedProjects(ctx, p, pq, wq, limit)
+		if err != nil {
+			return nil, err
+		}
+		seen := map[string]bool{}
+		for _, r := range shared {
+			seen[r.NoteID] = true
+		}
+		for _, r := range granted {
+			if !seen[r.NoteID] {
+				out = append(out, r)
+			}
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].rank != out[j].rank {
@@ -196,6 +210,33 @@ func (h *Handler) shared(ctx context.Context, p identity.Principal, pq, wq strin
 		top AS (SELECT DISTINCT ON (n.id) n.id, v.share_id, v.owner_name, ts_rank_cd(n.search_vector, q.query) AS rank
 			FROM visible v JOIN public.mindmax_notes n ON n.id=v.id, q
 			WHERE n.deleted_at IS NULL AND n.search_vector @@ q.query ORDER BY n.id, v.share_id)
+		SELECT n.id::text, n.title, n.updated_at, top.rank, top.share_id::text, top.owner_name, `+headline+`
+		FROM (SELECT * FROM top ORDER BY rank DESC LIMIT $4) top JOIN public.mindmax_notes n ON n.id=top.id, q`,
+		p.UserID, pq, wq, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Result
+	for rows.Next() {
+		var r Result
+		if err := rows.Scan(&r.NoteID, &r.Title, &r.UpdatedAt, &r.rank, &r.ShareID, &r.OwnerName, &r.Snippet); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// sharedProjects finds live notes of projects shared with the person through live grants from active owners.
+func (h *Handler) sharedProjects(ctx context.Context, p identity.Principal, pq, wq string, limit int) ([]Result, error) {
+	rows, err := h.Pool.Query(ctx, `WITH q AS (SELECT to_tsquery('simple', $2) || websearch_to_tsquery('english', $3) AS query),
+		g AS (SELECT s.id AS share_id, s.project_id, s.owner_id, s.workspace_id, u.name AS owner_name
+			FROM public.mindmax_project_shares s JOIN public.mindmax_users u ON u.id=s.owner_id
+			WHERE s.recipient_id=$1 AND s.revoked_at IS NULL AND u.disabled_at IS NULL),
+		top AS (SELECT DISTINCT ON (n.id) n.id, g.share_id, g.owner_name, ts_rank_cd(n.search_vector, q.query) AS rank
+			FROM g JOIN public.mindmax_notes n ON n.project_id=g.project_id AND n.owner_id=g.owner_id AND n.workspace_id=g.workspace_id, q
+			WHERE n.deleted_at IS NULL AND n.search_vector @@ q.query ORDER BY n.id, g.share_id)
 		SELECT n.id::text, n.title, n.updated_at, top.rank, top.share_id::text, top.owner_name, `+headline+`
 		FROM (SELECT * FROM top ORDER BY rank DESC LIMIT $4) top JOIN public.mindmax_notes n ON n.id=top.id, q`,
 		p.UserID, pq, wq, limit)

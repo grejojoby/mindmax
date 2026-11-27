@@ -186,6 +186,10 @@ func (h *Handler) readable(ctx context.Context, p identity.Principal, noteID, sh
 			UNION ALL SELECT n.id,n.parent_id,up.depth+1 FROM public.mindmax_notes n JOIN up ON n.id=up.parent_id, s WHERE n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id AND n.deleted_at IS NULL AND up.depth<64)
 		SELECT n.title,n.revision,n.content FROM public.mindmax_notes n WHERE n.id=$1 AND EXISTS(SELECT 1 FROM up, s WHERE up.id=s.note_id AND (up.depth=0 OR s.include_children))`,
 		noteID, shareID, p.UserID).Scan(&title, &revision, &content)
+	if errors.Is(err, pgx.ErrNoRows) { // a project grant (P7.4): any live note of the shared project
+		err = h.Pool.QueryRow(ctx, `SELECT n.title,n.revision,n.content FROM public.mindmax_notes n WHERE n.id=$1 AND `+
+			fmt.Sprintf(sharing.ProjectGrantNoteSQL, "$2", "$3"), noteID, shareID, p.UserID).Scan(&title, &revision, &content)
+	}
 	return title, revision, content, true, err
 }
 

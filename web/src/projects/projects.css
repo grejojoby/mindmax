@@ -14,3 +14,5 @@
 .notes-project select { min-height: 40px; padding: 6px 8px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; }
 .note-project-move { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .note-project-move select { min-height: 36px; padding: 4px 8px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; max-width: 220px; }
+.note-project-confirm { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; }
+.pj .pj-titles li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
