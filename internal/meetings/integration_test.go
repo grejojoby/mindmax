@@ -73,6 +73,22 @@ func TestMeetingsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// P7.3: the host note is in a project; minutes notes (first, regenerated) follow it.
+	projectA := "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch')`, projectA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=$1 WHERE id=$2`, projectA, noteA); err != nil {
+		t.Fatal(err)
+	}
+	projectOf := func(noteID string) string {
+		t.Helper()
+		var project *string
+		if err := pool.QueryRow(ctx, `SELECT project_id::text FROM public.mindmax_notes WHERE id=$1`, noteID).Scan(&project); err != nil || project == nil {
+			return ""
+		}
+		return *project
+	}
 
 	// Budgets: reservations are atomic per workspace, month and capability; over budget sends nothing.
 	{
@@ -358,6 +374,9 @@ func TestMeetingsIntegration(t *testing.T) {
 	if first.Parent == nil || *first.Parent != noteA || first.Schema != 2 || first.Title != "Weekly product discussion — minutes" {
 		t.Fatalf("%+v", first)
 	}
+	if projectOf(*m.MinutesNoteID) != projectA {
+		t.Fatal("the minutes note must be in its meeting note's project")
+	}
 	if err := notes.ValidateContent(first.Title, first.Schema, json.RawMessage(first.Content)); err != nil {
 		t.Fatalf("the generated note must pass the note validator: %v", err)
 	}
@@ -394,6 +413,9 @@ func TestMeetingsIntegration(t *testing.T) {
 	sibling := readNote(*m.MinutesNoteID)
 	if *m.MinutesNoteID == editedID || sibling.Parent == nil || *sibling.Parent != noteA || !strings.Contains(sibling.Title, "— minutes (regenerated ") || !strings.Contains(sibling.Content, "Third version") {
 		t.Fatalf("expected a regenerated sibling: %+v", sibling)
+	}
+	if projectOf(*m.MinutesNoteID) != projectA {
+		t.Fatal("regenerated minutes must stay in the project")
 	}
 	if kept := readNote(editedID); kept.Title != "My edited minutes" || strings.Contains(kept.Content, "Third version") {
 		t.Fatalf("the edited note must be untouched: %+v", kept)

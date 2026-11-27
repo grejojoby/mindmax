@@ -111,7 +111,12 @@ export async function movePreview(id: string, parentId: string | null): Promise<
   if (!names(r.lost) || !names(r.gained) || !project(r.projectFrom) || !project(r.projectTo)) throw new Error("Invalid move preview");
   return r as unknown as MovePreview;
 }
-const list = (names: string[]) => names.length <= 3 ? names.join(", ") : names.slice(0, 3).join(", ") + ` and ${names.length - 3} more`;
+const list = (raw: string[]) => {
+  // The server names each secret link "a link"; say what that means once.
+  const links = raw.filter(n => n === "a link").length;
+  const names = raw.filter(n => n !== "a link").concat(links === 1 ? ["anyone with a secret link"] : links > 1 ? [`anyone with one of ${links} secret links`] : []);
+  return names.length <= 3 ? names.join(", ") : names.slice(0, 3).join(", ") + ` and ${names.length - 3} more`;
+};
 /** previewLines says, in plain sentences, what a move changes besides the note's place. */
 export function previewLines(p: MovePreview): string[] {
   const out: string[] = [];

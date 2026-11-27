@@ -76,4 +76,6 @@ test('a move preview names the project change and the people affected', async ()
   assert.match(previewLines({ projectFrom: p, projectTo: null, lost: [], gained: [] })[0], /leave the project “Launch”/);
   assert.deepEqual(previewLines({ projectFrom: null, projectTo: null, lost: ['Ravi'], gained: ['Asha', 'B', 'C', 'D', 'a link'] }),
     ['Will be able to read it: Asha, B, C and 2 more.', 'Will no longer be able to read it: Ravi.']);
+  assert.deepEqual(previewLines({ projectFrom: null, projectTo: null, lost: ['a link', 'a link'], gained: ['a link'] }),
+    ['Will be able to read it: anyone with a secret link.', 'Will no longer be able to read it: anyone with one of 2 secret links.']);
 });

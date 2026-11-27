@@ -43,6 +43,19 @@ account; **＋ New note** and **＋ New meeting** start in the selected project;
 note's action row; Settings → **Projects** (create, rename, archive/restore, delete with a preview and a required
 choice). Offline the selector shows "All notes (offline)" and is disabled.
 
+## Meetings in projects (P7.3)
+
+A meeting has no project of its own: it belongs to the note that holds its block, so it is in that note's project,
+however it was captured (recording, upload, the Mac app) and through retries. Its minutes note is a sub-note of that
+note, so it is created in the same project, and a regenerated sibling too (`internal/meetings` integration test).
+**＋ New meeting** creates its note in the project selected in the sidebar.
+
+- Moving the note (or assigning it to another project) moves the meeting and its minutes with it.
+- Deleting a project never deletes a meeting or its audio. With *keep*, meetings stay with their notes in No project;
+  with *trash*, the meeting stays attached to its note in the Trash and returns when the note is restored. Audio
+  follows the workspace retention setting either way, and **Delete meeting** remains the only way to remove a meeting.
+  The delete preview says how many of the project's notes hold meetings.
+
 ## Not covered yet
 
 - Offline: notes created or moved while offline land in No project; the device does not store projects (P7.5).
