@@ -121,3 +121,11 @@ block handles and reordering, then touch-first insertion controls. The
 reviewed interaction storyboard and content-preservation checks. Private
 attachments remain the next planned application slice (P1.5); projects and
 project-scoped notes/meetings remain Phase 7 after the first release.
+
+## Beyond the editor (27 November 2026)
+
+The [AFFiNE and Notion pattern study](affine-reference-study.md) extends this study to Notion's
+sidebar, page header, search palette, Home, reminders, version history, shortcuts, appearance
+and mobile, from Notion's help pages and release notes (no live session this time). The
+[UI refresh storyboard](ui-refresh-storyboard.md) turns both studies and an audit of the
+running app into a ranked proposal awaiting review.

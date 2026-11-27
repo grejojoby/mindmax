@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UI refresh mockup</title>
+<style>
+:root{--canvas:#fcfbf8;--nav:#f3f2ed;--text:#292c2d;--muted:#62666a;--accent:#41647b;--divider:#dddcd6;--hover:#e9e8e2;--danger:#a33a2c;--scrim:rgba(41,44,45,.28);--panel:#fff}
+@media (prefers-color-scheme:dark){:root{--canvas:#1f2021;--nav:#262728;--text:#e8e6e1;--muted:#a3a6a8;--accent:#9dbbd0;--divider:#3a3b3c;--hover:#323334;--danger:#f0a596;--scrim:rgba(0,0,0,.5);--panel:#2a2b2c}}
+*{box-sizing:border-box}
+body{margin:0;padding:24px 16px 64px;background:var(--canvas);color:var(--text);font:14px/1.5 ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Noto Sans Devanagari",Arial,sans-serif}
+.doc{max-width:1120px;margin:0 auto}
+h1.page{font-size:32px;line-height:40px;margin:0 0 4px}
+.lead{color:var(--muted);margin:0 0 32px}
+.frame{margin:0 0 48px}
+.frame>h2{font-size:18px;margin:0 0 4px}
+.frame>p{color:var(--muted);margin:0 0 12px;max-width:760px}
+.win{position:relative;display:flex;height:520px;border:1px solid var(--divider);border-radius:10px;overflow:hidden;background:var(--canvas)}
+/* sidebar */
+.side{width:240px;flex:none;background:var(--nav);padding:12px 8px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.brand{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 10px;font-weight:600;font-size:15px}
+.brand i{font-family:Georgia,serif;font-weight:700;margin-right:6px}
+.ib{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;color:var(--muted)}
+.ib:hover{background:var(--hover)}
+.search{display:flex;justify-content:space-between;align-items:center;height:30px;padding:0 8px;border-radius:6px;color:var(--muted);background:var(--canvas);border:1px solid var(--divider);margin:0 0 8px}
+kbd{font:11px ui-monospace,Menlo,monospace;color:var(--muted);border:1px solid var(--divider);border-radius:4px;padding:0 4px}
+.row{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:6px;white-space:nowrap}
+.row:hover,.row.on{background:var(--hover)}
+.row .ic{width:16px;text-align:center;color:var(--muted);flex:none}
+.row .t{flex:1;overflow:hidden;text-overflow:ellipsis}
+.row .tools{display:none;gap:2px;color:var(--muted)}
+.row:hover .tools,.row.show .tools{display:flex}
+.disc{width:14px;color:var(--muted);font-size:10px;flex:none;text-align:center}
+.sec{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:12px 8px 4px}
+.indent{padding-left:22px}
+.grow{flex:1}
+/* main */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-bottom:1px solid var(--divider);flex:none}
+.crumb{flex:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb b{color:var(--text);font-weight:500}
+.tb{padding:4px 8px;border-radius:6px}
+.tb:hover{background:var(--hover)}
+.status{color:var(--muted);font-size:12px}
+.body{flex:1;overflow:hidden;padding:40px 24px 24px}
+.col{max-width:720px;margin:0 auto}
+.hover-row{color:var(--muted);font-size:13px;height:24px;opacity:.8}
+.icon-big{font-size:48px;line-height:64px}
+.title{font-size:40px;line-height:48px;font-weight:700;margin:0 0 12px}
+.p{margin:4px 0;font-size:16px;line-height:24px}
+.task{display:flex;gap:10px;align-items:center;font-size:16px;line-height:24px;margin:6px 0}
+.cb{width:16px;height:16px;border:1.5px solid var(--muted);border-radius:4px;flex:none}
+.cb.done{background:var(--accent);border-color:var(--accent)}
+.strike{color:var(--muted);text-decoration:line-through}
+.chip{font-size:12px;border:1px solid var(--divider);border-radius:10px;padding:0 8px;color:var(--muted)}
+.chip.late{color:var(--danger);border-color:var(--danger)}
+.week{display:flex;gap:4px;margin:0 0 16px;color:var(--muted);font-size:12px}
+.week span{width:40px;text-align:center;padding:4px 0;border-radius:6px}
+.week .today{background:var(--hover);color:var(--text);font-weight:600}
+.dot::after{content:"•";display:block;line-height:6px;color:var(--accent)}
+/* home */
+.hello{font-size:32px;line-height:40px;font-weight:700;margin:0 0 24px}
+.h{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:24px 0 8px}
+.cards{display:flex;flex-wrap:wrap;gap:8px}
+.card{width:160px;padding:10px 12px;border:1px solid var(--divider);border-radius:8px;background:var(--panel)}
+.card .e{font-size:20px}
+.card .n{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .m{color:var(--muted);font-size:12px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--divider);border-radius:6px;background:var(--panel)}
+.src{color:var(--muted);font-size:12px;margin-left:auto}
+/* menu + palette */
+.menu{position:absolute;right:16px;top:40px;width:220px;background:var(--panel);border:1px solid var(--divider);border-radius:10px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.menu .row{height:30px}
+.menu hr{border:0;border-top:1px solid var(--divider);margin:4px 0}
+.danger{color:var(--danger)}
+.scrim{position:absolute;inset:0;background:var(--scrim)}
+.pal{position:absolute;left:50%;top:60px;transform:translateX(-50%);width:560px;max-width:calc(100% - 32px);background:var(--panel);border:1px solid var(--divider);border-radius:12px;box-shadow:0 16px 48px rgba(0,0,0,.2);overflow:hidden}
+.pal .q{height:48px;display:flex;align-items:center;padding:0 16px;font-size:16px;border-bottom:1px solid var(--divider)}
+.pal .q .caret{border-left:2px solid var(--accent);height:20px;margin-left:1px}
+.pal .list{padding:6px}
+.pal .g{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:8px 10px 4px}
+.pal .row{height:36px}
+.pal .row.on{background:var(--hover)}
+.pal .snip{color:var(--muted);font-size:12px;margin-left:8px;overflow:hidden;text-overflow:ellipsis}
+.pal .foot{display:flex;gap:16px;padding:8px 16px;border-top:1px solid var(--divider);color:var(--muted);font-size:12px}
+/* phones */
+.phones{display:flex;flex-wrap:wrap;gap:24px}
+.phone{width:320px;height:600px;border:1px solid var(--divider);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;background:var(--canvas)}
+.phone .top{padding:0 8px}
+.phone .body{padding:20px 24px}
+.phone .title{font-size:32px;line-height:40px}
+.phone .card{width:calc(50% - 4px)}
+.tabs{display:flex;border-top:1px solid var(--divider);height:56px;flex:none}
+.tabs span{flex:1;display:grid;place-items:center;font-size:11px;color:var(--muted)}
+.tabs b{display:block;font-size:18px;font-weight:400;text-align:center;color:var(--text)}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+@media (max-width:820px){.side{display:none}.win{height:auto;min-height:480px}}
+</style></head><body><div class="doc">
+<h1 class="page">UI refresh mockup</h1>
+<p class="lead">Static composition for the <a href="ui-refresh-storyboard.md">UI refresh storyboard</a> (awaiting review). Fictional content; not the application and not measured behaviour. Follows the <a href="design-system.md">design system</a> tokens and switches with the system light/dark setting.</p>
+
+<section class="frame"><h2>Frame 3 · Home, with the refreshed sidebar (frame 4)</h2>
+<p>Opening Mindmax shows recent work, today's tasks and today's note. Sidebar: links with icons first, Favorites only once one exists, notes tree with ▸ only where there are sub-notes, hover ＋ and ⋯ on rows.</p>
+<div class="win">
+<aside class="side" aria-label="Sidebar">
+ <div class="brand"><span><i>m</i>Mindmax</span><span class="ib" title="New note (⌘N)">✎</span></div>
+ <div class="search"><span>⌕ Search</span><kbd>⌘K</kbd></div>
+ <div class="row on"><span class="ic">⌂</span><span class="t">Home</span></div>
+ <div class="row"><span class="ic">◷</span><span class="t">Today</span></div>
+ <div class="row"><span class="ic">☑</span><span class="t">Tasks</span></div>
+ <div class="row"><span class="ic">⇄</span><span class="t">Shared with me</span></div>
+ <div class="sec">Favorites</div>
+ <div class="row"><span class="disc"></span><span class="ic">🚀</span><span class="t">Launch plan</span></div>
+ <div class="sec">Notes</div>
+ <div class="row"><span class="disc">▾</span><span class="ic">📓</span><span class="t">Journal</span></div>
+ <div class="row indent"><span class="disc"></span><span class="t">27 November 2026</span></div>
+ <div class="row show"><span class="disc">▸</span><span class="ic">🚀</span><span class="t">Launch plan</span><span class="tools"><span class="ib" title="New sub-note">＋</span><span class="ib" title="More">⋯</span></span></div>
+ <div class="row"><span class="disc"></span><span class="ic">📚</span><span class="t">Reading list</span></div>
+ <div class="row"><span class="disc"></span><span class="ic"></span><span class="t">Weekly planning</span></div>
+ <div class="grow"></div>
+ <div class="row"><span class="ic">⚙</span><span class="t">Settings</span></div>
+ <div class="row"><span class="ic">🗑</span><span class="t">Trash</span></div>
+</aside>
+<div class="main"><div class="top"><span class="crumb"><b>Home</b></span></div>
+<div class="body"><div class="col">
+ <div class="hello">Good evening, Asha</div>
+ <div class="h">Continue</div>
+ <div class="cards">
+  <div class="card"><div class="e">🚀</div><div class="n">Launch plan</div><div class="m">Edited 2 h ago</div></div>
+  <div class="card"><div class="e">📓</div><div class="n">27 November 2026</div><div class="m">Edited 20 min ago</div></div>
+  <div class="card"><div class="e">📚</div><div class="n">Reading list</div><div class="m">Yesterday</div></div>
+ </div>
+ <div class="h">Today</div>
+ <span class="btn">📓 Today's note · 27 November</span>
+ <div class="task"><span class="cb"></span>Security review<span class="chip late">Overdue · 25 Nov</span><span class="src">Launch plan</span></div>
+ <div class="task"><span class="cb"></span>Write onboarding copy<span class="chip">Today</span><span class="src">Weekly planning</span></div>
+ <div class="h">Recent meetings</div>
+ <div class="task"><span class="ic">🎙</span>Weekly product discussion<span class="src">Tue 24 Nov · Minutes ready</span></div>
+</div></div></div></div>
+<p class="note">Hover state shown on the "Launch plan" row: ＋ creates and opens a sub-note; ⋯ opens Rename, Add to favourites, Move to…, Copy link, Move to Trash.</p>
+</section>
+
+<section class="frame"><h2>Frame 2 · Quiet note header, icon and ⋯ menu (with frame 5's week strip)</h2>
+<p>The eight-button row and Save button are replaced by the path, status (empty when idle), ☆, Share and ⋯. The icon sits above the title; the journal week strip appears only on journal days.</p>
+<div class="win">
+<aside class="side" aria-hidden="true">
+ <div class="brand"><span><i>m</i>Mindmax</span><span class="ib">✎</span></div>
+ <div class="search"><span>⌕ Search</span><kbd>⌘K</kbd></div>
+ <div class="row"><span class="ic">⌂</span><span class="t">Home</span></div>
+ <div class="row on"><span class="ic">◷</span><span class="t">Today</span></div>
+ <div class="row"><span class="ic">☑</span><span class="t">Tasks</span></div>
+ <div class="sec">Notes</div>
+ <div class="row"><span class="disc">▾</span><span class="ic">📓</span><span class="t">Journal</span></div>
+ <div class="row indent on"><span class="disc"></span><span class="t">27 November 2026</span></div>
+ <div class="row"><span class="disc">▸</span><span class="ic">🚀</span><span class="t">Launch plan</span></div>
+</aside>
+<div class="main"><div class="top"><span class="crumb">📓 Journal / <b>27 November 2026</b></span><span class="status"></span><span class="tb" title="Add to favourites">☆</span><span class="tb">Share</span><span class="tb" title="More">⋯</span></div>
+<div class="body"><div class="col">
+ <div class="week"><span>Mon<i class="dot"></i></span><span>Tue</span><span>Wed<i class="dot"></i></span><span>Thu</span><span class="today">Fri 27</span><span>Sat</span><span>Sun</span></div>
+ <div class="icon-big">📓</div>
+ <div class="title">27 November 2026</div>
+ <div class="p">Felt good about the search fix today.</div>
+ <div class="task"><span class="cb done"></span><span class="strike">Ship checkbox alignment</span></div>
+ <div class="task"><span class="cb"></span>Review the UI refresh storyboard<span class="chip">Today</span></div>
+</div></div></div>
+<div class="menu" role="menu" aria-label="More">
+ <div class="row">🎙 Add meeting</div><div class="row">✦ Ask agent</div><div class="row">↳ Move to…</div><div class="row">▣ Project ▸</div><div class="row">◷ History</div><div class="row">⇩ Download ▸</div><div class="row">↔ Full width</div><hr><div class="row danger">🗑 Move to Trash</div>
+</div>
+</div>
+<p class="note">Status examples when not idle: "Saving…" (after 1 s), "Offline · saved on this device", "Couldn't save · Retry", "Needs attention". Hovering above a note without an icon shows "☺ Add icon".</p>
+</section>
+
+<section class="frame"><h2>Frame 1 · ⌘K palette</h2>
+<p>Opens over the current page; Escape returns focus to where you were. Results, then a create row, then commands. "See all results" (⌘↵) opens the existing Search page with meaning search and Ask AI.</p>
+<div class="win">
+<div class="main"><div class="top"><span class="crumb">🚀 <b>Launch plan</b></span><span class="tb">☆</span><span class="tb">Share</span><span class="tb">⋯</span></div>
+<div class="body"><div class="col"><div class="icon-big">🚀</div><div class="title">Launch plan</div><div class="p">Clarify the release checklist before Monday.</div></div></div></div>
+<div class="scrim"></div>
+<div class="pal" role="dialog" aria-label="Search and commands">
+ <div class="q">laun<span class="caret"></span></div>
+ <div class="list">
+  <div class="g">Notes</div>
+  <div class="row on"><span class="ic">🚀</span><b>Laun</b>ch plan<span class="snip">Clarify the release checklist…</span><span class="src">2 h ago</span></div>
+  <div class="row"><span class="ic"></span>Weekly planning<span class="snip">…before <b>laun</b>ch day</span></div>
+  <div class="row"><span class="ic">＋</span>New note "laun"</div>
+  <div class="g">Search</div>
+  <div class="row"><span class="ic">⌕</span>See all results for "laun"<span class="src"><kbd>⌘↵</kbd></span></div>
+ </div>
+ <div class="foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div>
+</div>
+</div>
+<p class="note">Before typing, the list shows Recent (6 notes with times) and Suggested: New note, Today's note, New meeting.</p>
+</section>
+
+<section class="frame"><h2>320px · Home and a note</h2>
+<p>Home is the first screen after sign-in on a phone. The note header collapses to ☰, title, ☆, ⋯ so the title starts right under the bar. Proposal 14's bottom bar is shown; it is a separate decision.</p>
+<div class="phones">
+<div class="phone"><div class="top"><span class="tb">☰</span><span class="crumb"><b>Home</b></span><span class="tb">⌕</span></div>
+<div class="body"><div class="hello" style="font-size:26px;line-height:32px">Good evening, Asha</div>
+<div class="h">Continue</div><div class="cards"><div class="card"><div class="e">🚀</div><div class="n">Launch plan</div><div class="m">2 h ago</div></div><div class="card"><div class="e">📓</div><div class="n">27 November</div><div class="m">20 min ago</div></div></div>
+<div class="h">Today</div><span class="btn">📓 Today's note</span>
+<div class="task"><span class="cb"></span>Security review<span class="chip late">Overdue</span></div></div>
+<div class="tabs"><span><b>⌂</b>Home</span><span><b>⌕</b>Search</span><span><b>＋</b>New</span><span><b>☑</b>Tasks</span></div></div>
+<div class="phone"><div class="top"><span class="tb">☰</span><span class="crumb"><b>Launch plan</b></span><span class="tb">☆</span><span class="tb">⋯</span></div>
+<div class="body"><div class="icon-big" style="font-size:40px;line-height:52px">🚀</div><div class="title">Launch plan</div><div class="p">Clarify the release checklist before Monday.</div>
+<div class="task"><span class="cb done"></span><span class="strike">Draft announcement</span></div><div class="task"><span class="cb"></span>Security review</div><div class="task"><span class="cb"></span>Pricing page copy</div></div>
+<div class="tabs"><span><b>⌂</b>Home</span><span><b>⌕</b>Search</span><span><b>＋</b>New</span><span><b>☑</b>Tasks</span></div></div>
+</div>
+</section>
+</div></body></html>
