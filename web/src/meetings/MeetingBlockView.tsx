@@ -4,7 +4,7 @@ import { ApiError, meetingsApi, type Meeting, type OutputLanguage, type Settings
 import { LEVEL_TEXT, OUTPUT_LANGUAGES, STATUS_LABEL, AUDIO_ACCEPT, audioRetentionText, defaultMeetingTitle, formatBytes, formatClock, isBusy, validateAudioFile, waitingText } from './format.ts';
 import { meetingHost } from './host.ts';
 import { indexedDbChunks } from './local-chunks.ts';
-import { NativeBridge, NativeError, onNativeEvent, nativeMessage, type LocalAudio, type NativeCapabilities, type NativeEngine, type NativeEvent } from './native-bridge.ts';
+import { NativeBridge, NativeError, onNativeEvent, nativeMessage, type LocalAudio, type NativeCapabilities, type NativeEngine, type NativeEvent, type NativeSource } from './native-bridge.ts';
 import { processNativeMeeting, startNativeMeeting } from './native-flow.ts';
 import { RecordingSession, registerSession, sessions, trackUpload, uploadFor, watchSessions } from './session.ts';
 import { ChunkUploader, memoryChunks, resumeFromLocal, splitFile } from './uploader.ts';
@@ -43,6 +43,8 @@ export function MeetingBlockView(props: NodeViewProps) {
   const wasUploading = useRef(false);
   const [localPending, setLocalPending] = useState(false);
   const [engine, setEngine] = useState<NativeEngine>('apple');
+  // L1: what the Mac records, the microphone or the microphone and this Mac's sound (for calls).
+  const [nativeSource, setNativeSource] = useState<NativeSource>('microphone');
   const [spoken, setSpoken] = useState('auto');
   const [nativePhase, setNativePhase] = useState<NativePhase>('idle');
   const [nativeElapsed, setNativeElapsed] = useState(0);
@@ -174,7 +176,7 @@ export function MeetingBlockView(props: NodeViewProps) {
   const startNative = () => guard(async () => {
     const id = crypto.randomUUID();
     const t = title.trim() || defaultMeetingTitle();
-    await startNativeMeeting(native!.bridge, api, { id, title: t, noteId: noteId! });
+    await startNativeMeeting(native!.bridge, api, { id, title: t, noteId: noteId!, source: nativeSource });
     setNativeElapsed(0); setNativePhase('recording');
     await attach(id);
   });
@@ -208,6 +210,11 @@ export function MeetingBlockView(props: NodeViewProps) {
         <p className="mt-hint">Limit: 2 hours and 512 MiB. No live captions.</p>
         {blocked && <p role="status" className="mt-hint">{blocked}</p>}
         {error && failure}
+        {native?.capabilities.systemAudio && <fieldset className="mt-fieldset">
+          <legend>Record</legend>
+          <label className="mt-check"><input type="radio" name="mt-source" checked={nativeSource === 'microphone'} onChange={() => setNativeSource('microphone')} /> <span>The microphone</span></label>
+          <label className="mt-check"><input type="radio" name="mt-source" checked={nativeSource === 'system'} onChange={() => setNativeSource('system')} /> <span>The microphone and this Mac's sound, for calls (macOS asks for Screen &amp; System Audio Recording permission the first time). Tell everyone on the call that you are recording.</span></label>
+        </fieldset>}
         <div className="mt-actions">
           {native ? <button type="button" className="primary" disabled={busy || !!blocked} onClick={() => void startNative()}>Record on this Mac</button>
             : typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && <button type="button" className="primary" disabled={busy || !!blocked} onClick={() => void startWeb()}>{busy ? 'Starting…' : 'Record'}</button>}

@@ -2,7 +2,9 @@
 // `mindmaxNative` (docs/meeting-ai-contract.md, "Native bridge"). Browsers never have
 // it, so everything here feature-detects and the web recorder is the fallback.
 
-export type NativeCapabilities = { recorder: boolean; onDevice: { transcription: boolean; minutes: boolean }; fastRouterOnDevice: boolean; sarvam?: boolean };
+export type NativeCapabilities = { recorder: boolean; onDevice: { transcription: boolean; minutes: boolean }; fastRouterOnDevice: boolean; sarvam?: boolean; systemAudio?: boolean };
+/** What the Mac records: the microphone, or the microphone and this Mac's audio output (calls, L1). */
+export type NativeSource = 'microphone' | 'system';
 export type NativeEvent =
   | { type: 'elapsed'; seconds: number }
   | { type: 'state'; state: 'recording' | 'paused' | 'stopped' }
@@ -29,6 +31,7 @@ export class NativeError extends Error {
 export function nativeMessage(code: string): string {
   if (code === 'permission-denied') return "Microphone access is blocked for Mindmax. Allow it in System Settings → Privacy & Security → Microphone, then try again.";
   if (code === 'cancelled') return 'Cancelled. Nothing was sent.';
+  if (code === 'screen-recording-denied') return "Recording this Mac's audio needs Screen & System Audio Recording permission. Allow Mindmax in System Settings → Privacy & Security, then try again, or record the microphone only.";
   if (code === 'consent-off') return 'Sending to that provider is turned off in the Mac app (or it has no key). Turn it on in the Mac app\'s settings, or choose Apple on this Mac.';
   if (code === 'already-recording') return 'The Mac app is already recording another meeting.';
   if (code === 'not-recording') return 'The Mac app is not recording.';
@@ -48,7 +51,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 export function validCapabilities(v: unknown): v is NativeCapabilities {
   return isObject(v) && typeof v.recorder === 'boolean' && typeof v.fastRouterOnDevice === 'boolean'
     && isObject(v.onDevice) && typeof v.onDevice.transcription === 'boolean' && typeof v.onDevice.minutes === 'boolean'
-    && (v.sarvam === undefined || typeof v.sarvam === 'boolean');
+    && (v.sarvam === undefined || typeof v.sarvam === 'boolean') && (v.systemAudio === undefined || typeof v.systemAudio === 'boolean');
 }
 export function parseEvent(detail: unknown): NativeEvent | null {
   if (!isObject(detail)) return null;
@@ -91,7 +94,9 @@ export class NativeBridge {
     } catch { /* not supported */ }
     return { state: 'idle', meetingId: null, seconds: 0 };
   }
-  async start(meetingId: string, title: string): Promise<void> { await this.call('record.start', { meetingId, title }); }
+  async start(meetingId: string, title: string, source: NativeSource = 'microphone'): Promise<void> {
+    await this.call('record.start', source === 'system' ? { meetingId, title, source } : { meetingId, title });
+  }
   async pause(): Promise<void> { await this.call('record.pause'); }
   async resume(): Promise<void> { await this.call('record.resume'); }
   async stop(): Promise<{ durationSeconds: number; chunks: number }> {

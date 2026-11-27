@@ -1,12 +1,12 @@
 import type { Meeting, MeetingsApi } from './api.ts';
-import { NativeBridge, type NativeEngine } from './native-bridge.ts';
+import { NativeBridge, type NativeEngine, type NativeSource } from './native-bridge.ts';
 
 const LANGUAGE_NAMES = { en: 'English', hi: 'Hindi', hinglish: 'Hinglish' } as const;
 
 /** Registers the meeting on the server, then asks the Mac app to start recording. */
-export async function startNativeMeeting(bridge: NativeBridge, api: Pick<MeetingsApi, 'create'>, args: { id: string; title: string; noteId: string }): Promise<void> {
+export async function startNativeMeeting(bridge: NativeBridge, api: Pick<MeetingsApi, 'create'>, args: { id: string; title: string; noteId: string; source?: NativeSource }): Promise<void> {
   await api.create(args.id, args.title, 'native', args.noteId);
-  await bridge.start(args.id, args.title);
+  await bridge.start(args.id, args.title, args.source ?? 'microphone');
 }
 
 /**

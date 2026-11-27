@@ -177,3 +177,13 @@ test('Sarvam on the Mac is confirmed there, reserved here (without text when min
   assert.equal(validCapabilities({ recorder: true, onDevice: { transcription: true, minutes: true }, fastRouterOnDevice: false, sarvam: true }), true);
   assert.equal(validCapabilities({ recorder: true, onDevice: { transcription: true, minutes: true }, fastRouterOnDevice: false, sarvam: 'yes' }), false);
 });
+
+test('recording this Mac sound as well is asked for only when chosen', async () => {
+  const sent = [];
+  const bridge = new NativeBridge({ postMessage: async (m) => { sent.push(m); return m.cmd === 'record.start' ? { ok: true } : {}; } });
+  await bridge.start('m1', 'Standup');
+  await bridge.start('m2', 'Call', 'system');
+  assert.deepEqual(sent, [{ cmd: 'record.start', meetingId: 'm1', title: 'Standup' }, { cmd: 'record.start', meetingId: 'm2', title: 'Call', source: 'system' }]);
+  assert.match(nativeMessage('screen-recording-denied'), /Screen & System Audio Recording/);
+  assert.equal(validCapabilities({ recorder: true, onDevice: { transcription: true, minutes: true }, fastRouterOnDevice: false, systemAudio: true }), true);
+});

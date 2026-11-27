@@ -181,3 +181,20 @@ final class LocalAudioTests: XCTestCase {
         XCTAssertNil(try store.load(id: m.id).keepAudio)
     }
 }
+
+final class AudioMixerTests: XCTestCase {
+    func testMixesAlignedSourcesAndClips() {
+        let m = AudioMixer(sources: 2, maxLagFrames: 100)
+        XCTAssertEqual(m.push([0.5, 0.5, 0.5], source: 0), [], "waits for the other source")
+        XCTAssertEqual(m.push([0.25, 0.75], source: 1), [0.75, 1.0], "sums and clips to 1")
+        XCTAssertEqual(m.flush(), [0.5], "the rest, padded with silence")
+    }
+
+    func testASilentSourceDoesNotHoldTheOtherBack() {
+        let m = AudioMixer(sources: 2, maxLagFrames: 4)
+        XCTAssertEqual(m.push([Float](repeating: 0.1, count: 3), source: 0), [])
+        let out = m.push([Float](repeating: 0.1, count: 7), source: 0) // 10 queued, other has 0: lag 10 > 4
+        XCTAssertEqual(out.count, 6, "all but the allowed lag is released as microphone-only audio")
+        XCTAssertEqual(m.push([0.2, 0.2], source: 1), [Float](repeating: 0.1 + 0.2, count: 2).map { Float($0) })
+    }
+}

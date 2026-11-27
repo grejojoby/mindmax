@@ -56,7 +56,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
             return ["recorder": true,
                     "onDevice": ["transcription": SpeechTranscriber.isAvailable, "minutes": onDeviceMinutes],
                     "fastRouterOnDevice": model.settings.hasKey,
-                    "sarvam": model.settings.hasSarvamKey]
+                    "sarvam": model.settings.hasSarvamKey,
+                    "systemAudio": true]
         case "record.status":
             return ["state": activeID == nil ? "idle" : (paused ? "paused" : "recording"),
                     "meetingId": activeID.map { $0.lowercased() } as Any,
@@ -64,7 +65,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "record.start": return await start(body)
         case "record.pause": return setPaused(true)
         case "record.resume": return setPaused(false)
-        case "record.stop": return stop()
+        case "record.stop": return await stop()
         case "process.prepare": return prepare(body)
         case "process": return await process(body)
         case "local.audio", "local.keep", "local.deleteAudio", "local.delete": return local(cmd, body)
@@ -125,7 +126,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
             let title = (body["title"] as? String).map { String($0.prefix(200)) } ?? "Meeting"
             let existing = try? model.store.load(id: id)
             let meeting = try existing ?? model.store.create(title: title, id: id)
-            try recorder.start(meeting, store: model.store)
+            // L1: "system" also records this Mac's audio output (the other side of a call) with the microphone.
+            try await recorder.start(meeting, store: model.store, includeSystemAudio: (body["source"] as? String) == "system")
             activeID = id
             paused = false
             emit(["type": "state", "state": "recording"])
@@ -136,6 +138,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                 }
             }
             return ["ok": true]
+        } catch RecorderError.screenRecordingDenied {
+            return ["error": "screen-recording-denied"]
         } catch {
             return ["error": error.localizedDescription]
         }
@@ -149,12 +153,12 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         return ["ok": true]
     }
 
-    private func stop() -> [String: Any] {
+    private func stop() async -> [String: Any] {
         guard activeID != nil else { return ["error": "not-recording"] }
         timer?.invalidate(); timer = nil
         activeID = nil
         do {
-            let saved = try recorder.stop()
+            let saved = try await recorder.stop()
             emit(["type": "state", "state": "stopped"])
             return ["durationSeconds": saved.duration, "chunks": saved.chunks.count]
         } catch {

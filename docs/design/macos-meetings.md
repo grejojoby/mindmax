@@ -49,3 +49,12 @@ localhost only). Navigation stays on that origin; other links open in the defaul
 use a save panel, uploads the system file picker. An unreachable server shows a retry screen.
 The earlier standalone recorder UI described above is removed; its journey now lives in the web block
 ([storyboard](meetings-storyboard.md), awaiting review).
+
+## System audio for calls (27 November 2026)
+
+The meeting block in the Mac app offers **Record: the microphone** (default) or **the microphone and this Mac's sound,
+for calls**. The second uses ScreenCaptureKit audio capture (the other side of a call, any app; Mindmax's own sound
+excluded) and mixes it with the microphone at 48 kHz (`MindmaxCore.AudioMixer`; a source that goes quiet is treated
+as silence after half a second so the other is never held back). macOS asks for Screen & System Audio Recording
+permission the first time; refusing it shows how to allow it or to record the microphone only. The block reminds the
+person to tell everyone on the call that they are recording. Not yet exercised with a real call.
