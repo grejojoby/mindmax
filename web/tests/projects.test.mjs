@@ -123,7 +123,7 @@ test('notes created offline in a project are reported when they land outside it'
   const intents = { [a]: b, [c]: b, [b]: a };
   const server = { [a]: b }; // a landed in its project
   const synced = id => id !== b; // b is not on the server yet
-  assert.deepEqual(settleIntents(intents, server, synced), { intents: { [b]: a }, outside: [c] });
+  assert.deepEqual(settleIntents(intents, server, synced), { intents: { [b]: a }, outside: [c], place: [] });
 });
 
 test('the background outbox gives a new note its project on the first save only', async () => {

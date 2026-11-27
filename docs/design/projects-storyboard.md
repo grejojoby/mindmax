@@ -63,6 +63,23 @@ moved out of its parent first). Moving a note under another note puts it in that
 - Archiving a project keeps its grants; deleting it ends them. Stopping sharing takes effect on the next request
   (search, reading, Ask AI, agents).
 
+## 7. Projects offline (P7.5)
+
+27 November 2026 · awaiting review. Decisions made while the owner was away:
+
+- **Offline, these wait and sync later:** New project, Rename, Archive / Restore (Settings → Projects), and a
+  top-level note's **Project** selector. Each shows at once on this device, marked "Waiting to sync" in Settings.
+- **Online only:** Share… and Delete…, because they change what other people can read or remove notes; offline
+  they are disabled with "Needs a connection".
+- **On reconnect**, waiting changes are sent in the order they were made; repeating one after a lost reply changes
+  nothing. A note created offline in a project made offline is placed in it once the project exists.
+- **Conflicts never drop work and are said plainly**, once, in the notes area:
+  - renamed or archived elsewhere first → the other change is kept: "“Launch” changed elsewhere, so your rename to
+    “Launch v2” was not applied";
+  - the project was deleted → "“Launch” no longer exists; moves into it were not applied";
+  - a note moved offline into or out of a **shared** project is not moved automatically: "Moving “Plan” to
+    “Launch” would let Asha read it" with **Move** / **Don't move** (the same check as online).
+
 ## Not in this slice
 
 Offline project structure (P7.5),

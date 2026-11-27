@@ -50,9 +50,13 @@ const ExportSettings = lazy(() => import("../exports/ExportSettings").then(m => 
 const ImportSettings = lazy(() => import("../imports/ImportSettings").then(m => ({ default: m.ImportSettings })));
 const ProjectsSettings = lazy(() => import("../projects/ProjectsSettings").then(m => ({ default: m.ProjectsSettings })));
 import { filterKey, inProjectFilter, listProjects, newNoteProject, projectNoteMap, resolveFilter, type Project, type ProjectFilter } from "../projects/api";
-import { readProjectCache, settleIntents, updateProjectCache, type ProjectCache } from "../offline/device-store";
+import { readProjectCache, settleIntents, updateProjectCache, type ProjectCache, type ProjectOp } from "../offline/device-store";
+import { applyOp, applyQueue, baseRevision, flush } from "../projects/offline-queue";
+import { accessText, assignPreview, assignProject, createProject, projectError, updateProject } from "../projects/api";
+import type { LocalProjects } from "../projects/ProjectsSettings";
 import { NoteProject } from "../projects/NoteProject";
 import "../projects/projects.css";
+import { LoadBoundary } from "./LoadBoundary";
 const id = () => crypto.randomUUID();
 const attachmentWarning = 'Retry or discard the pending attachment before leaving this note.';
 const blank = (): Note => ({
@@ -210,6 +214,8 @@ export function Notes({
   live.current = { remoteBlocked, scope: profile?.scope, userId, workspaceId };
   // Projects on this device (P7.5): refreshed while online, read while offline.
   const [projectCache, setProjectCache] = useState<ProjectCache | null>(null);
+  // What happened to project changes made offline (P7.5); stays until dismissed, unlike save errors.
+  const [projectNotice, setProjectNotice] = useState("");
   const recordsRef = useRef(device.records);
   recordsRef.current = device.records;
   useEffect(() => {
@@ -222,20 +228,29 @@ export function Notes({
       const scope = profile?.scope;
       if (!scope || !writer.ready) return;
       const notesMap = await projectNoteMap();
-      let outside: string[] = [];
+      let outside: string[] = [], place: string[] = [];
+      let placeIn: Record<string, string> = {};
+      const activeIds = new Set(list.filter(p => !p.archived).map(p => p.id));
       const cache = await updateProjectCache(scope, c => {
+        const waiting = new Set((c.queue ?? []).flatMap(op => op.kind === "create" ? [op.projectId] : []));
         const settled = settleIntents(c.intents, notesMap, id => {
           const record = recordsRef.current.find(r => r.note.id === id);
           return !record || (record.note.revision > 0 && !record.pending && !record.dirty);
-        });
-        outside = settled.outside;
-        return { projects: list.map(p => ({ id: p.id, name: p.name, archived: p.archived })), notes: notesMap, intents: settled.intents, at: new Date().toISOString() };
+        }, activeIds, waiting);
+        outside = settled.outside; place = settled.place; placeIn = c.intents;
+        // What the server says, with this device's waiting changes shown on top.
+        return applyQueue({ projects: list.map(p => ({ id: p.id, name: p.name, archived: p.archived, revision: p.revision })), notes: notesMap, intents: settled.intents, at: new Date().toISOString(), queue: c.queue ?? [] });
       });
       if (!active) return;
       setProjectCache(cache);
+      // Notes that reached the server before the project made for them offline: place them now.
+      for (const id of place) {
+        try { await assignProject(id, placeIn[id]); } catch { outside.push(id); }
+      }
+      if (place.length) setNavigationRevision(v => v + 1);
       if (outside.length) {
         const titles = outside.map(id => `“${recordsRef.current.find(r => r.note.id === id)?.note.title || "Untitled"}”`).join(", ");
-        setError(`${titles} ${outside.length === 1 ? "was" : "were"} saved in No project, because the project chosen offline was archived or deleted meanwhile. Use Project on the note to move it.`);
+        setProjectNotice(`${titles} ${outside.length === 1 ? "was" : "were"} saved in No project, because the project chosen offline was archived or deleted meanwhile. Use Project on the note to move it.`);
       }
     }).catch(() => { /* the selector keeps its last list */ });
     return () => { active = false; };
@@ -317,6 +332,51 @@ export function Notes({
   const navigationBusy = useRef(false);
   const onNavigationActivity = useCallback((active: boolean) => { navigationBusy.current = active; }, []);
   const [navigationRevision, setNavigationRevision] = useState(0);
+  // Offline project changes (P7.5): queued on the device, shown at once, sent in order when the server is back.
+  const queueProjectOp = async (op: ProjectOp) => {
+    if (!profile?.scope || !writer.ready) throw new Error("This device cannot keep changes right now. Reconnect and try again.");
+    setProjectCache(await updateProjectCache(profile.scope, c => applyOp({ ...c, queue: [...(c.queue ?? []), op] }, op)));
+  };
+  const queuedOps = projectCache?.queue ?? [];
+  const sendable = queuedOps.filter(op => !(op.kind === "assign" && op.confirm)).length;
+  const flushingProjects = useRef(false);
+  useEffect(() => {
+    if (remoteBlocked || !profile?.scope || !writer.ready || !sendable || flushingProjects.current) return;
+    const scope = profile.scope;
+    flushingProjects.current = true;
+    (async () => {
+      const cache = await readProjectCache(scope);
+      const snapshot = cache.queue ?? [];
+      const name = (id: string) => cache.projects.find(p => p.id === id)?.name ?? "The project";
+      const result = await flush(snapshot, {
+        create: (id, n) => createProject(id, n).then(() => {}),
+        update: (id, revision, change) => updateProject({ id, revision } as Project, change).then(() => {}),
+        assign: (noteId, projectId) => assignProject(noteId, projectId),
+        preview: (noteId, projectId) => assignPreview(noteId, projectId).then(accessText),
+      }, name);
+      const sent = new Set(snapshot.map(op => op.id));
+      setProjectCache(await updateProjectCache(scope, c => ({ ...c, queue: [...result.remaining, ...(c.queue ?? []).filter(op => !sent.has(op.id))] })));
+      if (result.notices.length) setProjectNotice(old => [old, ...result.notices].filter(Boolean).join(" "));
+      setProjectsRevision(v => v + 1);
+      setNavigationRevision(v => v + 1);
+    })().catch(() => { /* kept on the device; tried again on the next change or reconnect */ }).finally(() => { flushingProjects.current = false; });
+  }, [remoteBlocked, profile?.scope, writer.ready, sendable]);
+  // A move made offline that would change who can read the note waits for the person (storyboard §7).
+  const confirmOp = async (op: ProjectOp, yes: boolean) => {
+    if (!profile?.scope || op.kind !== "assign") return;
+    try {
+      if (yes) await assignProject(op.noteId, op.projectId);
+    } catch (e) { setError(projectError(e, "Could not move the note. Try again.")); return; }
+    setProjectCache(await updateProjectCache(profile.scope, c => ({ ...c, queue: (c.queue ?? []).filter(x => x.id !== op.id) })));
+    setProjectsRevision(v => v + 1);
+    setNavigationRevision(v => v + 1);
+  };
+  const localProjects: LocalProjects | undefined = projectCache && profile?.scope && writer.ready ? {
+    projects: projectCache.projects,
+    waiting: new Set(queuedOps.flatMap(op => op.kind === "assign" ? [] : [op.projectId])),
+    create: name => queueProjectOp({ id: id(), kind: "create", projectId: id(), name }),
+    update: (projectId, change) => queueProjectOp({ id: id(), kind: "update", projectId, baseRevision: baseRevision(projectCache, projectId), ...change }),
+  } : undefined;
   // Notes that asked for a project offline are checked again after syncing, until each one is on the server.
   const waitingIntents = !!projectCache && Object.keys(projectCache.intents).length > 0;
   useEffect(() => {
@@ -978,7 +1038,7 @@ export function Notes({
             <option value="">All notes</option>
             <option value="none">No project</option>
             {projectChoices.filter(p => !p.archived).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            {!remoteBlocked && <option value="manage">Manage projects…</option>}
+            {(!remoteBlocked || localProjects) && <option value="manage">Manage projects…</option>}
           </select>
         </label>
         <label className="notes-search">
@@ -1028,7 +1088,7 @@ export function Notes({
           <span>Settings</span>
         </header>
         <main tabIndex={-1} className="notes-page meetings-page">
-          <Suspense fallback={<p role="status">Loading settings…</p>}><ProjectsSettings offline={localMode} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} />{admin && <PeopleSettings offline={localMode} />}</Suspense>
+          <LoadBoundary what="Settings"><Suspense fallback={<p role="status">Loading settings…</p>}><ProjectsSettings offline={localMode} local={localMode ? localProjects : undefined} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} />{admin && <PeopleSettings offline={localMode} />}</Suspense></LoadBoundary>
         </main>
       </section>}
       {tasksVisited && <section className="notes-main" hidden={area !== "tasks"} aria-label="Tasks">
@@ -1037,7 +1097,7 @@ export function Notes({
           <span>Tasks</span>
         </header>
         <main tabIndex={-1} className="notes-page">
-          <Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} device={deviceTasksReady ? deviceTasks : undefined} reloadKey={tasksReload} openNote={id => meetingHost.openNote(id)} /></Suspense>
+          <LoadBoundary what="Tasks"><Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} device={deviceTasksReady ? deviceTasks : undefined} reloadKey={tasksReload} openNote={id => meetingHost.openNote(id)} /></Suspense></LoadBoundary>
         </main>
       </section>}
       {agentVisited && <section className="notes-main" hidden={area !== "agent"} aria-label="Agent">
@@ -1046,8 +1106,8 @@ export function Notes({
           <span>Agent</span>
         </header>
         <main tabIndex={-1} className="notes-page">
-          <Suspense fallback={<p role="status">Loading agent…</p>}><AgentView active={area === "agent"} context={agentContext} clearContext={() => setAgentContext(null)}
-            openNote={id => meetingHost.openNote(id)} openSettings={() => showArea("settings")} loadSettings={() => settingsApi.settings()} onChanged={() => setNavigationRevision(v => v + 1)} /></Suspense>
+          <LoadBoundary what="The agent area"><Suspense fallback={<p role="status">Loading agent…</p>}><AgentView active={area === "agent"} context={agentContext} clearContext={() => setAgentContext(null)}
+            openNote={id => meetingHost.openNote(id)} openSettings={() => showArea("settings")} loadSettings={() => settingsApi.settings()} onChanged={() => setNavigationRevision(v => v + 1)} /></Suspense></LoadBoundary>
         </main>
       </section>}
       {area === "search" && <section className="notes-main" aria-label="Search results">
@@ -1066,10 +1126,10 @@ export function Notes({
           <span>Shared with me</span>
         </header>
         <main tabIndex={-1} className="notes-page">
-          <Suspense fallback={<p role="status">Loading…</p>}><SharedWithMe active={area === "shared"} offline={localMode} target={sharedTarget} /></Suspense>
+          <LoadBoundary what="Shared with me"><Suspense fallback={<p role="status">Loading…</p>}><SharedWithMe active={area === "shared"} offline={localMode} target={sharedTarget} /></Suspense></LoadBoundary>
         </main>
       </section>}
-      {shareOpen && note && note.revision > 0 && <Suspense fallback={null}><SharePanel noteId={note.id} noteTitle={note.title} onClose={() => setShareOpen(false)} /></Suspense>}
+      {shareOpen && note && note.revision > 0 && <LoadBoundary what="Sharing"><Suspense fallback={null}><SharePanel noteId={note.id} noteTitle={note.title} onClose={() => setShareOpen(false)} /></Suspense></LoadBoundary>}
       <section className="notes-main" hidden={area !== "notes"}>
         <header className="notes-top">
           <button
@@ -1095,6 +1155,26 @@ export function Notes({
             )}
           </div>
         </header>
+        {note && localMode && localProjects && <div className="notes-navigation-slot"><label className="note-project-move">
+              <span>Project</span>
+              <select value={localProjectOf(note.id) ?? ""} disabled={syncBusy} onChange={e => {
+                const next = e.target.value || null;
+                if (note.revision === 0) {
+                  // Not on the server yet: change the project its first save will ask for.
+                  if (next) startProjects.current.set(note.id, next); else startProjects.current.delete(note.id);
+                  void updateProjectCache(profile!.scope, c => {
+                    const intents = { ...c.intents };
+                    if (next) intents[note.id] = next; else delete intents[note.id];
+                    return { ...c, intents };
+                  }).then(setProjectCache, () => setError("This device could not keep that change."));
+                  return;
+                }
+                void queueProjectOp({ id: id(), kind: "assign", noteId: note.id, noteTitle: note.title, projectId: next }).catch(err => setError(err instanceof Error ? err.message : "This device could not keep that change."));
+              }}>
+                <option value="">No project</option>
+                {projectChoices.filter(p => !p.archived).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label></div>}
         {!remoteBlocked && !serverMissing.current && <div className="notes-navigation-slot">
           <fieldset disabled={!!profile && (device.busy || device.uncommitted() || syncBusy || dirty.current || flight.current || !!pendingPayload.current || !!conflict)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}>
@@ -1118,6 +1198,15 @@ export function Notes({
             catch { setError('Device saving failed again. Download your copy.'); }
           }}>Retry device save</button>}
           {reconciling && <p role="status">Refreshing current state…</p>}
+          {projectNotice && <div role="status" className="note-project-confirm">
+            <span>{projectNotice}</span>
+            <button type="button" onClick={() => setProjectNotice("")}>Dismiss</button>
+          </div>}
+          {!remoteBlocked && queuedOps.filter(op => op.kind === "assign" && op.confirm).map(op => op.kind === "assign" && <div key={op.id} role="alert" className="note-project-confirm">
+            <span>Moving “{op.noteTitle || "Untitled"}” {op.projectId ? `to “${projectChoices.find(p => p.id === op.projectId)?.name ?? "a project"}”` : "out of its project"} (changed offline): {op.confirm}</span>
+            <button type="button" onClick={() => void confirmOp(op, true)}>Move</button>
+            <button type="button" onClick={() => void confirmOp(op, false)}>Don't move</button>
+          </div>)}
           {error && (
             <p role="alert" className="notes-error">
               {error}

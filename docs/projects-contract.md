@@ -74,6 +74,16 @@ the note reached the server, the note is saved in No project and the app says so
 the project chosen offline was archived or deleted meanwhile"). Unsent work is never dropped. Old clients send no
 `projectId` and keep working; their notes land in No project.
 
+**Offline changes** (storyboard §7) wait in the same device entry (`queue`, at most 500): new project (client id),
+rename and archive/restore (with the revision they were made against), and moving a note to a project or out of one.
+They show at once ("Waiting to sync" in Settings) and are sent in order when the server is reachable; a connection
+failure stops the pass and keeps the rest. Every request is idempotent: a create repeats by id, and an update whose
+reply was lost is recognised when the server already shows it. Conflicts are reported once in a notice that stays
+until dismissed, and the server's version is kept: renamed or archived elsewhere ("“Hiring” changed elsewhere, so
+your rename to “Hiring 2026” was not applied"), deleted, a sub-note, or an archived destination. A move that would
+change who can read the note is not sent; the notes area asks **Move** / **Don't move**, using the same access preview
+as online. A note created offline in a project also created offline is placed in it once the project exists.
+
 ## Meetings in projects (P7.3)
 
 A meeting has no project of its own: it belongs to the note that holds its block, so it is in that note's project,
@@ -89,9 +99,9 @@ note, so it is created in the same project, and a regenerated sibling too (`inte
 
 ## Not covered yet
 
-- Offline (P7.5): creating, renaming, archiving, sharing or deleting projects and moving notes between projects need
-  a connection; the device does not queue them. Notes saved on the device but never opened online are not in its
-  note map until the next online refresh.
+- Offline: sharing and deleting projects need a connection. Notes saved on the device but never opened online are not
+  in its note map until the next online refresh. The offline Project row does not know whether a cached note is a
+  sub-note; the server refuses moving a sub-note and the app says so.
 - A project deleted with *trash* while one of its notes is open elsewhere: the open copy's next save gets the usual
   conflict.
 - Tasks are not scoped by project; agent runs search everything the person may read (no project scope); exports

@@ -641,17 +641,47 @@ export async function updateTaskQueue(scope: string, change: (queue: QueuedTask[
 // Projects on the device (P7.5): the person's projects and which project each note is in, cached while online so the
 // sidebar can filter saved notes offline, plus the project each note created on this device asked to start in
 // (intents), to report a note that was saved outside a project archived or deleted meanwhile.
-export type CachedProject = { id: string; name: string; archived: boolean };
-export type ProjectCache = { projects: CachedProject[]; notes: Record<string, string>; intents: Record<string, string>; at: string };
-const emptyProjects = (): ProjectCache => ({ projects: [], notes: {}, intents: {}, at: '' });
+export type CachedProject = { id: string; name: string; archived: boolean; revision?: number };
+/** A project change made offline, waiting to be sent (P7.5). */
+export type ProjectOp =
+  | { id: string; kind: 'create'; projectId: string; name: string }
+  | { id: string; kind: 'update'; projectId: string; baseRevision: number; name?: string; archived?: boolean }
+  | { id: string; kind: 'assign'; noteId: string; noteTitle: string; projectId: string | null; confirm?: string };
+export type ProjectCache = { projects: CachedProject[]; notes: Record<string, string>; intents: Record<string, string>; at: string; queue?: ProjectOp[] };
+const emptyProjects = (): ProjectCache => ({ projects: [], notes: {}, intents: {}, at: '', queue: [] });
+const projectName = (v: unknown) => typeof v === 'string' && v.trim().length > 0 && Array.from(v).length <= 200;
+function validOp(op: unknown): void {
+  const bad = () => fail('Stored project changes are invalid.');
+  if (!object(op) || !uuid(op.id)) throw bad();
+  if (op.kind === 'create') { exact(op, ['id', 'kind', 'projectId', 'name']); if (!uuid(op.projectId) || !projectName(op.name)) throw bad(); return; }
+  if (op.kind === 'update') {
+    exact(op, ['id', 'kind', 'projectId', 'baseRevision', 'name', 'archived']);
+    if (!uuid(op.projectId) || !Number.isSafeInteger(op.baseRevision) || (op.baseRevision as number) < 1 ||
+        (op.name !== undefined && !projectName(op.name)) || (op.archived !== undefined && typeof op.archived !== 'boolean') ||
+        (op.name === undefined && op.archived === undefined)) throw bad();
+    return;
+  }
+  if (op.kind === 'assign') {
+    exact(op, ['id', 'kind', 'noteId', 'noteTitle', 'projectId', 'confirm']);
+    if (!uuid(op.noteId) || typeof op.noteTitle !== 'string' || op.noteTitle.length > 300 || (op.projectId !== null && !uuid(op.projectId)) ||
+        (op.confirm !== undefined && (typeof op.confirm !== 'string' || op.confirm.length > 2000))) throw bad();
+    return;
+  }
+  throw bad();
+}
 export function validProjectCache(value: unknown): ProjectCache {
   const bad = () => fail('Stored projects are invalid.');
   if (!object(value)) throw bad();
-  exact(value, ['projects', 'notes', 'intents', 'at']);
+  exact(value, ['projects', 'notes', 'intents', 'at', 'queue']);
+  if (value.queue !== undefined) {
+    if (!Array.isArray(value.queue) || value.queue.length > 500) throw bad();
+    value.queue.forEach(validOp);
+  }
   if (!Array.isArray(value.projects) || value.projects.length > 500 || !object(value.notes) || !object(value.intents) || typeof value.at !== 'string') throw bad();
   for (const p of value.projects) {
-    if (!object(p) || !uuid(p.id) || typeof p.name !== 'string' || p.name.length < 1 || Array.from(p.name).length > 200 || typeof p.archived !== 'boolean') throw bad();
-    exact(p, ['id', 'name', 'archived']);
+    if (!object(p) || !uuid(p.id) || typeof p.name !== 'string' || p.name.length < 1 || Array.from(p.name).length > 200 || typeof p.archived !== 'boolean' ||
+        (p.revision !== undefined && (!Number.isSafeInteger(p.revision) || (p.revision as number) < 1))) throw bad();
+    exact(p, ['id', 'name', 'archived', 'revision']);
   }
   for (const map of [value.notes, value.intents]) {
     const entries = Object.entries(map as Record<string, unknown>);
@@ -683,13 +713,18 @@ export async function updateProjectCache(scope: string, change: (cache: ProjectC
  * archived or deleted before it synced lands in No project: it is reported once (by title) and its intent dropped.
  * Intents for notes not yet on the server are kept.
  */
-export function settleIntents(intents: Record<string, string>, serverNotes: Record<string, string>, synced: (id: string) => boolean): { intents: Record<string, string>; outside: string[] } {
+export function settleIntents(intents: Record<string, string>, serverNotes: Record<string, string>, synced: (id: string) => boolean,
+  active: ReadonlySet<string> = new Set(), waiting: ReadonlySet<string> = new Set()): { intents: Record<string, string>; outside: string[]; place: string[] } {
   const keep: Record<string, string> = {};
   const outside: string[] = [];
+  const place: string[] = [];
   for (const [id, project] of Object.entries(intents)) {
     if (serverNotes[id] === project) continue;
-    if (!synced(id)) { keep[id] = project; continue; }
+    // Not on the server yet, or its project (made offline) is still waiting to be created: check again later.
+    if (!synced(id) || waiting.has(project)) { keep[id] = project; continue; }
+    // The note arrived before its project did: place it now that the project exists.
+    if (active.has(project) && !serverNotes[id]) { place.push(id); continue; }
     outside.push(id);
   }
-  return { intents: keep, outside };
+  return { intents: keep, outside, place };
 }

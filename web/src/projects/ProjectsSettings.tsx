@@ -3,11 +3,20 @@ import "../meetings/meetings.css";
 import "./projects.css";
 import { cleanName, createProject, deletePreview, deleteProject, grantProject, listGrants, listProjects, projectError, revokeGrant, updateProject, type DeletePreview, type Grantee, type Project } from "./api";
 import { sharesApi, type Contact } from "../sharing/api";
+import type { CachedProject } from "../offline/device-store";
+
+/** Offline (P7.5, storyboard §7): projects saved on this device, and changes that wait to sync. */
+export type LocalProjects = {
+  projects: CachedProject[];
+  waiting: ReadonlySet<string>;
+  create: (name: string) => Promise<void>;
+  update: (projectId: string, change: { name?: string; archived?: boolean }) => Promise<void>;
+};
 
 const changedText = "This project changed elsewhere. Reload and try again.";
 
 /** Settings → Projects (docs/design/projects-storyboard.md §2–3). */
-export function ProjectsSettings({ offline = false, onChanged }: { offline?: boolean; onChanged: () => void }) {
+export function ProjectsSettings({ offline = false, onChanged, local }: { offline?: boolean; onChanged: () => void; local?: LocalProjects }) {
   const [projects, setProjects] = useState<Project[] | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -19,6 +28,7 @@ export function ProjectsSettings({ offline = false, onChanged }: { offline?: boo
     [sharing, setSharing] = useState<{ id: string; people: Grantee[]; contacts: Contact[]; person: string } | null>(null);
 
   async function reload() {
+    if (offline) return;
     try { setProjects(await listProjects()); setError(""); }
     catch (e) { setError(projectError(e, "Could not load projects. Try again.")); }
   }
@@ -39,8 +49,14 @@ export function ProjectsSettings({ offline = false, onChanged }: { offline?: boo
     } finally { setBusy(false); }
   }
 
-  const active = projects?.filter(p => !p.archived) ?? [];
-  const archived = projects?.filter(p => p.archived) ?? [];
+  // Offline, the list comes from the device; note counts are unknown there (-1).
+  const queued = offline && !!local;
+  const list: Project[] | null = offline
+    ? (local ? local.projects.map(p => ({ id: p.id, name: p.name, archived: p.archived, revision: p.revision ?? 1, noteCount: -1, createdAt: "", updatedAt: "" })) : null)
+    : projects;
+  const active = list?.filter(p => !p.archived) ?? [];
+  const archived = list?.filter(p => p.archived) ?? [];
+  const change = (p: Project, c: { name?: string; archived?: boolean }) => queued ? local!.update(p.id, c) : updateProject(p, c).then(() => {});
   const row = (p: Project) => (
     <li key={p.id} className="pj-row">
       {renaming?.id === p.id ? (
@@ -48,7 +64,7 @@ export function ProjectsSettings({ offline = false, onChanged }: { offline?: boo
           e.preventDefault();
           const next = cleanName(renaming.name);
           if (!next) { setError("Give the project a name of up to 200 characters."); return; }
-          void run(async () => { await updateProject(p, { name: next }); setRenaming(null); });
+          void run(async () => { await change(p, { name: next }); setRenaming(null); });
         }}>
           <label><span className="sh-sr">New name for {p.name}</span>
             <input type="text" value={renaming.name} maxLength={200} autoFocus onChange={e => setRenaming({ id: p.id, name: e.target.value })} /></label>
@@ -58,15 +74,15 @@ export function ProjectsSettings({ offline = false, onChanged }: { offline?: boo
       ) : (
         <div className="pj-line">
           <span className="pj-name">{p.name}</span>
-          <span className="mt-status">{p.noteCount === 1 ? "1 note" : `${p.noteCount} notes`}</span>
+          <span className="mt-status">{local?.waiting.has(p.id) ? "Waiting to sync" : p.noteCount < 0 ? "" : p.noteCount === 1 ? "1 note" : `${p.noteCount} notes`}</span>
           <span className="pj-actions">
-            {!p.archived && <button type="button" className="secondary" disabled={busy || offline} onClick={() => setRenaming({ id: p.id, name: p.name })}>Rename</button>}
-            <button type="button" className="secondary" disabled={busy || offline} onClick={() => void run(async () => { await updateProject(p, { archived: !p.archived }); })}>{p.archived ? "Restore" : "Archive"}</button>
-            {!p.archived && <button type="button" className="secondary" disabled={busy || offline} onClick={() => void run(async () => {
+            {!p.archived && <button type="button" className="secondary" disabled={busy || (offline && !queued)} onClick={() => setRenaming({ id: p.id, name: p.name })}>Rename</button>}
+            <button type="button" className="secondary" disabled={busy || (offline && !queued)} onClick={() => void run(async () => { await change(p, { archived: !p.archived }); })}>{p.archived ? "Restore" : "Archive"}</button>
+            {!p.archived && <button type="button" className="secondary" disabled={busy || offline} title={offline ? "Needs a connection" : undefined} onClick={() => void run(async () => {
               const [people, contacts] = await Promise.all([listGrants(p.id), sharesApi().directory()]);
               setSharing({ id: p.id, people, contacts, person: "" });
             })}>Share…</button>}
-            <button type="button" className="secondary" disabled={busy || offline} onClick={() => void run(async () => { setDeleting({ preview: await deletePreview(p.id), contents: "" }); })}>Delete…</button>
+            <button type="button" className="secondary" disabled={busy || offline} title={offline ? "Needs a connection" : undefined} onClick={() => void run(async () => { setDeleting({ preview: await deletePreview(p.id), contents: "" }); })}>Delete…</button>
           </span>
         </div>
       )}
@@ -126,19 +142,22 @@ export function ProjectsSettings({ offline = false, onChanged }: { offline?: boo
     <div className="mt pj">
       <h2 id="pj-title" tabIndex={-1}>Projects</h2>
       <p className="mt-hint">Group notes by project. Choose a project in the sidebar to see only its notes; new notes and meetings start in it. Sub-notes stay with their top-level note.</p>
-      {offline && <p role="status">Managing projects needs a connection.</p>}
+      {offline && <p role="status">{queued ? "Offline: new projects, renames and archiving wait on this device and sync when you reconnect. Sharing and deleting need a connection." : "Managing projects needs a connection."}</p>}
       <form className="pj-new" onSubmit={e => {
         e.preventDefault();
         const next = cleanName(name);
         if (!next) { setError("Give the project a name of up to 200 characters."); return; }
-        void run(async () => { await createProject(crypto.randomUUID(), next); setName(""); return `Created “${next}”.`; });
+        void run(async () => {
+          if (queued) { await local!.create(next); setName(""); return `Created “${next}”. It will sync when you reconnect.`; }
+          await createProject(crypto.randomUUID(), next); setName(""); return `Created “${next}”.`;
+        });
       }}>
-        <label><span>New project</span><input type="text" value={name} maxLength={200} placeholder="Project name" onChange={e => setName(e.target.value)} disabled={offline} /></label>
-        <button type="submit" className="primary" disabled={busy || offline || !name.trim()}>Create</button>
+        <label><span>New project</span><input type="text" value={name} maxLength={200} placeholder="Project name" onChange={e => setName(e.target.value)} disabled={offline && !queued} /></label>
+        <button type="submit" className="primary" disabled={busy || (offline && !queued) || !name.trim()}>Create</button>
       </form>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {projects && !projects.length && <p className="mt-hint">No projects yet.</p>}
+      {list && !list.length && <p className="mt-hint">No projects yet.</p>}
       {active.length > 0 && <ul className="pj-list" aria-label="Projects">{active.map(row)}</ul>}
       {archived.length > 0 && <><h3>Archived</h3><ul className="pj-list" aria-label="Archived projects">{archived.map(row)}</ul></>}
     </div>
