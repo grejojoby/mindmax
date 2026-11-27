@@ -30,7 +30,7 @@ Principles carried from the studies, kept in Mindmax's own calm look:
 | # | Proposal | Status |
 | --- | --- | --- |
 | 1 | ⌘K palette | Built (web; the Mac app gets it through the web view, its menu item comes with 13) |
-| 2 | Quiet note header | Approved |
+| 2 | Quiet note header | Built (web; Full width joins the ⋯ menu with 8) |
 | 3 | Home | Approved |
 | 4 | Sidebar refresh | Approved |
 | 5 | Daily journal | Approved |

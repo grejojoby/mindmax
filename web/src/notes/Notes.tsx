@@ -23,8 +23,9 @@ import { SlashMenu } from './SlashMenu';
 import { Attachments } from './Attachments';
 import { Recovery, type RecoveryProps } from './Recovery';
 import type { RecoveryAction } from './recovery-api';
-import { ExportMenu } from './ExportMenu';
-import { downloadNote } from './export';
+import { downloadNote, type ExportFormat } from './export';
+import { lookupMeetings } from './export-meetings';
+import type { MenuItem } from '../ui/Menu';
 import { SidebarNavigation, NoteNavigationActions } from './navigation';
 import { recordView, retainedDraftIds } from './navigation-api';
 import { prepareSave, acknowledgeSave, retainSaveIntent } from "./save-state";
@@ -424,6 +425,9 @@ export function Notes({
   }, [profile, device.busy, device.error]);
   const menuButton = useRef<HTMLButtonElement>(null);
   const focusAfterOpen = useRef<"title" | "body" | null>(null);
+  // "Saving…" appears only once saving has taken a second; ⌘S saves now and briefly says "Saved".
+  const [savingShown, setSavingShown] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
   const titleField = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const field = titleField.current;
@@ -1026,11 +1030,50 @@ export function Notes({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [recordingMeeting]);
-  const displayStatus = accountLocked ? 'Attention needed' : conflict ? 'Conflict' : device.error ? 'Save failed' :
-    profile && (device.busy || device.uncommitted()) ? 'Saving locally…' :
-    localMode ? (profile && note ? 'Offline · Saved locally' : 'Offline') :
-    syncBusy ? 'Syncing…' : flight.current ? 'Saving…' : dirty.current || pendingPayload.current ? 'Waiting to sync' : note ? 'Saved' : status;
+  const savingNow = !!note && (flight.current || dirty.current || !!pendingPayload.current || (!!profile && (device.busy || device.uncommitted())) || syncBusy);
+  useEffect(() => {
+    if (!savingNow) { setSavingShown(false); return; }
+    const timer = setTimeout(() => setSavingShown(true), 1000);
+    return () => clearTimeout(timer);
+  }, [savingNow]);
+  useEffect(() => {
+    if (!savedFlash) return;
+    const timer = setTimeout(() => setSavedFlash(false), 1500);
+    return () => clearTimeout(timer);
+  }, [savedFlash]);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.key.toLowerCase() !== "s") return;
+      e.preventDefault();
+      if (!current.current) return;
+      void saveRef.current(true).then(() => { if (current.current && !dirty.current && !pendingPayload.current) setSavedFlash(true); });
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   const retainedIds = retainedDraftIds(missingIDs.current, remoteMarkers, device.records);
+  // Header status (frame 2): nothing when saved and online; "Saving…" only after a second; attention states always.
+  const saveFailed = status === "Failed to save" && !!note;
+  const headerStatus = <span role="status" className="notes-status">{
+    accountLocked || conflict ? <button type="button" className="notes-status-attention" onClick={() => { if (accountLocked) void reconnect(); else document.querySelector<HTMLElement>(".notes-conflict h1")?.scrollIntoView?.(); }}>Needs attention</button>
+    : device.error ? "Couldn't save on this device"
+    : saveFailed ? <>Couldn't save · <button type="button" className="notes-status-retry" disabled={remoteBlocked || syncBusy || flight.current || !!recoveryMode || reconciling || deviceAction || serverMissing.current} onClick={() => void save(true)}>Retry</button></>
+    : localMode ? (profile && note ? "Offline · saved on this device" : "Offline")
+    : savingShown ? "Saving…"
+    : savedFlash ? "Saved" : ""}</span>;
+  const download = (format: ExportFormat) => { if (note) void (format === "json" ? Promise.resolve(undefined) : lookupMeetings(note)).then(meetings => downloadNote(note, format, meetings)); };
+  const saved = !!note && note.revision > 0;
+  const noteMenu: MenuItem[] = [
+    { label: "Add meeting", onSelect: addMeeting, disabled: localMode || !saved || remoteBlocked },
+    { label: "Ask agent", onSelect: () => { if (note) { setAgentContext({ id: note.id, title: note.title }); showArea("agent"); } }, disabled: localMode || !saved || remoteBlocked },
+    { label: "History", onSelect: () => showRecovery("history"), disabled: !saved || remoteBlocked || serverMissing.current },
+    { label: "Download Markdown", onSelect: () => download("markdown"), separatorBefore: true },
+    { label: "Download text", onSelect: () => download("text") },
+    { label: "Download JSON", onSelect: () => download("json") },
+    { label: "Move to Trash", onSelect: () => showRecovery("trash-note"), danger: true, separatorBefore: true, disabled: !saved || remoteBlocked || serverMissing.current },
+  ];
   const toPalette = (r: SearchResult): PaletteNote => ({ id: r.noteId, title: r.title, snippet: r.snippet, updatedAt: r.updatedAt, shareId: r.shareId, ownerName: r.ownerName, file: r.file });
   const loadRecents = useCallback(async (): Promise<PaletteNote[]> => {
     if (localMode) return [...device.records].filter(r => r.note.revision > 0 || r.dirty).sort((a, b) => (b.note.updatedAt > a.note.updatedAt ? 1 : -1)).slice(0, 6).map(r => ({ id: r.note.id, title: r.note.title, updatedAt: r.note.updatedAt }));
@@ -1182,18 +1225,13 @@ export function Notes({
           >
             ☰
           </button>
-          <span>Notes</span>
-          <div className="notes-actions">
-            <span role="status">{displayStatus}</span>
-            {note && (
-              <button
-                onClick={() => void save(true)}
-                disabled={remoteBlocked || syncBusy || flight.current || !!conflict || !!recoveryMode || reconciling || deviceAction || serverMissing.current}
-              >
-                {pendingPayload.current ? "Retry save" : "Save"}
-              </button>
-            )}
-          </div>
+          {note ? <NoteNavigationActions key={note.id} id={!remoteBlocked && !serverMissing.current && note.revision > 0 ? note.id : null} title={note.title} refresh={navigationRevision}
+            onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}
+            disabled={!!profile && (device.busy || device.uncommitted() || syncBusy || dirty.current || flight.current || !!pendingPayload.current || !!conflict)}
+            status={headerStatus} onShare={!remoteBlocked && !serverMissing.current && note.revision > 0 ? () => setShareOpen(true) : undefined}
+            menuItems={noteMenu} menuExtra={note.revision > 0 && !localMode && !remoteBlocked && projects ? <NoteProject noteId={note.id} projects={projects} refresh={navigationRevision} disabled={remoteBlocked || syncBusy}
+              onChanged={() => setNavigationRevision(v => v + 1)} onError={setError} /> : undefined} />
+            : <><span>Notes</span><div className="notes-actions">{headerStatus}</div></>}
         </header>
         {note && localMode && localProjects && <div className="notes-navigation-slot"><label className="note-project-move">
               <span>Project</span>
@@ -1215,19 +1253,6 @@ export function Notes({
                 {projectChoices.filter(p => !p.archived).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </label></div>}
-        {!remoteBlocked && !serverMissing.current && <div className="notes-navigation-slot">
-          <fieldset disabled={!!profile && (device.busy || device.uncommitted() || syncBusy || dirty.current || flight.current || !!pendingPayload.current || !!conflict)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-          <NoteNavigationActions key={note?.id || "none"} id={note && note.revision > 0 ? note.id : null} title={note?.title || ''} refresh={navigationRevision} onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}>
-            <button onClick={addMeeting} disabled={localMode || !note || note.revision === 0} title={localMode ? "Meetings need a connection to the server." : undefined}>Add meeting</button>
-            <button onClick={() => { if (note) { setAgentContext({ id: note.id, title: note.title }); showArea("agent"); } }} disabled={localMode || !note || note.revision === 0}>Ask agent</button>
-            <button onClick={() => setShareOpen(true)}>Share</button>
-            {note && note.revision > 0 && !localMode && projects && <NoteProject noteId={note.id} projects={projects} refresh={navigationRevision} disabled={remoteBlocked || syncBusy}
-              onChanged={() => setNavigationRevision(v => v + 1)} onError={setError} />}
-            <button onClick={() => showRecovery('history')}>History</button>
-            <button onClick={() => showRecovery('trash-note')}>Move to trash</button>
-          </NoteNavigationActions>
-          </fieldset>
-        </div>}
         <main id="workspace" tabIndex={-1} className="notes-page">
           {writerBlocked && <div role="alert"><p>{writer.unsupported ? 'This browser cannot coordinate device saving. Device editing is unavailable. Download your open note.' : writer.checking ? 'Checking device writer…' : 'This workspace is open elsewhere. Close the other tab before editing device notes.'}</p><button onClick={writer.retry} disabled={writer.checking}>Retry device access</button></div>}
           {!profile && writer.unsupported && <p role="status">Device saving is unavailable in this browser. Online editing remains available.</p>}
@@ -1339,9 +1364,6 @@ export function Notes({
                 try { if (profile) await device.flush({ note: copied, dirty: true, pending: null, conflict: null }); install(copied, true, false); manualSave.current = false; }
                 catch { setError('The new device copy could not save. Your original draft remains open.'); }
               }}>Copy into a new note</button>}
-              <div className="notes-export">
-                <ExportMenu note={note} />
-              </div>
             </>
           )}
         </main>

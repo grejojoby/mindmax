@@ -26,3 +26,10 @@ test('keeps a conflicted draft reachable when its server note is trashed, and cl
   assert.equal(retainedDraftIds(new Set(), [{ ...trashed[0], kind: 'upsert', revision: 6 }], [record]).has('conflicted'), false);
   assert.equal(retainedDraftIds(new Set(), trashed, [{ ...record, dirty: false, conflict: null }]).has('conflicted'), false);
 });
+
+test('a long note path keeps its first and last parent and collapses the middle', async () => {
+  const { collapsePath } = await import('../src/notes/navigation-api.ts');
+  assert.deepEqual(collapsePath([]), []);
+  assert.deepEqual(collapsePath(['a', 'b', 'c']), ['a', 'b', 'c']);
+  assert.deepEqual(collapsePath(['a', 'b', 'c', 'd', 'e']), ['a', '…', 'e']);
+});

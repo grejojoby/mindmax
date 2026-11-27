@@ -17,6 +17,10 @@ export type NavigationItem = Summary & {
   favorite: boolean;
   projectId?: string | null;
 };
+/** A long path keeps its first and last parent and collapses the middle to "…". */
+export function collapsePath<T>(ancestors: T[]): (T | "…")[] {
+  return ancestors.length <= 3 ? ancestors : [ancestors[0], "…", ancestors[ancestors.length - 1]];
+}
 export type NavigationDetail = {
   item: NavigationItem;
   ancestors: NavigationItem[];

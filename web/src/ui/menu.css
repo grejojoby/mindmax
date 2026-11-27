@@ -1,0 +1,21 @@
+.menu { position: relative; display: inline-flex; }
+.notes-workspace .menu-trigger { min-width: 32px; min-height: 32px; padding: 2px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); font-size: 16px; line-height: 1; }
+.notes-workspace .menu-trigger:hover, .notes-workspace .menu-trigger[aria-expanded=true] { background: var(--selection); color: var(--text); filter: none; }
+.menu-popup { position: absolute; top: calc(100% + 4px); z-index: 20; min-width: 220px; max-width: min(320px, calc(100vw - 24px)); padding: 4px; border: 1px solid var(--divider); border-radius: 8px; background: var(--canvas); box-shadow: 0 8px 24px #0002; }
+.menu-end { right: 0; }
+.menu-start { left: 0; }
+.notes-workspace .menu-popup [role=menuitem] { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 6px 10px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 14px; font-weight: 400; text-align: left; }
+.notes-workspace .menu-popup [role=menuitem]:hover:not(:disabled), .notes-workspace .menu-popup [role=menuitem]:focus-visible { background: var(--selection); outline: none; filter: none; }
+.notes-workspace .menu-popup [role=menuitem]:disabled { opacity: .45; cursor: default; }
+.menu-popup kbd { font: inherit; font-size: 12px; color: var(--secondary); }
+.notes-workspace .menu-popup .menu-danger { color: #a43535; }
+.menu-separator { margin: 4px 6px; border: 0; border-top: 1px solid var(--divider); }
+.menu-extra { padding: 4px 10px 6px; border-top: 1px solid var(--divider); margin-top: 4px; font-size: 14px; }
+.menu-extra:empty { display: none; }
+.menu-narrow-only { display: none; }
+@media (max-width: 700px) {
+  .menu-narrow-only { display: block; }
+  .notes-workspace .menu-popup [role=menuitem] { min-height: 44px; }
+}
+@media (pointer: coarse) { .notes-workspace .menu-trigger { min-width: 44px; min-height: 44px; } }
+@media (prefers-color-scheme: dark) { .notes-workspace .menu-popup .menu-danger { color: #ffaaaa; } }

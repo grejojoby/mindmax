@@ -1,5 +1,6 @@
 import type { DeviceRecord } from '../offline/device-store';
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MenuButton, type MenuItem } from "../ui/Menu";
 import {
   navigationPage,
   navigationDetail,
@@ -9,7 +10,7 @@ import {
   type NavigationDetail,
 } from "./navigation-api";
 import { projectQuery } from "../projects/api";
-import { movePreview, previewLines } from "./navigation-api";
+import { collapsePath, movePreview, previewLines } from "./navigation-api";
 
 type Page = { items: NavigationItem[]; nextCursor: string | null };
 type Open = (item: NavigationItem) => void;
@@ -276,22 +277,32 @@ export function SidebarNavigation({
     </nav>
   );
 }
+/** The quiet note header (ui-refresh storyboard, frame 2): path, status, ☆, Share and a ⋯ menu. */
 export function NoteNavigationActions({
   id,
   title,
   refresh,
   onChanged,
   onOpen,
-  children,
   onActivityChange,
+  status,
+  onShare,
+  menuItems,
+  menuExtra,
+  disabled = false,
 }: {
   id: string | null;
   title: string;
   refresh: number;
   onChanged: () => void;
   onOpen: Open;
-  children?: ReactNode;
   onActivityChange?: (active: boolean) => void;
+  status?: ReactNode;
+  onShare?: () => void;
+  menuItems: MenuItem[];
+  menuExtra?: ReactNode;
+  /** Favorite and Move wait while the note has edits that are not saved yet. */
+  disabled?: boolean;
 }) {
   const [detail, setDetail] = useState<NavigationDetail | null>(null),
     [error, setError] = useState(""),
@@ -421,46 +432,46 @@ export function NoteNavigationActions({
         setError("Could not load more destinations.");
     }
   }
-  if (!id) return null;
+  const openMove = async () => {
+    if (!id) return;
+    setBusy(true);
+    try {
+      const fresh = await navigationDetail(id);
+      setDetail(fresh);
+      setDestination([]);
+      setPage(null);
+      setError("");
+      setMoving(true);
+    } catch {
+      setError("Could not load note navigation.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const ready = !!id && !!detail && !busy && !disabled;
+  const items: MenuItem[] = [...menuItems];
+  if (id) items.splice(Math.min(2, items.length), 0, { label: "Move to…", onSelect: () => void openMove(), disabled: !ready });
+  if (onShare) items.unshift({ label: "Share", onSelect: onShare, narrowOnly: true });
+  const path = collapsePath(id ? detail?.ancestors ?? [] : []);
   return (
     <div className="note-navigation">
-      <div className="navigation-breadcrumb" aria-label="Note location">
-        {detail?.ancestors.map((item) => (
-          <span key={item.id}>
-            <button onClick={() => onOpen(item)}>
-              {item.title || "Untitled"}
-            </button>{" "}
-            /{" "}
-          </span>
-        ))}
-        <span>{title || "Untitled"}</span>
-      </div>
+      <nav className="navigation-breadcrumb" aria-label="Note location">
+        {path.map((item, index) => item === "…"
+          ? <span key={"gap" + index} className="navigation-crumb-gap">… / </span>
+          : <span key={item.id} className="navigation-crumb">
+            <button onClick={() => onOpen(item)}>{item.title || "Untitled"}</button> /{" "}
+          </span>)}
+        <span className="navigation-current" aria-current="page">{title || "Untitled"}</span>
+      </nav>
       <div className="navigation-actions">
-        <button disabled={!detail || busy} onClick={() => void favorite()}>
-          {detail?.item.favorite ? "Remove favorite" : "Add favorite"}
-        </button>
-        <button
-          ref={trigger}
-          disabled={!detail || busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              const fresh = await navigationDetail(id);
-              setDetail(fresh);
-              setDestination([]);
-              setPage(null);
-              setError("");
-              setMoving(true);
-            } catch {
-              setError("Could not load note navigation.");
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          Move
-        </button>
-        {children}
+        {status}
+        {id && <button ref={trigger} className="navigation-favorite" disabled={!ready} aria-pressed={!!detail?.item.favorite}
+          aria-label={detail?.item.favorite ? "Remove from favorites" : "Add to favorites"} title={detail?.item.favorite ? "Remove from favorites" : "Add to favorites"}
+          onClick={() => void favorite()}>
+          {detail?.item.favorite ? "★" : "☆"}
+        </button>}
+        {onShare && <button className="navigation-share" onClick={onShare}>Share</button>}
+        <MenuButton label="More actions" items={items} extra={menuExtra} />
       </div>
       {error && !moving && <p role="alert">{error}</p>}
       {moving && (

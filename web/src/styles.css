@@ -222,12 +222,24 @@ footer { padding-top: 64px; }
 .notes-sidebar .navigation-row button[data-note-entry] { flex: 1; min-width: 0; }
 .navigation-hint { padding: 8px; color: var(--secondary); font-size: 13px; }
 .notes-navigation-slot { min-height: 48px; }
-.note-navigation { min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 24px; font-size: 14px; line-height: 20px; }
-.navigation-breadcrumb { min-width: 0; overflow-wrap: anywhere; color: var(--secondary); flex: 1 1 200px; }
-.notes-workspace .navigation-breadcrumb button { min-height: 32px; border: 0; background: transparent; color: var(--accent); padding: 4px; }
-.navigation-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.notes-workspace .navigation-actions button { min-height: 32px; background: transparent; border: 0; border-radius: 5px; padding: 6px 8px; }
-.notes-workspace .navigation-actions button:hover { background: var(--selection); }
+/* Quiet note header (ui-refresh storyboard, frame 2): path on the left; status, ☆, Share and ⋯ on the right. */
+.note-navigation { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
+.notes-workspace .navigation-breadcrumb { margin-top: 0; }
+.navigation-breadcrumb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary); }
+.notes-workspace .navigation-breadcrumb button { min-height: 28px; border: 0; background: transparent; color: var(--secondary); padding: 2px 4px; border-radius: 4px; }
+.notes-workspace .navigation-breadcrumb button:hover { background: var(--selection); color: var(--text); filter: none; }
+.navigation-current { color: var(--text); padding: 0 4px; }
+.navigation-actions { flex: none; display: flex; align-items: center; gap: 2px; }
+.notes-workspace .navigation-actions > button { min-height: 32px; min-width: 32px; background: transparent; border: 0; border-radius: 6px; padding: 4px 8px; color: var(--text); }
+.notes-workspace .navigation-actions > button:hover:not(:disabled) { background: var(--selection); filter: none; }
+.notes-workspace .navigation-favorite { font-size: 17px; color: var(--secondary); }
+.notes-workspace .navigation-favorite[aria-pressed=true] { color: #b7862b; }
+.notes-status { color: var(--secondary); font-size: 13px; white-space: nowrap; padding: 0 4px; }
+.notes-status:empty { display: none; }
+.notes-workspace .notes-status button { min-height: 0; padding: 0 2px; border: 0; background: none; color: var(--accent); font-size: 13px; text-decoration: underline; }
+.notes-workspace .notes-status .notes-status-attention { color: #a43535; text-decoration: none; font-weight: 600; }
+.menu-extra .note-project-move { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; }
+.menu-extra .note-project-move select { flex: 1; min-width: 0; }
 .notes-workspace .navigation-dialog button { min-height: 44px; background: var(--canvas); border: 1px solid var(--divider); border-radius: 5px; padding: 8px; }
 .navigation-dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; background: var(--canvas); color: var(--text); border: 1px solid var(--divider); border-radius: 8px; padding: 20px; }
 .navigation-dialog::backdrop { background: #0008; }
@@ -235,9 +247,8 @@ footer { padding-top: 64px; }
 .notes-workspace .navigation-destinations button { text-align: left; overflow-wrap: anywhere; }
 .navigation-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 @media (max-width:700px) {
-  .notes-navigation-slot { min-height: 88px; }
-  .note-navigation { padding: 8px 16px; }
-  .note-navigation > .navigation-breadcrumb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .navigation-crumb, .navigation-crumb-gap, .notes-workspace .navigation-share { display: none; }
+  .navigation-current { font-weight: 600; }
 }
 
 @media (max-width: 700px), (pointer: coarse) {
