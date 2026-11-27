@@ -211,6 +211,60 @@ func TestProjectsIntegration(t *testing.T) {
 		t.Fatalf("no-project filter: %v", ids)
 	}
 
+	// Move mp (P7.2): the project change and who gains or loses read-only access; nothing changes.
+	folder := newNote(0, "", "Shared folder")
+	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children) VALUES($1,'user0','workspace0',$2,'user1',true)`, notes.NewID(), folder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,link_hash,include_children) VALUES($1,'user0','workspace0',$2,decode(repeat('12',32),'hex'),false)`, notes.NewID(), folder); err != nil {
+		t.Fatal(err)
+	}
+	var mp struct {
+		ProjectFrom *struct{ ID, Name string } `json:"projectFrom"`
+		ProjectTo   *struct{ ID, Name string } `json:"projectTo"`
+		Lost        []string                   `json:"lost"`
+		Gained      []string                   `json:"gained"`
+	}
+	if code := call(0, "GET", "/api/v1/navigation/"+top+"/move-preview?parentId="+folder, "", &mp); code != 200 || len(mp.Gained) != 1 || mp.Gained[0] != "user1" || len(mp.Lost) != 0 || mp.ProjectTo != nil {
+		t.Fatalf("preview into a shared folder (a link without sub-notes gives nothing): %d %+v", code, mp)
+	}
+	mp.Gained = nil
+	if code := call(0, "GET", "/api/v1/navigation/"+top+"/move-preview?parentId="+created, "", &mp); code != 200 || mp.ProjectFrom != nil || mp.ProjectTo == nil || mp.ProjectTo.ID != alpha || len(mp.Gained) != 0 {
+		t.Fatalf("mp into a project: %d %+v", code, mp)
+	}
+	if code := call(0, "GET", "/api/v1/navigation/"+created+"/move-preview?parentId="+grandchild, "", nil); code != 422 {
+		t.Fatalf("mp inside itself: %d", code)
+	}
+	if code := call(1, "GET", "/api/v1/navigation/"+top+"/move-preview?parentId=root", "", nil); code != 404 {
+		t.Fatalf("another account must not mp: %d", code)
+	}
+	if code := call(0, "GET", "/api/v1/navigation/"+top+"/move-preview?parentId=root&x=1", "", nil); code != 400 {
+		t.Fatalf("unknown query keys: %d", code)
+	}
+	// A move across project and share boundaries keeps the note's id, revision and favorite.
+	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET favorite=true WHERE id=$1`, top); err != nil {
+		t.Fatal(err)
+	}
+	var revBefore int64
+	_ = pool.QueryRow(ctx, `SELECT revision FROM public.mindmax_notes WHERE id=$1`, top).Scan(&revBefore)
+	call(0, "PATCH", "/api/v1/navigation/"+top, `{"expectedParentId":null,"parentId":"`+created+`"}`, nil)
+	mp.Lost, mp.Gained = nil, nil
+	call(0, "GET", "/api/v1/navigation/"+top+"/move-preview?parentId="+folder, "", &mp)
+	if len(mp.Gained) != 1 || mp.ProjectFrom == nil || mp.ProjectTo != nil {
+		t.Fatalf("mp out of a project: %+v", mp)
+	}
+	var fav bool
+	var revAfter int64
+	_ = pool.QueryRow(ctx, `SELECT favorite, revision FROM public.mindmax_notes WHERE id=$1`, top).Scan(&fav, &revAfter)
+	if !fav || revAfter != revBefore || projectOf(top) != alpha {
+		t.Fatalf("a move must keep favorite and revision: %v %d %d", fav, revBefore, revAfter)
+	}
+	call(0, "PATCH", "/api/v1/navigation/"+top, `{"expectedParentId":"`+created+`","parentId":null}`, nil)
+	call(0, "POST", "/api/v1/projects/assign", `{"noteId":"`+top+`","projectId":null}`, nil)
+	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET favorite=false WHERE id=$1`, top); err != nil {
+		t.Fatal(err)
+	}
+
 	// Update needs the current revision; archive hides a project from new notes.
 	if code := call(0, "PATCH", "/api/v1/projects/"+alpha, `{"expectedRevision":1,"name":"Alpha 2"}`, &pr); code != 200 || pr.Revision != 2 || pr.Name != "Alpha 2" {
 		t.Fatalf("rename: %d %+v", code, pr)

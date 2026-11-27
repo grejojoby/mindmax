@@ -66,3 +66,14 @@ test('responses are validated and errors read from the server', () => {
   assert.equal(projectError({ status: 409, data: { error: 'This project is archived. Restore it first.' } }, 'x'), 'This project is archived. Restore it first.');
   assert.equal(projectError(new Error('net'), 'fallback'), 'fallback');
 });
+
+test('a move preview names the project change and the people affected', async () => {
+  const { previewLines } = await import('../src/notes/navigation-api.ts');
+  const p = { id: a, name: 'Launch' };
+  assert.deepEqual(previewLines({ projectFrom: null, projectTo: null, lost: [], gained: [] }), []);
+  assert.deepEqual(previewLines({ projectFrom: p, projectTo: p, lost: [], gained: [] }), []);
+  assert.match(previewLines({ projectFrom: null, projectTo: p, lost: [], gained: [] })[0], /move to the project “Launch”/);
+  assert.match(previewLines({ projectFrom: p, projectTo: null, lost: [], gained: [] })[0], /leave the project “Launch”/);
+  assert.deepEqual(previewLines({ projectFrom: null, projectTo: null, lost: ['Ravi'], gained: ['Asha', 'B', 'C', 'D', 'a link'] }),
+    ['Will be able to read it: Asha, B, C and 2 more.', 'Will no longer be able to read it: Ravi.']);
+});

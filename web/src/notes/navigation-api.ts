@@ -101,3 +101,23 @@ export async function recordView(id: string) {
   });
   if (result.ok !== true) throw new Error("Invalid view response");
 }
+
+// Move preview (P7.2): the project change and who gains or loses read-only access if the note moves.
+export type MovePreview = { projectFrom: { id: string; name: string } | null; projectTo: { id: string; name: string } | null; lost: string[]; gained: string[] };
+export async function movePreview(id: string, parentId: string | null): Promise<MovePreview> {
+  const r = await request("/api/v1/navigation/" + id + "/move-preview?parentId=" + (parentId ?? "root"));
+  const names = (v: unknown) => Array.isArray(v) && v.every(x => typeof x === "string");
+  const project = (v: unknown) => v === null || (!!v && typeof v === "object" && validID((v as Record<string, unknown>).id) && typeof (v as Record<string, unknown>).name === "string");
+  if (!names(r.lost) || !names(r.gained) || !project(r.projectFrom) || !project(r.projectTo)) throw new Error("Invalid move preview");
+  return r as unknown as MovePreview;
+}
+const list = (names: string[]) => names.length <= 3 ? names.join(", ") : names.slice(0, 3).join(", ") + ` and ${names.length - 3} more`;
+/** previewLines says, in plain sentences, what a move changes besides the note's place. */
+export function previewLines(p: MovePreview): string[] {
+  const out: string[] = [];
+  if ((p.projectFrom?.id ?? null) !== (p.projectTo?.id ?? null))
+    out.push(p.projectTo ? `It and its sub-notes move to the project “${p.projectTo.name}”.` : `It and its sub-notes leave the project “${p.projectFrom!.name}”.`);
+  if (p.gained.length) out.push(`Will be able to read it: ${list(p.gained)}.`);
+  if (p.lost.length) out.push(`Will no longer be able to read it: ${list(p.lost)}.`);
+  return out;
+}

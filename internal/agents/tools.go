@@ -12,6 +12,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/search"
+	"github.com/grejojoby/mindmax/internal/sharing"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -310,7 +311,7 @@ func (h *Handler) propose(ctx context.Context, st *runState, name string, dec *j
 		if (op.ParentID == nil && parent == nil) || (op.ParentID != nil && parent != nil && *op.ParentID == *parent) {
 			return Operation{}, toolError{"the note is already there"}
 		}
-		lost, gained, err := h.sharingChange(ctx, st.p, id, op.ParentID)
+		lost, gained, err := sharing.MoveAccessChange(ctx, h.Pool, st.p.UserID, st.p.WorkspaceID, id, op.ParentID)
 		if err != nil {
 			return Operation{}, err
 		}
@@ -377,56 +378,4 @@ func edited(content json.RawMessage, appendTexts []string, replaces []struct {
 		doc["content"] = blocks
 	}
 	return json.Marshal(doc)
-}
-
-// sharingChange lists the people (or "a link") who would stop or start seeing a note if it moved under newParent.
-func (h *Handler) sharingChange(ctx context.Context, p identity.Principal, id string, newParent *string) (lost, gained []string, err error) {
-	covering := func(start *string, includeSelf bool) (map[string]string, error) {
-		out := map[string]string{}
-		rows, err := h.Pool.Query(ctx, `WITH RECURSIVE up(id,parent_id,depth) AS (
-				SELECT id,parent_id,0 FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
-				UNION ALL SELECT n.id,n.parent_id,up.depth+1 FROM public.mindmax_notes n JOIN up ON n.id=up.parent_id WHERE n.owner_id=$2 AND n.workspace_id=$3 AND up.depth<64)
-			SELECT s.id::text, coalesce(u.name,'a link'), up.depth FROM up JOIN public.mindmax_shares s ON s.note_id=up.id AND s.owner_id=$2 AND s.workspace_id=$3 AND s.revoked_at IS NULL
-			LEFT JOIN public.mindmax_users u ON u.id=s.recipient_id WHERE s.include_children OR (up.depth=0 AND $4)`, start, p.UserID, p.WorkspaceID, includeSelf)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var sid, who string
-			var depth int
-			if err := rows.Scan(&sid, &who, &depth); err != nil {
-				return nil, err
-			}
-			out[sid] = who
-		}
-		return out, rows.Err()
-	}
-	// Shares on the note itself move with it; only shares from ancestors (with sub-notes) can change.
-	var oldParent *string
-	if err = h.Pool.QueryRow(ctx, `SELECT parent_id::text FROM public.mindmax_notes WHERE id=$1`, id).Scan(&oldParent); err != nil {
-		return nil, nil, err
-	}
-	before, after := map[string]string{}, map[string]string{}
-	if oldParent != nil {
-		if before, err = covering(oldParent, true); err != nil {
-			return nil, nil, err
-		}
-	}
-	if newParent != nil {
-		if after, err = covering(newParent, true); err != nil {
-			return nil, nil, err
-		}
-	}
-	for sid, who := range before {
-		if _, ok := after[sid]; !ok {
-			lost = append(lost, who)
-		}
-	}
-	for sid, who := range after {
-		if _, ok := before[sid]; !ok {
-			gained = append(gained, who)
-		}
-	}
-	return lost, gained, nil
 }

@@ -9,6 +9,7 @@ import {
   type NavigationDetail,
 } from "./navigation-api";
 import { projectQuery } from "../projects/api";
+import { movePreview, previewLines } from "./navigation-api";
 
 type Page = { items: NavigationItem[]; nextCursor: string | null };
 type Open = (item: NavigationItem) => void;
@@ -296,8 +297,19 @@ export function NoteNavigationActions({
     [destination, setDestination] = useState<NavigationItem[]>([]),
     [page, setPage] = useState<Page | null>(null),
     [busy, setBusyState] = useState(false),
-    [reload, setReload] = useState(0);
+    [reload, setReload] = useState(0),
+    [preview, setPreview] = useState<{ key: string; lines: string[] } | null>(null);
   const setBusy = (active: boolean) => { onActivityChange?.(active); setBusyState(active); };
+  const previewKey = (id ?? "") + ">" + (destination.at(-1)?.id ?? "root");
+  useEffect(() => {
+    if (!moving || !id) return;
+    let active = true;
+    setPreview(null);
+    movePreview(id, destination.at(-1)?.id ?? null)
+      .then(p => { if (active) setPreview({ key: previewKey, lines: previewLines(p) }); })
+      .catch(() => { if (active) setPreview({ key: previewKey, lines: [] }); });
+    return () => { active = false; };
+  }, [moving, previewKey]);
   const destinationGeneration = useRef(0);
   const dialog = useRef<HTMLDialogElement>(null),
     trigger = useRef<HTMLButtonElement>(null);
@@ -520,6 +532,9 @@ export function NoteNavigationActions({
                 </button>
               )}
             </>
+          )}
+          {preview?.key === previewKey && preview.lines.length > 0 && (
+            <div className="navigation-hint" role="status">{preview.lines.map((line, i) => <p key={i}>{line}</p>)}</div>
           )}
           <div className="navigation-dialog-actions">
             <button disabled={busy} onClick={() => setMoving(false)}>

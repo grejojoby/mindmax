@@ -16,6 +16,10 @@ NavigationItem is `{id,title,revision,updatedAt,parentId:null|UUID,favorite:bool
   (default root), at most 50, UUID ascending, `{items,nextCursor}`. At the top level, `project=UUID|none`
   (P7.1) lists only that project's notes or notes in no project.
 - A move puts the note and its sub-notes in the new parent's project; a note moved to the top level keeps its project.
+- `GET /api/v1/navigation/{UUID}/move-preview?parentId=root|UUID` (P7.2) returns
+  `{projectFrom, projectTo, lost, gained}` without changing anything: the project change, and the people (or "a link")
+  who would gain or lose read-only access through shares that include sub-notes. 404 for an unknown note or
+  destination, 422 for a destination inside the note. The Move dialog shows it before **Move here**.
 - `GET /api/v1/navigation?view=favorites&cursor=UUID` lists favorites with the same
   pagination. `view=recent` returns the latest 50 explicitly opened notes ordered
   by last-open time descending, UUID as tie-breaker, nextCursor null.

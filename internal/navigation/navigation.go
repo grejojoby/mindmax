@@ -84,8 +84,26 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if len(parts) == 2 {
 		action = parts[1]
 	}
-	if action != "" && action != "favorite" && action != "view" {
+	if action != "" && action != "favorite" && action != "view" && action != "move-preview" {
 		fail(w, 404, "Not found.")
+		return
+	}
+	if action == "move-preview" {
+		if r.Method != "GET" {
+			w.Header().Set("Allow", "GET")
+			fail(w, 405, "Method not allowed.")
+			return
+		}
+		parent, ok := parsePreviewQuery(r)
+		if !ok {
+			fail(w, 400, "Invalid navigation query.")
+			return
+		}
+		if h.pool == nil {
+			unavailable(w)
+			return
+		}
+		h.movePreview(w, r, p, id, parent)
 		return
 	}
 	if len(r.URL.Query()) != 0 {
