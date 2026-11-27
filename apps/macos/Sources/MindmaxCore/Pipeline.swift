@@ -34,7 +34,7 @@ public enum PipelineError: Error, Equatable, LocalizedError {
         case .missingEvidence(let w): "A claim cited no transcript segment (\(w))."
         case .unknownEvidence(let w): "A claim cited a segment that does not exist (\(w))."
         case .badOutput: "The model did not return usable minutes."
-        case .transcriptTooLong(let n): "The transcript is \(n) characters, over the \(MinutesParsing.maxTranscriptCharacters) limit for one request."
+        case .transcriptTooLong(let n): "The transcript, or one stretch of it, is \(n) characters: too long to summarize."
         }
     }
 }

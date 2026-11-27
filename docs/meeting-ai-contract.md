@@ -98,7 +98,7 @@ Store with each transcript/minutes: provider label (`fastrouter:<model>`), local
 ## Known limits (both clients)
 
 No speaker labels, no word timestamps, no streaming, no live captions, no partial
-results, no verified retention/privacy guarantee. (Long meetings: windowed minutes on the server since 26 Nov 2026; not in the Mac app.)
+results, no verified retention/privacy guarantee. (Long meetings: windowed minutes on the server since 26 Nov 2026, and in the Mac app since 27 Nov 2026 through `MindmaxCore.WindowedMinutes`, with 6,000-character windows for Apple's on-device model and merges done in halves when the parts do not fit.)
 Quality is unmeasured; measure with consented audio and bilingual review before any claim.
 
 ## Web server notes (23 November 2026)

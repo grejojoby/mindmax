@@ -14,16 +14,19 @@ enum MinutesError: LocalizedError {
 /// Minutes from Apple's on-device SystemLanguageModel only. It never uses the
 /// Private Cloud Compute model, so transcript text stays on this Mac.
 /// Output is untrusted: Pipeline.validate rejects claims without real evidence.
-struct OnDeviceMinutes: MinutesGenerator {
+struct OnDeviceMinutes: TextModel {
     let providerName = "apple-systemlanguagemodel-ondevice"
+    /// The on-device model's context is about 4,000 tokens for instructions, prompt and answer together, so
+    /// transcripts go in small windows (WindowedMinutes merges them).
+    let maxTranscriptCharacters = 6_000
 
-    func generate(from transcript: MindmaxCore.Transcript, outputLanguage: String, meetingDate: String?) async throws -> Minutes {
+    func complete(system: String, user: String) async throws -> String {
         let model = SystemLanguageModel.default
         guard case .available = model.availability else {
             throw MinutesError.modelUnavailable(String(describing: model.availability))
         }
-        let session = LanguageModelSession(model: model, instructions: MinutesParsing.system(outputLanguage: outputLanguage, meetingDate: meetingDate))
-        let response = try await session.respond(to: try MinutesParsing.user(for: transcript), options: GenerationOptions(temperature: 0))
-        return try MinutesParsing.parse(response.content, outputLanguage: outputLanguage, provider: providerName)
+        // A fresh session per request: windows must not see each other through the session's history.
+        let session = LanguageModelSession(model: model, instructions: system)
+        return try await session.respond(to: user, options: GenerationOptions(temperature: 0)).content
     }
 }

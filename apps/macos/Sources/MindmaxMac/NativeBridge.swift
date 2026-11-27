@@ -135,7 +135,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                 prepared = nil
                 let client = try model.settings.client()
                 transcriber = FastRouterTranscriber(client: client, workDirectory: model.store.directory(for: id))
-                generator = FastRouterMinutes(client: client)
+                generator = WindowedMinutes(model: FastRouterMinutes(client: client))
                 locale = Locale(identifier: client.config.language ?? "auto")
             } else {
                 if !(await AppleSpeechTranscriber.isInstalled(locale)) {
@@ -144,7 +144,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                     try await AppleSpeechTranscriber.install(locale)
                 }
                 transcriber = AppleSpeechTranscriber()
-                generator = OnDeviceMinutes()
+                generator = WindowedMinutes(model: OnDeviceMinutes())
             }
             if meeting.transcript?.provider != transcriber.providerName {
                 emit(["type": "progress", "stage": "transcribing"])

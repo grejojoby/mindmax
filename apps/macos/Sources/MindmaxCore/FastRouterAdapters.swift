@@ -33,16 +33,16 @@ public struct FastRouterTranscriber: Transcriber {
     }
 }
 
-/// Minutes through FastRouter chat completions. Sends transcript text off this Mac.
-public struct FastRouterMinutes: MinutesGenerator {
+/// The FastRouter summary model as a TextModel. Sends transcript text off this Mac. Use it through
+/// WindowedMinutes, which summarises long meetings in windows and merges them (P4.5).
+public struct FastRouterMinutes: TextModel {
     public let client: FastRouterClient
     public var providerName: String { "fastrouter:\(client.config.summaryModel)" }
+    public var maxTranscriptCharacters: Int { MinutesParsing.maxTranscriptCharacters }
 
     public init(client: FastRouterClient) { self.client = client }
 
-    public func generate(from transcript: Transcript, outputLanguage: String, meetingDate: String?) async throws -> Minutes {
-        let user = try MinutesParsing.user(for: transcript)
-        let reply = try await client.complete(system: MinutesParsing.system(outputLanguage: outputLanguage, meetingDate: meetingDate), user: user)
-        return try MinutesParsing.parse(reply, outputLanguage: outputLanguage, provider: providerName)
+    public func complete(system: String, user: String) async throws -> String {
+        try await client.complete(system: system, user: user)
     }
 }
