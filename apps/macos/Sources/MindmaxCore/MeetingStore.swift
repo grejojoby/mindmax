@@ -81,4 +81,58 @@ public final class MeetingStore: @unchecked Sendable {
         }
         return recovered
     }
+
+    // MARK: Local audio (P4.8 parity): the Mac follows the workspace's retention and the page's delete actions.
+
+    /// Bytes of audio this meeting keeps on this Mac.
+    public func audioBytes(id: String) -> Int64 {
+        guard let meeting = try? load(id: id) else { return 0 }
+        return meeting.chunks.reduce(Int64(0)) { total, chunk in
+            let attributes = try? fm.attributesOfItem(atPath: chunkURL(meeting: meeting, chunk: chunk).path)
+            return total + ((attributes?[.size] as? NSNumber)?.int64Value ?? 0)
+        }
+    }
+
+    /// Deletes the meeting's audio files and keeps its manifest, transcript and minutes. Idempotent.
+    public func deleteAudio(id: String, at now: Date = Date()) throws {
+        var meeting = try load(id: id)
+        for chunk in meeting.chunks {
+            try? fm.removeItem(at: chunkURL(meeting: meeting, chunk: chunk))
+        }
+        let leftovers = ((try? fm.contentsOfDirectory(atPath: directory(for: id).path)) ?? []).filter { $0.hasPrefix("chunk-") || $0.hasPrefix("slices-") }
+        for file in leftovers { try? fm.removeItem(at: directory(for: id).appendingPathComponent(file)) }
+        if !meeting.chunks.isEmpty || meeting.audioDeletedAt == nil {
+            meeting.chunks = []
+            meeting.audioDeletedAt = meeting.audioDeletedAt ?? now
+            try save(meeting)
+        }
+    }
+
+    /// Removes everything this Mac holds for the meeting. Idempotent.
+    public func delete(id: String) throws {
+        guard let canonical = MeetingID.canonical(id) else { throw CocoaError(.fileNoSuchFile) }
+        let dir = directory(for: canonical)
+        if fm.fileExists(atPath: dir.path) { try fm.removeItem(at: dir) }
+    }
+
+    public func setKeepAudio(id: String, keep: Bool) throws {
+        var meeting = try load(id: id)
+        meeting.keepAudio = keep
+        try save(meeting)
+    }
+
+    /// Deletes local audio whose transcript is older than `days` (nil keeps audio until deleted), except meetings
+    /// set to keep their audio and meetings without a transcript. Returns the meetings whose audio was removed.
+    @discardableResult
+    public func expireAudio(retentionDays days: Int?, now: Date = Date()) -> [String] {
+        guard let days else { return [] }
+        var expired: [String] = []
+        for meeting in list() where meeting.transcript != nil && meeting.keepAudio != true && !meeting.chunks.isEmpty {
+            let since = meeting.transcribedAt ?? meeting.createdAt
+            if now.timeIntervalSince(since) >= TimeInterval(days) * 86_400, (try? deleteAudio(id: meeting.id, at: now)) != nil {
+                expired.append(meeting.id)
+            }
+        }
+        return expired
+    }
 }

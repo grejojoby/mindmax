@@ -125,3 +125,31 @@ test('native error codes from the contract have plain messages', () => {
 test('default meeting title is "Meeting <local date time>"', () => {
   assert.equal(defaultMeetingTitle(new Date(2026, 10, 23, 9, 5)), 'Meeting 2026-11-23 09:05');
 });
+
+test('local audio commands follow the contract and older apps read as unsupported', async () => {
+  const { parseLocalAudio } = await import('../src/meetings/native-bridge.ts');
+  const sent = [];
+  const replies = {
+    'local.audio': { exists: true, bytes: 2048, keepAudio: false, audioDeleted: false },
+    'local.keep': { exists: true, bytes: 2048, keepAudio: true, audioDeleted: false },
+    'local.deleteAudio': { exists: true, bytes: 0, keepAudio: true, audioDeleted: true },
+    'local.delete': { deleted: true },
+    'local.retention': { expired: 1 },
+  };
+  const bridge = new NativeBridge({ postMessage: async (m) => { sent.push(m); return replies[m.cmd] ?? { error: 'unknown-command' }; } });
+  const id = '11111111-1111-4111-8111-111111111111';
+  assert.deepEqual(await bridge.localAudio(id), replies['local.audio']);
+  assert.equal((await bridge.keepLocalAudio(id, true)).keepAudio, true);
+  assert.equal((await bridge.deleteLocalAudio(id)).audioDeleted, true);
+  await bridge.deleteLocal(id);
+  await bridge.setRetention(30);
+  await bridge.setRetention(null);
+  assert.deepEqual(sent.map(m => m.cmd), ['local.audio', 'local.keep', 'local.deleteAudio', 'local.delete', 'local.retention', 'local.retention']);
+  assert.deepEqual(sent[1], { cmd: 'local.keep', meetingId: id, keep: true });
+  assert.deepEqual(sent.slice(-2).map(m => m.days), [30, null]);
+  const old = new NativeBridge({ postMessage: async () => ({ error: 'unknown-command' }) });
+  assert.equal(await old.localAudio(id), null, 'an older Mac app has no local-audio commands');
+  await old.setRetention(30); // ignored without throwing
+  assert.deepEqual(parseLocalAudio({ exists: false }), { exists: false, bytes: 0, keepAudio: false, audioDeleted: false });
+  assert.equal(parseLocalAudio({ exists: true, bytes: -1, keepAudio: false, audioDeleted: false }), null);
+});

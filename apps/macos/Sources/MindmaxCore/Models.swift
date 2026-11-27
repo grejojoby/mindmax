@@ -139,6 +139,11 @@ public struct Meeting: Codable, Equatable, Sendable, Identifiable {
     public var chunks: [ChunkInfo]
     public var transcript: Transcript?
     public var minutes: Minutes?
+    /// P4.8 parity: when the transcript was made (retention counts from here), whether this meeting keeps its audio
+    /// regardless of retention, and when the local audio was deleted. All absent in manifests from older versions.
+    public var transcribedAt: Date?
+    public var keepAudio: Bool?
+    public var audioDeletedAt: Date?
 
     public var duration: TimeInterval { chunks.reduce(0) { $0 + $1.duration } }
 

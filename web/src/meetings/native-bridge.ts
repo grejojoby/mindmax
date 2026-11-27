@@ -10,6 +10,14 @@ export type NativeEvent =
 export type NativeEngine = 'apple' | 'fastrouter';
 export type NativeResult = { transcript: unknown; minutes: unknown };
 export type NativeStatus = { state: 'idle' | 'recording' | 'paused'; meetingId: string | null; seconds: number };
+/** What the Mac keeps of a meeting it recorded (P4.8 parity). */
+export type LocalAudio = { exists: boolean; bytes: number; keepAudio: boolean; audioDeleted: boolean };
+export function parseLocalAudio(v: unknown): LocalAudio | null {
+  if (!isObject(v) || typeof v.exists !== 'boolean') return null;
+  if (!v.exists) return { exists: false, bytes: 0, keepAudio: false, audioDeleted: false };
+  return typeof v.bytes === 'number' && v.bytes >= 0 && typeof v.keepAudio === 'boolean' && typeof v.audioDeleted === 'boolean'
+    ? { exists: true, bytes: v.bytes, keepAudio: v.keepAudio, audioDeleted: v.audioDeleted } : null;
+}
 
 export interface Handler { postMessage(message: unknown): Promise<unknown> }
 type Host = { webkit?: { messageHandlers?: { mindmaxNative?: Handler } } };
@@ -100,6 +108,16 @@ export class NativeBridge {
     if (!isObject(r) || !whole(r.audioSeconds) || !whole(r.textRequests)) throw new NativeError('bad-reply');
     return { audioSeconds: r.audioSeconds, textRequests: r.textRequests };
   }
+  /** What the Mac keeps for a meeting it recorded; null from an older app without local-audio commands. */
+  async localAudio(meetingId: string): Promise<LocalAudio | null> {
+    try { return parseLocalAudio(await this.call('local.audio', { meetingId })); } catch { return null; }
+  }
+  async keepLocalAudio(meetingId: string, keep: boolean): Promise<LocalAudio | null> { return parseLocalAudio(await this.call('local.keep', { meetingId, keep })); }
+  async deleteLocalAudio(meetingId: string): Promise<LocalAudio | null> { return parseLocalAudio(await this.call('local.deleteAudio', { meetingId })); }
+  /** Removes everything the Mac holds for the meeting (after it was deleted on the server). */
+  async deleteLocal(meetingId: string): Promise<void> { await this.call('local.delete', { meetingId }); }
+  /** Tells the Mac the workspace's audio retention (days after the transcript, or null to keep). Older apps ignore it. */
+  async setRetention(days: number | null): Promise<void> { try { await this.call('local.retention', { days }); } catch { /* older app */ } }
   /** Runs transcription and minutes on the Mac. The result is handed to the page to deliver. */
   async process(args: { meetingId: string; engine: NativeEngine; spokenLocale: string; outputLanguage: 'English' | 'Hindi' | 'Hinglish' }): Promise<NativeResult> {
     const r = await this.call('process', args);

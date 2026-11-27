@@ -4,7 +4,7 @@ import { ApiError, meetingsApi, type Meeting, type OutputLanguage, type Settings
 import { LEVEL_TEXT, OUTPUT_LANGUAGES, STATUS_LABEL, AUDIO_ACCEPT, audioRetentionText, defaultMeetingTitle, formatBytes, formatClock, isBusy, validateAudioFile, waitingText } from './format.ts';
 import { meetingHost } from './host.ts';
 import { indexedDbChunks } from './local-chunks.ts';
-import { NativeBridge, NativeError, onNativeEvent, nativeMessage, type NativeCapabilities, type NativeEngine, type NativeEvent } from './native-bridge.ts';
+import { NativeBridge, NativeError, onNativeEvent, nativeMessage, type LocalAudio, type NativeCapabilities, type NativeEngine, type NativeEvent } from './native-bridge.ts';
 import { processNativeMeeting, startNativeMeeting } from './native-flow.ts';
 import { RecordingSession, registerSession, sessions, trackUpload, uploadFor, watchSessions } from './session.ts';
 import { ChunkUploader, memoryChunks, resumeFromLocal, splitFile } from './uploader.ts';
@@ -49,6 +49,8 @@ export function MeetingBlockView(props: NodeViewProps) {
   const [nativeProgress, setNativeProgress] = useState('');
   const [deleted, setDeleted] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Audio this Mac keeps for a meeting it recorded (P4.8 parity); null when not in the Mac app or not supported.
+  const [localAudio, setLocalAudio] = useState<LocalAudio | null>(null);
   const [trashMinutes, setTrashMinutes] = useState(true);
   const [editingTranscript, setEditingTranscript] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -89,6 +91,14 @@ export function MeetingBlockView(props: NodeViewProps) {
   useEffect(() => { if (meeting?.minutes) setLanguage(meeting.minutes.language); }, [meeting?.minutes]);
 
   const appleOk = !!native && native.capabilities.onDevice.transcription && native.capabilities.onDevice.minutes;
+  // The Mac follows the workspace's audio retention for its own recordings.
+  useEffect(() => { if (native && settings) void native.bridge.setRetention(settings.audioRetentionDays ?? null); }, [native, settings?.audioRetentionDays]);
+  useEffect(() => {
+    if (!native || !meetingId || meeting?.source !== 'native' || nativePhase !== 'idle') { setLocalAudio(null); return; }
+    let live = true;
+    void native.bridge.localAudio(meetingId).then(a => { if (live) setLocalAudio(a); });
+    return () => { live = false; };
+  }, [native, meetingId, meeting?.source, meeting?.status, nativePhase]);
   const host = settings?.providerHost || 'the provider';
   const blocked = !editable ? 'Open this note to use the meeting.' : !noteId ? 'Save this note first, then add a meeting to it.' : !meetingHost.online() ? 'Meetings need a connection to the server.' : '';
 
@@ -300,11 +310,18 @@ export function MeetingBlockView(props: NodeViewProps) {
         </>}
       </div>}
       {meeting.source === 'native' && !m && !native && <p className="mt-hint">This meeting was recorded in the Mac app and has no results yet. Finish it there.</p>}
+      {native && meetingId && localAudio?.exists && (localAudio.bytes > 0 || localAudio.audioDeleted) && editable && <div className="mt-actions mt-audio">
+        {localAudio.audioDeleted || localAudio.bytes === 0 ? <p className="mt-hint">The audio on this Mac has been deleted.</p> : <>
+          <span className="mt-hint">Audio on this Mac: {formatBytes(localAudio.bytes)}. {localAudio.keepAudio ? 'Kept until you delete it.' : settings?.audioRetentionDays == null ? 'Kept until you delete it (workspace setting).' : `Deleted ${settings.audioRetentionDays} days after the transcript.`}</span>
+          <label className="mt-check"><input type="checkbox" checked={localAudio.keepAudio} disabled={busy} onChange={e => { const keep = e.target.checked; void guard(async () => setLocalAudio(await native.bridge.keepLocalAudio(meetingId, keep))); }} /><span>Keep this meeting's audio on this Mac</span></label>
+          <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm("Delete this meeting's audio from this Mac now? The transcript and minutes stay. This cannot be undone.")) void guard(async () => setLocalAudio(await native.bridge.deleteLocalAudio(meetingId))); }}>Delete audio on this Mac</button>
+        </>}
+      </div>}
       {editable && !isBusy(meeting.status) && !upload && (confirmDelete ? <div className="mt-panel" role="group" aria-label="Delete meeting">
-        <p>Delete this meeting from the server? Its audio, transcript and minutes data are removed and cannot be restored.{meeting.source === 'native' ? ' Audio on the Mac is not affected.' : ''}</p>
+        <p>Delete this meeting from the server? Its audio, transcript and minutes data are removed and cannot be restored.{meeting.source === 'native' ? (native ? ' Its audio on this Mac is deleted too.' : ' Audio kept in the Mac app is not affected; delete the meeting from the Mac app to remove it there.') : ''}</p>
         {meeting.minutesNoteId && <label className="mt-check"><input type="checkbox" checked={trashMinutes} onChange={e => setTrashMinutes(e.target.checked)} /><span>Also move the minutes note to Trash</span></label>}
         <div className="mt-actions">
-          <button type="button" className="primary" disabled={busy} onClick={() => void guard(async () => { await api.deleteMeeting(meeting.id, meeting.minutesNoteId && trashMinutes ? 'trash' : 'keep'); setConfirmDelete(false); setDeleted(true); })}>Delete meeting</button>
+          <button type="button" className="primary" disabled={busy} onClick={() => void guard(async () => { await api.deleteMeeting(meeting.id, meeting.minutesNoteId && trashMinutes ? 'trash' : 'keep'); if (native && meeting.source === 'native') await native.bridge.deleteLocal(meeting.id).catch(() => {}); setConfirmDelete(false); setDeleted(true); })}>Delete meeting</button>
           <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</button>
         </div></div>
         : <div className="mt-actions"><button type="button" className="secondary" disabled={busy} onClick={() => { setTrashMinutes(true); setConfirmDelete(true); }}>Delete meeting…</button></div>)}

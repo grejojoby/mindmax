@@ -88,7 +88,7 @@ decides something that an earlier part proposed or decided, keep only the later 
 anything still unresolved as kind "open". Do not add facts, owners or deadlines that are not in the parts. Use only
 evidence ids that appear in the parts. …" The merged minutes may cite **only lines the windows cited**; anything else
 is rejected. Each request reserves one text request and extends the job lease. Over about 500,000 characters is
-rejected. The Mac app still has a one-request limit. Output languages: English (default), Hindi, Hinglish.
+rejected. Output languages: English (default), Hindi, Hinglish.
 
 ## Stored provenance
 
@@ -177,6 +177,11 @@ Requests (JS → native, each `{ cmd, ...args }`, replies are JSON or `{ error }
 | `record.stop` | none | `{ durationSeconds, chunks }` |
 | `process.prepare` | `{ meetingId }` (FastRouter only) | `{ audioSeconds, textRequests }` after the native consent check and the user's confirmation, or `{ error }` |
 | `process` | `{ meetingId, engine: "apple" \| "fastrouter", spokenLocale, outputLanguage }` | `{ transcript, minutes }` shaped as below, or `{ error }` |
+| `local.audio` | `{ meetingId }` | `{ exists, bytes, keepAudio, audioDeleted }` for a meeting recorded on this Mac (P4.8 parity) |
+| `local.keep` | `{ meetingId, keep }` | the same; a kept meeting's audio never expires on the Mac |
+| `local.deleteAudio` | `{ meetingId }` | the same; deletes the Mac's audio, keeps its transcript and minutes |
+| `local.delete` | `{ meetingId }` | `{ deleted: true }`; removes everything the Mac holds for the meeting (the page calls it after deleting the meeting on the server) |
+| `local.retention` | `{ days: number \| null }` | `{ expired }`; the workspace's retention from AI settings. The Mac stores it and deletes local audio whose transcript is older, at launch and hourly, sparing kept meetings |
 
 `meetingId` must be a canonical UUID (native rejects anything else with `bad-meeting-id`; it becomes a folder name). Error codes: `permission-denied`, `already-recording`, `not-recording`, `bad-meeting-id`, `bad-request`, `unknown-command`, `no-audio`, `busy`, `consent-off` (FastRouter selected but a native consent switch is off), `cancelled` (user declined a native confirmation), `no-result`, `not-prepared` (FastRouter `process` for a meeting that `process.prepare` did not just confirm), or a plain message. **FastRouter budgets:** the page calls `process.prepare`, which checks consent, asks the user and reports the audio seconds still to transcribe (0 when a FastRouter transcript exists) and one text request; the page reserves that on the server with `POST /api/v1/meetings/{id}/reserve` (both capabilities together or neither; `409 budget_exceeded` sends nothing), and only then calls `process`. One reservation covers the whole recording; the Mac's own retries of a slice are not reserved again. An older Mac app without `process.prepare` cannot use FastRouter from the page. `process` shows the Apple speech-model download confirmation itself and reuses an existing local transcript from the same engine, so a retry does not re-transcribe. `capabilities.onDevice.minutes` is false when Apple Intelligence is unavailable on that Mac (it was on the development Mac); the page must then offer only engines that work.
 

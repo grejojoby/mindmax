@@ -60,6 +60,7 @@ public enum Pipeline {
         out.transcript = Transcript(provider: transcriber.providerName, locale: locale.identifier,
                                     segments: segments, timing: transcriber.timing == .exact ? nil : transcriber.timing)
         out.minutes = nil // derived output of an older transcript is stale
+        out.transcribedAt = Date()
         try store.save(out)
         return out
     }

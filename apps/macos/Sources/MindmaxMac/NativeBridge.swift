@@ -64,8 +64,52 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "record.stop": return stop()
         case "process.prepare": return prepare(body)
         case "process": return await process(body)
+        case "local.audio", "local.keep", "local.deleteAudio", "local.delete": return local(cmd, body)
+        case "local.retention": return retention(body)
         default: return ["error": "unknown-command"]
         }
+    }
+
+    // MARK: Local audio (P4.8 parity)
+
+    /// The page's audio actions for a meeting recorded on this Mac: what is kept here, keep it, delete its audio,
+    /// or delete everything the Mac holds for it (after the page deleted the meeting on the server).
+    private func local(_ cmd: String, _ body: [String: Any]) -> [String: Any] {
+        guard let raw = body["meetingId"] as? String, let id = MeetingID.canonical(raw) else { return ["error": "bad-meeting-id"] }
+        if activeID == id { return ["error": "busy"] }
+        let exists = (try? model.store.load(id: id)) != nil
+        do {
+            switch cmd {
+            case "local.keep":
+                guard let keep = body["keep"] as? Bool else { return ["error": "bad-request"] }
+                guard exists else { return ["error": "no-audio"] }
+                try model.store.setKeepAudio(id: id, keep: keep)
+            case "local.deleteAudio":
+                if exists { try model.store.deleteAudio(id: id) }
+            case "local.delete":
+                try model.store.delete(id: id)
+                return ["deleted": true]
+            default:
+                break
+            }
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+        guard let meeting = try? model.store.load(id: id) else { return ["exists": false] }
+        return ["exists": true, "bytes": model.store.audioBytes(id: id), "keepAudio": meeting.keepAudio ?? false,
+                "audioDeleted": meeting.audioDeletedAt != nil]
+    }
+
+    /// The workspace's retention, sent by the page from its AI settings: a number of days, or null to keep audio.
+    private func retention(_ body: [String: Any]) -> [String: Any] {
+        if body["days"] is NSNull {
+            model.audioRetention = "forever"
+        } else if let days = body["days"] as? Int, (0...3650).contains(days) {
+            model.audioRetention = String(days)
+        } else {
+            return ["error": "bad-request"]
+        }
+        return ["expired": model.store.expireAudio(retentionDays: model.audioRetentionDays).count]
     }
 
     // MARK: Recording

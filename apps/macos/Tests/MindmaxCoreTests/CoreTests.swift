@@ -125,3 +125,59 @@ final class PipelineTests: XCTestCase {
         XCTAssertNotNil(ok.minutes)
     }
 }
+
+/// P4.8 parity: local audio follows the workspace's retention and the page's delete actions.
+final class LocalAudioTests: XCTestCase {
+    private func meeting(_ store: MeetingStore, transcribedDaysAgo: Double?, keep: Bool = false) throws -> Meeting {
+        var m = try store.create(title: "m")
+        let file = "chunk-0001.caf"
+        try Data(repeating: 1, count: 2048).write(to: store.directory(for: m.id).appendingPathComponent(file))
+        m.chunks = [ChunkInfo(index: 1, file: file, frames: 16_000, sampleRate: 16_000)]
+        m.state = .saved
+        if let days = transcribedDaysAgo {
+            m.transcript = Transcript(provider: "p", locale: "en", segments: [TranscriptSegment(id: "s0001", start: 0, end: 1, text: "hi")])
+            m.transcribedAt = Date().addingTimeInterval(-days * 86_400)
+        }
+        m.keepAudio = keep
+        try store.save(m)
+        return m
+    }
+
+    func testRetentionExpiresOnlyOldTranscribedUnkeptAudio() throws {
+        let store = try tempStore()
+        let old = try meeting(store, transcribedDaysAgo: 31)
+        let recent = try meeting(store, transcribedDaysAgo: 2)
+        let kept = try meeting(store, transcribedDaysAgo: 90, keep: true)
+        let untranscribed = try meeting(store, transcribedDaysAgo: nil)
+        XCTAssertEqual(store.expireAudio(retentionDays: nil), [], "keep until deleted")
+        XCTAssertEqual(store.expireAudio(retentionDays: 30), [old.id])
+        XCTAssertEqual(store.audioBytes(id: old.id), 0)
+        XCTAssertNotNil(try store.load(id: old.id).transcript, "the transcript stays")
+        XCTAssertNotNil(try store.load(id: old.id).audioDeletedAt)
+        for m in [recent, kept, untranscribed] { XCTAssertEqual(store.audioBytes(id: m.id), 2048) }
+        XCTAssertEqual(store.expireAudio(retentionDays: 0).sorted(), [recent.id], "0 days: as soon as transcribed, still sparing kept and untranscribed audio")
+    }
+
+    func testDeleteAudioAndDeleteMeetingAreIdempotent() throws {
+        let store = try tempStore()
+        let m = try meeting(store, transcribedDaysAgo: 1)
+        try store.deleteAudio(id: m.id)
+        try store.deleteAudio(id: m.id)
+        XCTAssertEqual(store.audioBytes(id: m.id), 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.directory(for: m.id).appendingPathComponent("chunk-0001.caf").path))
+        try store.delete(id: m.id)
+        try store.delete(id: m.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.directory(for: m.id).path))
+        XCTAssertThrowsError(try store.delete(id: "../etc"), "only meeting ids")
+    }
+
+    func testOlderManifestsWithoutTheNewFieldsStillLoad() throws {
+        let store = try tempStore()
+        let m = try store.create(title: "old")
+        let url = store.directory(for: m.id).appendingPathComponent("meeting.json")
+        var json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        json.removeValue(forKey: "keepAudio"); json.removeValue(forKey: "transcribedAt"); json.removeValue(forKey: "audioDeletedAt")
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+        XCTAssertNil(try store.load(id: m.id).keepAudio)
+    }
+}
