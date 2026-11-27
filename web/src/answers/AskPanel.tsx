@@ -37,7 +37,7 @@ export function AskPanel({ query, results, openSource }: { query: string; result
   const count = ticked.size;
   return <section className="ask" aria-label="Ask AI">
     <h2>Ask AI</h2>
-    <p className="sr-hint">Answers only from the notes you tick ({count} of at most {MAX}). Their text and your question are sent to the summary model in AI settings.</p>
+    <p className="sr-hint">Answers only from the notes you tick ({count} of at most {MAX}). Their text and your question are sent to the model chosen in AI settings.</p>
     <ul className="ask-sources">{results.slice(0, 20).map(r => <li key={key(r)}><label>
       <input type="checkbox" checked={ticked.has(key(r))} disabled={!ticked.has(key(r)) && count >= MAX}
         onChange={e => setTicked(t => { const n = new Set(t); if (e.target.checked) n.add(key(r)); else n.delete(key(r)); return n; })} />

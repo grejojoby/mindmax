@@ -12,13 +12,23 @@
 | Ask AI | The ticked notes' passages and the question (P3.5) | "Send the notes you tick … Ask AI" | Summary model |
 | Embeddings | Note text (P3.3 indexing) and the query when you choose "Also search by meaning" (P3.4) | "Send note text … embeddings" | Embedding model |
 
+**Text provider (P5.5, 27 November 2026).** Transcript text, Ask AI and agents go either to the router's summary
+model (default) or to the **Claude API** (`api.anthropic.com/v1/messages`, version `2026-10-21`, an Anthropic Console
+API key, a `claude-…` model ID, default `claude-sonnet-5-5`). The choice is one setting (`textProvider`: `router` or
+`anthropic`); transcription and embeddings always stay on the router (or Sarvam for speech). The Claude request sends
+no `temperature`, puts system text in `system`, maps tool calls to `tool_use`/`tool_result` blocks and asks for one tool
+call at a time. A missing Claude key makes minutes wait with `anthropic_key`. This is API billing, not a Claude
+subscription: see [provider eligibility](evaluations/provider-eligibility.md#mindmax-status-27-november-2026).
+
 Each permission covers only its own data. Models must be explicit IDs (no automatic routing). There is **no fallback**:
 a refused, failed or over-budget request is never retried on another provider or model.
 
 ## Credentials
 
-One API key per workspace, sealed with `MINDMAX_SECRET_KEY` (AES-GCM, bound to the workspace), never returned; the
-settings show only whether a key is saved. Provider error messages keep the HTTP status only; keys are never logged
+One router key per workspace, sealed with `MINDMAX_SECRET_KEY` (AES-GCM, bound to the workspace), never returned; the
+settings show only whether a key is saved. The Sarvam and Claude keys are sealed separately, each bound to the
+workspace and its purpose, so no key opens as another (`sarvamApiKey`/`clearSarvamApiKey`,
+`anthropicApiKey`/`clearAnthropicApiKey`; omitted fields keep their saved values). Provider error messages keep the HTTP status only; keys are never logged
 (existing tests: no key in failure messages, no redirect with the key).
 
 ## Budgets and usage

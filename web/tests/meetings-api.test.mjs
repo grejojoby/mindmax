@@ -8,7 +8,7 @@ const settings = { baseUrl: 'https://api.fastrouter.ai/api/v1', providerHost: 'a
 const reply = (body, status = 200) => async () => Response.json(body, { status });
 
 test('settings responses never need a key and reject malformed bodies', async () => {
-  assert.deepEqual(await meetingsApi(reply(settings)).settings(), { ...settings, embeddingModel: '', consentEmbeddings: false, consentAsk: false, consentAgents: false, budgetAudioMinutes: null, budgetTextRequests: null, budgetEmbeddingChars: null, audioRetentionDays: 30, speechProvider: 'fastrouter', speechHost: 'api.fastrouter.ai', sarvamKeyConfigured: false, sarvamModel: 'saaras:v4', sarvamMode: 'transcribe', usage: [] });
+  assert.deepEqual(await meetingsApi(reply(settings)).settings(), { ...settings, embeddingModel: '', consentEmbeddings: false, consentAsk: false, consentAgents: false, budgetAudioMinutes: null, budgetTextRequests: null, budgetEmbeddingChars: null, audioRetentionDays: 30, speechProvider: 'fastrouter', speechHost: 'api.fastrouter.ai', sarvamKeyConfigured: false, sarvamModel: 'saaras:v4', sarvamMode: 'transcribe', textProvider: 'router', textHost: 'api.fastrouter.ai', anthropicKeyConfigured: false, anthropicModel: 'claude-sonnet-5-5', usage: [] });
   assert.equal((await meetingsApi(reply({ ...settings, audioRetentionDays: null })).settings()).audioRetentionDays, null, 'null keeps audio until deleted');
   await assert.rejects(meetingsApi(reply({ ...settings, consentAudio: 'yes' })).settings(), /read the server response/);
   assert.ok(!('apiKey' in settings));
@@ -125,4 +125,21 @@ test('minutes with review notes, conditions and reversals validate; malformed ex
   assert.ok(validMeeting({ ...meeting, transcript, minutes }));
   assert.equal(validMeeting({ ...meeting, transcript, minutes: { ...minutes, actionItems: [{ ...minutes.actionItems[0], review: 5 }] } }), false);
   assert.equal(validMeeting({ ...meeting, transcript, minutes: { ...minutes, conclusions: [{ kind: 'maybe', text: 'x', evidence: ['s0001'] }] } }), false);
+});
+
+import { textModel, textReady } from '../src/meetings/api.ts';
+import { waitingText } from '../src/meetings/format.ts';
+test('the Claude API is the text provider when chosen (P5.5)', () => {
+  const base = withDefaults({ baseUrl: 'https://x', providerHost: 'api.fastrouter.ai', keyConfigured: true, transcriptionModel: 'm', summaryModel: 'openai/gpt-5.1', language: 'auto', consentAudio: false, consentText: false, encryptionAvailable: true, audioToolAvailable: true });
+  assert.equal(base.textProvider, 'router');
+  assert.equal(base.textHost, 'api.fastrouter.ai');
+  assert.equal(textModel(base), 'openai/gpt-5.1');
+  assert.equal(textReady(base), true);
+  const claude = withDefaults({ ...base, textProvider: 'anthropic', textHost: 'api.anthropic.com', anthropicKeyConfigured: false, anthropicModel: 'claude-haiku-5-5' });
+  assert.equal(textModel(claude), 'claude-haiku-5-5');
+  assert.equal(textReady(claude), false, 'the router key does not stand in for the Claude key');
+  assert.equal(textReady({ ...claude, anthropicKeyConfigured: true }), true);
+  assert.equal(withDefaults({ ...base, textProvider: 'other' }).textProvider, 'router');
+  assert.ok(validMeeting({ ...meeting, waiting: ['anthropic_key'] }));
+  assert.equal(waitingText(['anthropic_key']), 'A Claude API key is not saved.');
 });

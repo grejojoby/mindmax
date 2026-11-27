@@ -41,6 +41,7 @@ export function waitingText(waiting: Waiting[]): string {
   const parts = waiting.map(w => ({
     api_key: 'a provider API key is not saved',
     sarvam_key: 'a Sarvam API key is not saved',
+    anthropic_key: 'a Claude API key is not saved',
     audio_consent: 'sending audio to the provider is turned off',
     text_consent: 'sending transcript text to the provider is turned off',
     summary_model: 'no summary model is set',

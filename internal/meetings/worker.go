@@ -85,6 +85,11 @@ func (h *Handler) providerFor(ctx context.Context, workspace, stage string) (Pro
 		}
 		return ProviderConfig{}, failure("not_configured", "AI settings are incomplete. Nothing was sent.")
 	}
+	if stage == "minutes" && s.TextProvider == "anthropic" {
+		cfg, err := h.textConfig(s, workspace)
+		cfg.Language = s.Language
+		return cfg, err
+	}
 	if h.sealer == nil {
 		return ProviderConfig{}, failure("not_configured", "The server has no encryption secret to read the provider key. Set MINDMAX_SECRET_KEY.")
 	}

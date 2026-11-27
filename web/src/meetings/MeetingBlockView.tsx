@@ -1,6 +1,6 @@
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ApiError, meetingsApi, type Meeting, type OutputLanguage, type Settings } from './api.ts';
+import { ApiError, meetingsApi, textModel, type Meeting, type OutputLanguage, type Settings } from './api.ts';
 import { LEVEL_TEXT, OUTPUT_LANGUAGES, STATUS_LABEL, AUDIO_ACCEPT, audioRetentionText, defaultMeetingTitle, formatBytes, formatClock, isBusy, validateAudioFile, waitingText } from './format.ts';
 import { meetingHost } from './host.ts';
 import { indexedDbChunks } from './local-chunks.ts';
@@ -287,7 +287,7 @@ export function MeetingBlockView(props: NodeViewProps) {
       {t && !isBusy(meeting.status) && meeting.source !== 'native' && <div className="mt-panel">
         <label htmlFor="mt-lang">Minutes language</label>
         <select id="mt-lang" value={language} onChange={e => setLanguage(e.target.value as OutputLanguage)} disabled={busy}>{OUTPUT_LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
-        <p>{m ? 'Regenerating' : 'Writing'} the minutes sends the transcript text to <strong>{host}</strong> using <strong>{settings?.summaryModel || 'the summary model'}</strong>. Your audio is not sent again.</p>
+        <p>{m ? 'Regenerating' : 'Writing'} the minutes sends the transcript text to <strong>{settings?.textHost || host}</strong> using <strong>{(settings && textModel(settings)) || 'the summary model'}</strong>. Your audio is not sent again.</p>
         {waitingM && <p role="status">{waitingText(meeting.waiting)} Nothing has been sent.</p>}
         <div className="mt-actions"><button type="button" className="primary" disabled={busy || waitingM || !editable || (!!m && language === m.language && !meeting.minutesStale)}
           onClick={() => { if (!m || window.confirm('Write the minutes again? A note you edited is kept and the new minutes go in a new note.')) void run(() => api.minutes(meeting.id, language)); }}>{m ? 'Regenerate minutes' : 'Send transcript and write minutes'}</button>{waitingM && settingsLink}</div>

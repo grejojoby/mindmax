@@ -146,6 +146,23 @@ deadline that is not a clear date stays in its spoken words ("deadline next Frid
 column reads Decision, Conditional, Rejected, Proposal (not accepted) or Open; a conditional row ends with "— on
 condition: {condition}", and a changed decision with "(replaces: {earlier outcome})".
 
+## 14. Claude API and subscription sign-ins (P5.4–P5.6, 27 November 2026, **awaiting review**)
+
+**Settings → AI settings**, new heading **Minutes, Ask AI and agents** after **Transcription**:
+
+- Radio **Write with**: *The provider above, with the summary model* (default) · *Claude API (an Anthropic Console
+  API key)*.
+- With Claude: write-only **Claude API key** (same pattern as the other keys: "Claude key saved…", **Replace key**,
+  **Remove key**; stored encrypted, separate from the router and Sarvam keys) and **Claude model** (default
+  `claude-sonnet-5-5`). Hint: requests go to api.anthropic.com and are billed to the Anthropic Console account, not to
+  a Claude subscription; transcription and embeddings still use the router.
+- The meeting block's minutes panel and the agent page name `api.anthropic.com` and the Claude model when Claude is
+  chosen. A missing key reads "A Claude API key is not saved."
+
+New heading **Subscriptions** before **Save settings**, read only: one line per route with its status and a
+**Details** link — *ChatGPT plan*: Needs OpenAI approval · *Claude plan*: Not allowed without Anthropic approval ·
+*Cursor plan*: Needs written confirmation from Cursor. No sign-in buttons appear until a provider approves.
+
 ## Accessibility and verification still to do
 
 Visible focus, labelled controls, live regions for state changes, 44 px targets, light/dark tokens, Devanagari wrapping. To verify in real

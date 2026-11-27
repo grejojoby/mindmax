@@ -31,6 +31,8 @@ type Handler struct {
 	// sarvamBase and sarvamPoll override Sarvam's address and poll interval (tests only).
 	sarvamBase string
 	sarvamPoll time.Duration
+	// AnthropicBaseURL overrides the Claude API address (tests only).
+	AnthropicBaseURL string
 }
 
 // New wires the meetings feature. sealer may be nil (provider keys cannot then be

@@ -218,17 +218,44 @@ func (h *Handler) AskConfig(ctx context.Context, workspace string) (ProviderConf
 	switch {
 	case !s.ConsentAsk:
 		return ProviderConfig{}, failure("consent_required", "Ask AI is off. Allow sending selected notes for Ask AI in AI settings. Nothing was sent.")
-	case s.SummaryModel == "" || len(s.KeyCiphertext) == 0:
-		return ProviderConfig{}, failure("not_configured", "Set a summary model and an API key in AI settings. Nothing was sent.")
-	case h.sealer == nil:
+	}
+	return h.textConfig(s, workspace)
+}
+
+// textConfig is the configuration for text requests (minutes, Ask AI, agents), metered against the text budget: the
+// Claude API when chosen (P5.5), otherwise the router's summary model. It fails with not_configured, sending nothing,
+// when the chosen provider's key or model is missing or unreadable.
+func (h *Handler) textConfig(s settingsRow, workspace string) (ProviderConfig, error) {
+	if h.sealer == nil {
 		return ProviderConfig{}, failure("not_configured", "The server has no encryption secret to read the provider key. Set MINDMAX_SECRET_KEY.")
+	}
+	meter := dbMeter{pool: h.pool, workspace: workspace, budgets: map[string]*int64{"text": s.budget("text")}}
+	if s.TextProvider == "anthropic" {
+		if len(s.AnthropicKeyCiphertext) == 0 || s.AnthropicModel == "" {
+			return ProviderConfig{}, failure("not_configured", "Set a Claude API key and model in AI settings. Nothing was sent.")
+		}
+		key, err := h.sealer.Open(s.AnthropicKeyCiphertext, anthropicKeyAAD(workspace))
+		if err != nil {
+			return ProviderConfig{}, failure("not_configured", "The saved Claude API key cannot be read. Save it again in AI settings.")
+		}
+		return ProviderConfig{Kind: "anthropic", BaseURL: h.anthropicBase(), Key: string(key), Model: s.AnthropicModel, Meter: meter}, nil
+	}
+	if s.SummaryModel == "" || len(s.KeyCiphertext) == 0 {
+		return ProviderConfig{}, failure("not_configured", "Set a summary model and an API key in AI settings. Nothing was sent.")
 	}
 	key, err := h.sealer.Open(s.KeyCiphertext, []byte(workspace))
 	if err != nil {
 		return ProviderConfig{}, failure("not_configured", "The saved provider key cannot be read. Save it again in AI settings.")
 	}
-	meter := dbMeter{pool: h.pool, workspace: workspace, budgets: map[string]*int64{"text": s.budget("text")}}
 	return ProviderConfig{BaseURL: s.BaseURL, Key: string(key), Model: s.SummaryModel, Meter: meter}, nil
+}
+
+// anthropicBase is the Claude API address (tests point it at a stand-in).
+func (h *Handler) anthropicBase() string {
+	if h.AnthropicBaseURL != "" {
+		return h.AnthropicBaseURL
+	}
+	return AnthropicBaseURL
 }
 
 // Chat reserves one text request against the budget, then asks the chat model.

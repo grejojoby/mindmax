@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentError, agentsApi, type AgentsApi, type Operation, type Proposal, type Run } from './api.ts';
 import { diffLines, stepText } from './diff.ts';
-import { meetingsApi, type Settings } from '../meetings/api.ts';
+import { meetingsApi, textModel, textReady, type Settings } from '../meetings/api.ts';
 import './agents.css';
 
 const STATE_LABEL: Record<Proposal['state'], string> = { pending: 'Waiting for review', applied: 'Applied', undone: 'Undone', discarded: 'Discarded', expired: 'Expired' };
@@ -56,7 +56,7 @@ export function AgentView({ api: given, loadSettings, context, clearContext, ope
     } finally { setBusy(false); }
   }
 
-  const missing = !settings ? '' : !settings.consentAgents ? 'Agents are off. Allow them in AI settings.' : !settings.keyConfigured || !settings.summaryModel ? 'Set a summary model and an API key in AI settings.' : '';
+  const missing = !settings ? '' : !settings.consentAgents ? 'Agents are off. Allow them in AI settings.' : !textReady(settings) ? (settings.textProvider === 'anthropic' ? 'Set a Claude API key and model in AI settings.' : 'Set a summary model and an API key in AI settings.') : '';
   const start = () => act(async () => {
     setProposal(null); setNotice('');
     setRun(await api.start(request.trim(), context?.id ?? null));
@@ -65,7 +65,7 @@ export function AgentView({ api: given, loadSettings, context, clearContext, ope
 
   return <div className="ag">
     <h1>Agent</h1>
-    <p className="ag-hint">The agent can search and read your notes and the notes shared with you, then propose new notes, edits and moves. Nothing changes until you review and apply. Requests and the notes it reads are sent to <strong>{settings?.providerHost || 'the provider'}</strong> using <strong>{settings?.summaryModel || 'the summary model'}</strong>.</p>
+    <p className="ag-hint">The agent can search and read your notes and the notes shared with you, then propose new notes, edits and moves. Nothing changes until you review and apply. Requests and the notes it reads are sent to <strong>{settings?.textHost || settings?.providerHost || 'the provider'}</strong> using <strong>{(settings && textModel(settings)) || 'the summary model'}</strong>.</p>
     {missing ? <div role="status" className="ag-alert"><p>{missing} Nothing has been sent.</p><button type="button" className="secondary" onClick={openSettings}>Open AI settings</button></div> : <>
       <label htmlFor="ag-request">What should the agent do?</label>
       <textarea id="ag-request" rows={3} maxLength={2000} value={request} onChange={e => setRequest(e.target.value)} disabled={busy || run?.state === 'running'} placeholder="For example: move the launch to Monday in my launch notes and add a checklist." />

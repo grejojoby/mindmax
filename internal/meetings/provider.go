@@ -42,6 +42,8 @@ func RetirementDate(model string) string {
 // ProviderConfig is resolved per request from workspace settings. Key is secret:
 // it only ever goes into the Authorization header.
 type ProviderConfig struct {
+	// Kind is "" for an OpenAI-compatible router, "anthropic" for the Claude API (text only, P5.5).
+	Kind    string
 	BaseURL string
 	Key     string
 	Model   string
@@ -171,6 +173,9 @@ func (p *Provider) Transcribe(ctx context.Context, cfg ProviderConfig, m4a []byt
 
 // Chat sends the minutes request: temperature 0, no response_format.
 func (p *Provider) Chat(ctx context.Context, cfg ProviderConfig, system, user string) (string, error) {
+	if cfg.Kind == "anthropic" {
+		return p.anthropicChat(ctx, cfg, system, user)
+	}
 	body, _ := json.Marshal(map[string]any{
 		"model":       cfg.Model,
 		"temperature": 0,

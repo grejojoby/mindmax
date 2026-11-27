@@ -56,6 +56,8 @@
 .mt .mt-fieldset { border: 0; padding: 0; margin: 8px 0; }
 .mt .mt-fieldset legend { font-weight: 600; margin-bottom: 4px; }
 .mt .mt-fieldset .mt-check { margin: 8px 0; }
+.mt .mt-subs { padding-left: 20px; }
+.mt .mt-subs li { margin: 8px 0; overflow-wrap: anywhere; }
 /* P4.4 transcript editor */
 .mt .mt-editor .mt-speaker-row { display: grid; grid-template-columns: minmax(90px, 160px) 1fr; gap: 8px; align-items: center; margin: 6px 0; }
 .mt .mt-lines { list-style: none; padding: 0; margin: 8px 0; }

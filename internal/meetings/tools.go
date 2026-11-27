@@ -42,6 +42,9 @@ func Text(s string) *string { return &s }
 
 // ChatTools sends one tool-calling request at temperature 0 and returns the assistant's message.
 func (p *Provider) ChatTools(ctx context.Context, cfg ProviderConfig, messages []ChatMessage, tools []ToolSpec) (ChatMessage, error) {
+	if cfg.Kind == "anthropic" {
+		return p.anthropicTools(ctx, cfg, messages, tools)
+	}
 	body, _ := json.Marshal(map[string]any{"model": cfg.Model, "temperature": 0, "messages": messages, "tools": tools, "tool_choice": "auto"})
 	data, err := p.do(ctx, cfg, "/chat/completions", "application/json", bytes.NewReader(body))
 	if err != nil {
@@ -70,17 +73,8 @@ func (h *Handler) AgentConfig(ctx context.Context, workspace string) (ProviderCo
 	switch {
 	case !s.ConsentAgents:
 		return ProviderConfig{}, failure("consent_required", "Agents are off. Allow them in AI settings. Nothing was sent.")
-	case s.SummaryModel == "" || len(s.KeyCiphertext) == 0:
-		return ProviderConfig{}, failure("not_configured", "Set a summary model and an API key in AI settings. Nothing was sent.")
-	case h.sealer == nil:
-		return ProviderConfig{}, failure("not_configured", "The server has no encryption secret to read the provider key. Set MINDMAX_SECRET_KEY.")
 	}
-	key, err := h.sealer.Open(s.KeyCiphertext, []byte(workspace))
-	if err != nil {
-		return ProviderConfig{}, failure("not_configured", "The saved provider key cannot be read. Save it again in AI settings.")
-	}
-	meter := dbMeter{pool: h.pool, workspace: workspace, budgets: map[string]*int64{"text": s.budget("text")}}
-	return ProviderConfig{BaseURL: s.BaseURL, Key: string(key), Model: s.SummaryModel, Meter: meter}, nil
+	return h.textConfig(s, workspace)
 }
 
 // AgentChat reserves one text request and sends one tool-calling request.

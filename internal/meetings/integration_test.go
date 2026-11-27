@@ -740,6 +740,38 @@ func TestMeetingsIntegration(t *testing.T) {
 		t.Fatalf("job parameters: %v", sv.params)
 	}
 
+	// ---- The Claude API for text (P5.5) ----
+	claude := `{` + base + `,"consentAudio":true,"consentText":true%s}`
+	expect(settings(0, fmt.Sprintf(claude, `,"textProvider":"other"`)), 400)
+	expect(settings(0, fmt.Sprintf(claude, `,"textProvider":"anthropic","anthropicModel":"gpt-4o"`)), 400)
+	expect(settings(0, fmt.Sprintf(claude, `,"anthropicApiKey":"sk ant"`)), 400)
+	expect(settings(0, fmt.Sprintf(claude, `,"textProvider":"anthropic","anthropicModel":"claude-haiku-5-5","anthropicApiKey":"sk-ant-integration-1"`)), 200)
+	expect(settings(0, fmt.Sprintf(claude, ``)), 200) // an older client keeps the Claude choice
+	if got := js("GET", "/settings", "", 0).Body.String(); !strings.Contains(got, `"textProvider":"anthropic"`) || !strings.Contains(got, `"textHost":"api.anthropic.com"`) ||
+		!strings.Contains(got, `"anthropicKeyConfigured":true`) || !strings.Contains(got, `"anthropicModel":"claude-haiku-5-5"`) || strings.Contains(got, "sk-ant-integration-1") {
+		t.Fatalf("Claude settings: %s", got)
+	}
+	var claudeStored []byte
+	if err = pool.QueryRow(ctx, `SELECT anthropic_key_ciphertext FROM public.mindmax_meeting_settings WHERE workspace_id='workspace0'`).Scan(&claudeStored); err != nil || bytes.Contains(claudeStored, []byte("sk-ant")) {
+		t.Fatalf("the Claude key is stored sealed: %v", err)
+	}
+	if _, err = sealer.Open(claudeStored, []byte("workspace0")); err == nil {
+		t.Fatal("a Claude key must not open as the router key")
+	}
+	if row, _ := h.loadSettings(ctx, "workspace0"); true {
+		if cfg, err := h.textConfig(row, "workspace0"); err != nil || cfg.Kind != "anthropic" || cfg.Key != "sk-ant-integration-1" || cfg.Model != "claude-haiku-5-5" || cfg.BaseURL != AnthropicBaseURL {
+			t.Fatalf("text config: %+v %v", cfg, err)
+		}
+		if cfg, err := h.providerFor(ctx, "workspace0", "transcribe"); err != nil || cfg.Kind != "" {
+			t.Fatalf("transcription stays off the Claude API: %+v %v", cfg, err)
+		}
+	}
+	expect(settings(0, fmt.Sprintf(claude, `,"clearAnthropicApiKey":true`)), 200)
+	if row, _ := h.loadSettings(ctx, "workspace0"); len(row.needs("minutes")) == 0 || row.needs("minutes")[0] != "anthropic_key" {
+		t.Fatalf("minutes wait for the Claude key: %v", row.needs("minutes"))
+	}
+	expect(settings(0, fmt.Sprintf(claude, `,"textProvider":"router"`)), 200)
+
 	// ---- Transcript corrections (P4.4) ----
 	type line struct {
 		ID      string `json:"id"`

@@ -1,7 +1,7 @@
 // Client for /api/v1/meetings. The provider key is never sent to or read by the browser
 // after it is saved: Settings has no key field, only keyConfigured.
 
-export type Waiting = 'api_key' | 'audio_consent' | 'text_consent' | 'summary_model' | 'sarvam_key';
+export type Waiting = 'api_key' | 'audio_consent' | 'text_consent' | 'summary_model' | 'sarvam_key' | 'anthropic_key';
 /** speaker: an anonymous label such as "Speaker 1" when the speech provider separates speakers (P4.3). */
 export type Segment = { id: string; start: number; end: number; text: string; speaker?: string };
 export type Transcript = { provider: string; locale: string; timing: 'estimated' | 'exact'; createdAt: string; durationSeconds: number; segments: Segment[]; editedAt?: string };
@@ -40,12 +40,18 @@ export type Settings = {
   audioRetentionDays: number | null;
   // P4.3: who transcribes audio. Sarvam separates speakers; its key is separate and write-only.
   speechProvider: 'fastrouter' | 'sarvam'; speechHost: string; sarvamKeyConfigured: boolean; sarvamModel: string; sarvamMode: SarvamMode;
+  // P5.5: who answers text requests (minutes, Ask AI, agents). The Claude API key is separate and write-only.
+  textProvider: 'router' | 'anthropic'; textHost: string; anthropicKeyConfigured: boolean; anthropicModel: string;
   usage: Usage[];
 };
+/** The model that writes minutes and answers Ask AI and agents. */
+export const textModel = (s: Settings) => s.textProvider === 'anthropic' ? s.anthropicModel : s.summaryModel;
+/** Whether the chosen text provider has its key and model. */
+export const textReady = (s: Settings) => s.textProvider === 'anthropic' ? s.anthropicKeyConfigured && !!s.anthropicModel : s.keyConfigured && !!s.summaryModel;
 export type SarvamMode = 'transcribe' | 'codemix' | 'translit' | 'verbatim';
 export type Usage = { capability: 'audio' | 'text' | 'embedding'; units: number; requests: number; budget: number | null };
-export type SettingsInput = Omit<Settings, 'providerHost' | 'keyConfigured' | 'encryptionAvailable' | 'audioToolAvailable' | 'usage' | 'transcriptionModelRetires' | 'speechHost' | 'sarvamKeyConfigured'>
-  & { apiKey?: string; clearApiKey?: boolean; sarvamApiKey?: string; clearSarvamApiKey?: boolean };
+export type SettingsInput = Omit<Settings, 'providerHost' | 'keyConfigured' | 'encryptionAvailable' | 'audioToolAvailable' | 'usage' | 'transcriptionModelRetires' | 'speechHost' | 'sarvamKeyConfigured' | 'textHost' | 'anthropicKeyConfigured'>
+  & { apiKey?: string; clearApiKey?: boolean; sarvamApiKey?: string; clearSarvamApiKey?: boolean; anthropicApiKey?: string; clearAnthropicApiKey?: boolean };
 const nullableNumber = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null;
 /** An empty budget means no limit; anything else must be a whole number. */
 export function budgetValue(v: string): number | null | undefined {
@@ -62,6 +68,8 @@ export function withDefaults(s: Settings): Settings {
     speechProvider: v.speechProvider === 'sarvam' ? 'sarvam' : 'fastrouter', speechHost: typeof v.speechHost === 'string' && v.speechHost ? v.speechHost : s.providerHost,
     sarvamKeyConfigured: v.sarvamKeyConfigured === true, sarvamModel: typeof v.sarvamModel === 'string' && v.sarvamModel ? v.sarvamModel : 'saaras:v4',
     sarvamMode: (['transcribe', 'codemix', 'translit', 'verbatim'] as const).includes(v.sarvamMode) ? v.sarvamMode : 'transcribe',
+    textProvider: v.textProvider === 'anthropic' ? 'anthropic' : 'router', textHost: typeof v.textHost === 'string' && v.textHost ? v.textHost : s.providerHost,
+    anthropicKeyConfigured: v.anthropicKeyConfigured === true, anthropicModel: typeof v.anthropicModel === 'string' && v.anthropicModel ? v.anthropicModel : 'claude-sonnet-5-5',
     usage: Array.isArray(v.usage) ? v.usage.filter(u => object(u) && typeof u.units === 'number') : [] };
 }
 export type Part = { part: number; chunks: number };
@@ -81,7 +89,7 @@ const uuid = (v: unknown): v is string => str(v) && /^[0-9a-f]{8}-[0-9a-f]{4}-[0
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(str);
 const when = (v: unknown): v is string => str(v) && Number.isFinite(Date.parse(v));
 const STATUSES = ['recording', 'audio_saved', 'queued', 'preparing_transcript', 'preparing_minutes', 'transcript_ready', 'ready', 'failed', 'audio_deleted'];
-const WAITING = ['api_key', 'audio_consent', 'text_consent', 'summary_model', 'sarvam_key'];
+const WAITING = ['api_key', 'audio_consent', 'text_consent', 'summary_model', 'sarvam_key', 'anthropic_key'];
 const LANGUAGES = ['en', 'hi', 'hinglish'];
 
 function validTranscript(v: unknown): v is Transcript {

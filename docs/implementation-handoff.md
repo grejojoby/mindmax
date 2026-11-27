@@ -136,7 +136,7 @@ just been rerun, every platform is qualified, or the app is production-ready.
     and new notes and meetings starting in the selected project.
 
   All of these stay unchecked until their qualification gates pass.
-- **27 November 2026 (deployed: migrations 26–27 and P7.1–P7.2; not deployed: everything below, migrations 28–29).**
+- **27 November 2026 (deployed 27 November: migrations 26–29; not deployed: migration 0030 and later).**
   - Projects: meetings in projects (P7.3), project-scoped search and Ask AI plus read-only project grants (P7.4),
     projects offline with queued changes (P7.5), project archives and imports into a project (P7.6), 320 px pass and
     an in-page accessibility check (P7.7). See the [projects contract](projects-contract.md).
@@ -146,6 +146,9 @@ just been rerun, every platform is qualified, or the app is production-ready.
     P6.5 set aside); a soak tool (`scripts/soak`) for P6.4.
   - Mac app parity: windowed minutes for long meetings, local audio following retention and delete, and a Sarvam
     engine with speaker labels ([parity](parity.md)).
+  - AI providers: the Claude API (Anthropic Console key) for minutes, Ask AI and agents (P5.5, migration 0030);
+    AI settings shows why ChatGPT, Claude and Cursor plan sign-ins are not offered (P5.4–P5.6,
+    [provider eligibility](evaluations/provider-eligibility.md#mindmax-status-27-november-2026)).
   - Progress is tracked in `tasks/progress-status.json` (`go run ./scripts/progress`), shown on the progress
     dashboard artifact.
 
