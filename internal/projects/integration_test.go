@@ -189,6 +189,20 @@ func TestProjectsIntegration(t *testing.T) {
 		t.Fatalf("a note moved to the top level keeps its project: %d", code)
 	}
 
+	// The note-to-project map for offline use (P7.5): every live note in a project, sub-notes included; personal.
+	var noteMap struct {
+		Notes     map[string]string `json:"notes"`
+		Truncated bool              `json:"truncated"`
+	}
+	if code := call(0, "GET", "/api/v1/projects/note-map", "", &noteMap); code != 200 || noteMap.Truncated || noteMap.Notes[created] != alpha || noteMap.Notes[grandchild] != alpha || noteMap.Notes[loose] != alpha {
+		t.Fatalf("note map: %d %+v", code, noteMap)
+	}
+	noteMap.Notes = nil
+	call(1, "GET", "/api/v1/projects/note-map", "", &noteMap)
+	if len(noteMap.Notes) != 0 {
+		t.Fatalf("another account's map must be empty: %+v", noteMap.Notes)
+	}
+
 	// The navigation tree filters top-level notes by project.
 	var tree struct {
 		Items []struct {

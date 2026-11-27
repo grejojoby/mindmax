@@ -368,6 +368,7 @@ export async function clearProfile(scope: string): Promise<void> {
     await request(tx.objectStore('meta').delete(['syncCursor', scope]));
     await request(tx.objectStore('meta').delete(['syncDeferred', scope]));
     await request(tx.objectStore('meta').delete(['taskQueue', scope]));
+    await request(tx.objectStore('meta').delete(['projects', scope]));
     if (await lastScope(tx) === scope) await request(tx.objectStore('meta').delete('lastProfile'));
   });
 }
@@ -544,10 +545,11 @@ export async function removeRecord(scope: string, noteID: string): Promise<void>
 
 // These transitions are shared by foreground/background writers. A late response
 // can settle only its original durable receipt and always reads the latest draft.
-export function prepareRecordState(record: DeviceRecord): DeviceRecord | null {
+export function prepareRecordState(record: DeviceRecord, projectId?: string): DeviceRecord | null {
   validateRecord(record);
   if (record.conflict || (!record.dirty && !record.pending)) return null;
-  return { ...record, dirty: true, pending: prepareSave(record.note, record.pending) };
+  // A note's first save carries the project it was created in on this device (P7.5); prepareSave adds it only then.
+  return { ...record, dirty: true, pending: prepareSave(record.note, record.pending, undefined, projectId) };
 }
 function matchingReceipt(record: DeviceRecord, payload: Payload): boolean {
   if (record.pending?.mutationId !== payload.mutationId) return false;
@@ -584,7 +586,9 @@ function updateRecord(scope: string, noteID: string, change: (record: DeviceReco
   });
 }
 export async function prepareRecordSave(scope: string, noteID: string): Promise<{record: DeviceRecord; payload: Payload} | null> {
-  const record = await updateRecord(scope, noteID, prepareRecordState);
+  let project: string | undefined;
+  try { project = (await readProjectCache(scope)).intents[noteID]; } catch { project = undefined; }
+  const record = await updateRecord(scope, noteID, current => prepareRecordState(current, project));
   return record?.pending ? { record, payload: record.pending } : null;
 }
 export async function acknowledgeRecordSave(scope: string, noteID: string, payload: Payload, saved: Note): Promise<DeviceRecord> {
@@ -632,4 +636,60 @@ export async function updateTaskQueue(scope: string, change: (queue: QueuedTask[
     await request(tx.objectStore('meta').put(next, ['taskQueue', scope]));
     return next;
   });
+}
+
+// Projects on the device (P7.5): the person's projects and which project each note is in, cached while online so the
+// sidebar can filter saved notes offline, plus the project each note created on this device asked to start in
+// (intents), to report a note that was saved outside a project archived or deleted meanwhile.
+export type CachedProject = { id: string; name: string; archived: boolean };
+export type ProjectCache = { projects: CachedProject[]; notes: Record<string, string>; intents: Record<string, string>; at: string };
+const emptyProjects = (): ProjectCache => ({ projects: [], notes: {}, intents: {}, at: '' });
+export function validProjectCache(value: unknown): ProjectCache {
+  const bad = () => fail('Stored projects are invalid.');
+  if (!object(value)) throw bad();
+  exact(value, ['projects', 'notes', 'intents', 'at']);
+  if (!Array.isArray(value.projects) || value.projects.length > 500 || !object(value.notes) || !object(value.intents) || typeof value.at !== 'string') throw bad();
+  for (const p of value.projects) {
+    if (!object(p) || !uuid(p.id) || typeof p.name !== 'string' || p.name.length < 1 || Array.from(p.name).length > 200 || typeof p.archived !== 'boolean') throw bad();
+    exact(p, ['id', 'name', 'archived']);
+  }
+  for (const map of [value.notes, value.intents]) {
+    const entries = Object.entries(map as Record<string, unknown>);
+    if (entries.length > 50000 || entries.some(([k, v]) => !uuid(k) || !uuid(v))) throw bad();
+  }
+  return value as unknown as ProjectCache;
+}
+export async function readProjectCache(scope: string): Promise<ProjectCache> {
+  validateScope(scope);
+  return transaction('readonly', async tx => {
+    await requireProfile(tx, scope);
+    const value: unknown = await request(tx.objectStore('meta').get(['projects', scope]));
+    return value === undefined ? emptyProjects() : validProjectCache(value);
+  });
+}
+/** Changes the cached projects inside one transaction. */
+export async function updateProjectCache(scope: string, change: (cache: ProjectCache) => ProjectCache): Promise<ProjectCache> {
+  validateScope(scope);
+  return transaction('readwrite', async tx => {
+    await requireProfile(tx, scope);
+    const value: unknown = await request(tx.objectStore('meta').get(['projects', scope]));
+    const next = validProjectCache(change(value === undefined ? emptyProjects() : validProjectCache(value)));
+    await request(tx.objectStore('meta').put(next, ['projects', scope]));
+    return next;
+  });
+}
+/**
+ * settleIntents compares the projects new notes asked for with where the server put them. A note whose project was
+ * archived or deleted before it synced lands in No project: it is reported once (by title) and its intent dropped.
+ * Intents for notes not yet on the server are kept.
+ */
+export function settleIntents(intents: Record<string, string>, serverNotes: Record<string, string>, synced: (id: string) => boolean): { intents: Record<string, string>; outside: string[] } {
+  const keep: Record<string, string> = {};
+  const outside: string[] = [];
+  for (const [id, project] of Object.entries(intents)) {
+    if (serverNotes[id] === project) continue;
+    if (!synced(id)) { keep[id] = project; continue; }
+    outside.push(id);
+  }
+  return { intents: keep, outside };
 }

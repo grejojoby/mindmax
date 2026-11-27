@@ -6,7 +6,7 @@ This revision supersedes the initial explicit opt-in/manual-reconnect design at
 user request. Notes save locally in the background, synchronize automatically when
 the server becomes available, and use the ordinary note navigation. Do not add a
 separate device-notes section, enable workflow or technical cache controls to the
-sidebar. Projects remain Phase 7 after v1. A scoped, ordered server change feed and incremental browser reconciliation are
+sidebar. Projects on the device are described in [projects-contract.md](projects-contract.md#projects-on-the-device-p75). A scoped, ordered server change feed and incremental browser reconciliation are
 implemented. Feed retention, expired-cursor recovery, permanent deletion and full
 stale-device migrations remain open P2.2/P2.3 work.
 

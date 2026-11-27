@@ -49,7 +49,8 @@ const GitSyncSettings = lazy(() => import("../gitsync/GitSyncSettings").then(m =
 const ExportSettings = lazy(() => import("../exports/ExportSettings").then(m => ({ default: m.ExportSettings })));
 const ImportSettings = lazy(() => import("../imports/ImportSettings").then(m => ({ default: m.ImportSettings })));
 const ProjectsSettings = lazy(() => import("../projects/ProjectsSettings").then(m => ({ default: m.ProjectsSettings })));
-import { filterKey, listProjects, newNoteProject, resolveFilter, type Project, type ProjectFilter } from "../projects/api";
+import { filterKey, inProjectFilter, listProjects, newNoteProject, projectNoteMap, resolveFilter, type Project, type ProjectFilter } from "../projects/api";
+import { readProjectCache, settleIntents, updateProjectCache, type ProjectCache } from "../offline/device-store";
 import { NoteProject } from "../projects/NoteProject";
 import "../projects/projects.css";
 const id = () => crypto.randomUUID();
@@ -207,16 +208,49 @@ export function Notes({
   const remoteBlocked = localMode || sessionPaused || writerBlocked || pending || accountLocked;
   const live = useRef({ remoteBlocked, scope: profile?.scope, userId, workspaceId });
   live.current = { remoteBlocked, scope: profile?.scope, userId, workspaceId };
+  // Projects on this device (P7.5): refreshed while online, read while offline.
+  const [projectCache, setProjectCache] = useState<ProjectCache | null>(null);
+  const recordsRef = useRef(device.records);
+  recordsRef.current = device.records;
   useEffect(() => {
     if (remoteBlocked) return;
     let active = true;
-    listProjects().then(list => {
+    listProjects().then(async list => {
       if (!active) return;
       setProjects(list);
       setProjectFilterState(old => resolveFilter(old, list));
+      const scope = profile?.scope;
+      if (!scope || !writer.ready) return;
+      const notesMap = await projectNoteMap();
+      let outside: string[] = [];
+      const cache = await updateProjectCache(scope, c => {
+        const settled = settleIntents(c.intents, notesMap, id => {
+          const record = recordsRef.current.find(r => r.note.id === id);
+          return !record || (record.note.revision > 0 && !record.pending && !record.dirty);
+        });
+        outside = settled.outside;
+        return { projects: list.map(p => ({ id: p.id, name: p.name, archived: p.archived })), notes: notesMap, intents: settled.intents, at: new Date().toISOString() };
+      });
+      if (!active) return;
+      setProjectCache(cache);
+      if (outside.length) {
+        const titles = outside.map(id => `“${recordsRef.current.find(r => r.note.id === id)?.note.title || "Untitled"}”`).join(", ");
+        setError(`${titles} ${outside.length === 1 ? "was" : "were"} saved in No project, because the project chosen offline was archived or deleted meanwhile. Use Project on the note to move it.`);
+      }
     }).catch(() => { /* the selector keeps its last list */ });
     return () => { active = false; };
-  }, [remoteBlocked, projectsRevision]);
+  }, [remoteBlocked, projectsRevision, profile?.scope, writer.ready]);
+  useEffect(() => {
+    if (!remoteBlocked || !profile?.scope || !writer.ready) return;
+    let active = true;
+    readProjectCache(profile.scope).then(cache => { if (active) setProjectCache(cache); }).catch(() => { /* no cached projects */ });
+    return () => { active = false; };
+  }, [remoteBlocked, profile?.scope, writer.ready]);
+  const projectChoices = remoteBlocked ? (projectCache?.projects ?? []) : (projects ?? []);
+  const localProjectOf = (noteId: string): string | undefined => {
+    const record = device.records.find(r => r.note.id === noteId);
+    return projectCache?.notes[noteId] ?? projectCache?.intents[noteId] ?? startProjects.current.get(noteId) ?? record?.pending?.projectId;
+  };
   const current = useRef<Note | null>(null),
     dirty = useRef(false),
     flight = useRef(false),
@@ -283,6 +317,13 @@ export function Notes({
   const navigationBusy = useRef(false);
   const onNavigationActivity = useCallback((active: boolean) => { navigationBusy.current = active; }, []);
   const [navigationRevision, setNavigationRevision] = useState(0);
+  // Notes that asked for a project offline are checked again after syncing, until each one is on the server.
+  const waitingIntents = !!projectCache && Object.keys(projectCache.intents).length > 0;
+  useEffect(() => {
+    if (remoteBlocked || !waitingIntents || syncBusy) return;
+    const timer = setTimeout(() => setProjectsRevision(v => v + 1), 1500);
+    return () => clearTimeout(timer);
+  }, [remoteBlocked, waitingIntents, syncBusy, navigationRevision]);
   const composing = useRef(false);
   const mounted = useRef(true);
   const openGeneration = useRef(0);
@@ -416,7 +457,7 @@ export function Notes({
     }
     const savingScope = profile?.scope;
     const savingGeneration = openGeneration.current;
-    const payload = prepareSave(n, pendingPayload.current, undefined, startProjects.current.get(n.id));
+    const payload = prepareSave(n, pendingPayload.current, undefined, startProjects.current.get(n.id) ?? projectCache?.intents[n.id]);
     pendingPayload.current = payload;
     flight.current = true;
     setStatus("Saving…");
@@ -598,8 +639,12 @@ export function Notes({
     openGeneration.current++;
     manualSave.current = false;
     const fresh = blank();
-    const project = localMode ? undefined : newNoteProject(projectFilter, projects);
-    if (project) startProjects.current.set(fresh.id, project);
+    const project = newNoteProject(projectFilter, projectChoices);
+    if (project) {
+      startProjects.current.set(fresh.id, project);
+      // Kept on the device so the first save carries it even after a reload or from the background outbox.
+      if (profile?.scope && writer.ready) void updateProjectCache(profile.scope, c => ({ ...c, intents: { ...c.intents, [fresh.id]: project } })).then(setProjectCache, () => {});
+    }
     install(fresh, true);
     setDrawer(false);
     setError("");
@@ -926,14 +971,14 @@ export function Notes({
         </button>
         <label className="notes-project">
           <span>Project</span>
-          <select value={localMode ? "" : projectFilter} disabled={localMode || syncBusy} onChange={e => {
+          <select value={projectFilter} disabled={syncBusy || (remoteBlocked && !projectCache?.projects.length)} onChange={e => {
             if (e.target.value === "manage") { openProjects(); return; }
             setProjectFilter(e.target.value); setArea("notes");
           }}>
-            <option value="">{localMode ? "All notes (offline)" : "All notes"}</option>
+            <option value="">All notes</option>
             <option value="none">No project</option>
-            {(projects ?? []).filter(p => !p.archived).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            <option value="manage">Manage projects…</option>
+            {projectChoices.filter(p => !p.archived).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {!remoteBlocked && <option value="manage">Manage projects…</option>}
           </select>
         </label>
         <label className="notes-search">
@@ -948,7 +993,8 @@ export function Notes({
         </label>
         <fieldset disabled={syncBusy} onClickCapture={() => setArea("notes")} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision}
-            localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} project={localMode ? "" : projectFilter} />
+            localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} project={localMode ? "" : projectFilter}
+            localFilter={projectFilter ? noteId => inProjectFilter(projectFilter, localProjectOf(noteId)) : undefined} />
         </fieldset>
         <div className="notes-sidebar-footer">
           <button type="button" className="recovery-sidebar" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}>Tasks</button>

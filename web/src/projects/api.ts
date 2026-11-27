@@ -36,20 +36,34 @@ export function projectQuery(filter: ProjectFilter): string {
 }
 
 /** A remembered filter stays only while it names an active project (or one of the two fixed choices). */
-export function resolveFilter(stored: string | null, projects: Project[] | null): ProjectFilter {
+type Choice = Pick<Project, "id" | "archived">;
+export function resolveFilter(stored: string | null, projects: Choice[] | null): ProjectFilter {
   if (!stored || stored === "none") return stored === "none" ? "none" : "";
   if (!projects) return validID(stored) ? stored : "";
   return projects.some(p => p.id === stored && !p.archived) ? stored : "";
 }
 
 /** The project a new note starts in: the selected active project, otherwise none. */
-export function newNoteProject(filter: ProjectFilter, projects: Project[] | null): string | undefined {
+export function newNoteProject(filter: ProjectFilter, projects: Choice[] | null): string | undefined {
   return validID(filter) && projects?.some(p => p.id === filter && !p.archived) ? filter : undefined;
 }
 
 export const filterKey = (userId: string, workspaceId: string) => `mindmax.projectFilter.${userId}.${workspaceId}`;
 
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+/** The project of each of the person's notes that is in one (P7.5), cached on the device for offline use. */
+export async function projectNoteMap(): Promise<Record<string, string>> {
+  const data = await request("/api/v1/projects/note-map");
+  const notes = data.notes as Record<string, unknown> | null;
+  if (!notes || typeof notes !== "object" || Object.entries(notes).some(([k, v]) => !validID(k) || !validID(v))) throw new Error("Invalid response");
+  return notes as Record<string, string>;
+}
+
+/** Whether a saved note belongs in the sidebar's filter while offline. */
+export function inProjectFilter(filter: ProjectFilter, project: string | undefined): boolean {
+  return filter === "" || (filter === "none" ? !project : project === filter);
+}
 
 export async function listProjects(): Promise<Project[]> {
   const data = await request("/api/v1/projects");

@@ -65,6 +65,7 @@ func (h *Handler) Routes(session func(http.Handler) http.Handler) http.Handler {
 	route("GET /api/v1/projects/{id}/delete-preview", h.deletePreview)
 	route("POST /api/v1/projects/{id}/delete", h.delete)
 	route("GET /api/v1/projects/assign-preview", h.assignPreview)
+	route("GET /api/v1/projects/note-map", h.noteMap)
 	route("GET /api/v1/projects/{id}/shares", h.listGrants)
 	route("POST /api/v1/projects/{id}/shares", h.grant)
 	route("DELETE /api/v1/projects/{id}/shares/{share}", h.revokeGrant)
@@ -489,4 +490,38 @@ func (h *Handler) assign(ctx context.Context, w http.ResponseWriter, r *http.Req
 		return
 	}
 	reply(w, 200, map[string]any{"noteId": in.NoteID, "projectId": in.ProjectID})
+}
+
+// maxMapped bounds the note-to-project map a device caches for offline use (P7.5).
+const maxMapped = 50000
+
+// noteMap returns {notes: {noteId: projectId}} for the person's live notes that are in a project, so a device can
+// filter its saved notes by project while offline. "truncated" is true past maxMapped notes.
+func (h *Handler) noteMap(ctx context.Context, w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	rows, err := h.Pool.Query(ctx, `SELECT id::text, project_id::text FROM public.mindmax_notes
+		WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND project_id IS NOT NULL ORDER BY id LIMIT $3`, p.UserID, p.WorkspaceID, maxMapped+1)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	truncated := false
+	for rows.Next() {
+		if len(out) == maxMapped {
+			truncated = true
+			break
+		}
+		var id, project string
+		if err := rows.Scan(&id, &project); err != nil {
+			unavailable(w)
+			return
+		}
+		out[id] = project
+	}
+	if rows.Err() != nil {
+		unavailable(w)
+		return
+	}
+	reply(w, 200, map[string]any{"notes": out, "truncated": truncated})
 }

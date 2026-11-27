@@ -128,9 +128,11 @@ function TreeLevel({
 export function SidebarNavigation({
   open,
   selected,
-  refresh, localRecords = [], localOnly = false, openLocal, busy = false, retainedIds = new Set<string>(), project = "",
+  refresh, localRecords = [], localOnly = false, openLocal, busy = false, retainedIds = new Set<string>(), project = "", localFilter,
 }: {
   project?: string;
+  // Offline, the project filter applies to saved notes through this (P7.5).
+  localFilter?: (noteId: string) => boolean;
   open: Open;
   selected: string | null;
   refresh: number;
@@ -232,7 +234,7 @@ export function SidebarNavigation({
           </button>
         ))}
       </div>
-      {(localOnly || mode === 'all') && localRecords.filter(record => showLocalRecord(record, localOnly, retainedIds)).map(record => <div className="navigation-row" key={record.note.id}>
+      {(localOnly || mode === 'all') && localRecords.filter(record => showLocalRecord(record, localOnly, retainedIds) && (!localFilter || localFilter(record.note.id))).map(record => <div className="navigation-row" key={record.note.id}>
         <button data-note-entry className={selected === record.note.id ? 'selected' : ''} disabled={busy} onClick={() => openLocal?.(record.note.id)}>
           {record.note.title || 'Untitled'}{retainedIds.has(record.note.id) ? ' · Needs attention' : record.conflict ? ' · Conflict' : record.dirty || record.pending ? ' · Pending' : ''}
         </button>

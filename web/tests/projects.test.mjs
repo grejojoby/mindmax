@@ -93,3 +93,43 @@ test('a project move says who gains or loses read access', async () => {
   assert.equal(accessText({ lost: [], gained: ['Asha'] }), 'Asha will be able to read it.');
   assert.equal(accessText({ lost: ['Ravi', 'Mei'], gained: ['Asha'] }), 'Asha will be able to read it; Ravi, Mei will no longer be able to read it.');
 });
+
+test('offline: the project filter applies to saved notes', async () => {
+  const { inProjectFilter } = await import('../src/projects/api.ts');
+  assert.equal(inProjectFilter('', a), true);
+  assert.equal(inProjectFilter('none', undefined), true);
+  assert.equal(inProjectFilter('none', a), false);
+  assert.equal(inProjectFilter(a, a), true);
+  assert.equal(inProjectFilter(a, b), false);
+  assert.equal(inProjectFilter(a, undefined), false);
+});
+
+test('the device project cache is validated before use', async () => {
+  const { validProjectCache } = await import('../src/offline/device-store.ts');
+  const good = { projects: [{ id: a, name: 'Launch', archived: false }], notes: { [b]: a }, intents: {}, at: '2026-11-27T00:00:00Z' };
+  assert.deepEqual(validProjectCache(good), good);
+  for (const bad of [
+    { ...good, extra: 1 },
+    { ...good, projects: [{ id: 'x', name: 'L', archived: false }] },
+    { ...good, projects: [{ id: a, name: '', archived: false }] },
+    { ...good, notes: { [b]: 'not-a-project' } },
+    { ...good, intents: { nope: a } },
+  ]) assert.throws(() => validProjectCache(bad));
+});
+
+test('notes created offline in a project are reported when they land outside it', async () => {
+  const { settleIntents } = await import('../src/offline/device-store.ts');
+  const c = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const intents = { [a]: b, [c]: b, [b]: a };
+  const server = { [a]: b }; // a landed in its project
+  const synced = id => id !== b; // b is not on the server yet
+  assert.deepEqual(settleIntents(intents, server, synced), { intents: { [b]: a }, outside: [c] });
+});
+
+test('the background outbox gives a new note its project on the first save only', async () => {
+  const { prepareRecordState } = await import('../src/offline/device-store.ts');
+  const record = { note: { id: a, title: 'T', revision: 0, updatedAt: '', schemaVersion: 1, content: { type: 'doc', content: [] } }, dirty: true, pending: null, conflict: null };
+  assert.equal(prepareRecordState(record, b).pending.projectId, b);
+  const saved = { ...record, note: { ...record.note, revision: 2, updatedAt: '2026-11-27T00:00:00Z' } };
+  assert.equal('projectId' in prepareRecordState(saved, b).pending, false);
+});

@@ -63,6 +63,17 @@ The recipient reads through the grant's id like a note share: `GET /api/v1/share
 people}` so the note's Share panel names inherited access. The move preview (`/navigation/{id}/move-preview`) and the
 Project selector count grants; the selector asks to confirm when someone would gain or lose access.
 
+## Projects on the device (P7.5)
+
+While online, the web app caches the person's projects and `GET /api/v1/projects/note-map` (`{notes: {noteId:
+projectId}, truncated}`, at most 50,000 notes) in the device store (`meta` key `['projects', scope]`, cleared with the
+profile). Offline, the sidebar's Project selector lists the cached projects and filters the notes saved on the
+device. A note created offline in a project records an intent on the device; its first save, from the editor or the
+background outbox, sends `projectId`, so a reload or a retry keeps it. If the project was archived or deleted before
+the note reached the server, the note is saved in No project and the app says so once ("saved in No project, because
+the project chosen offline was archived or deleted meanwhile"). Unsent work is never dropped. Old clients send no
+`projectId` and keep working; their notes land in No project.
+
 ## Meetings in projects (P7.3)
 
 A meeting has no project of its own: it belongs to the note that holds its block, so it is in that note's project,
@@ -78,7 +89,9 @@ note, so it is created in the same project, and a regenerated sibling too (`inte
 
 ## Not covered yet
 
-- Offline: notes created or moved while offline land in No project; the device does not store projects (P7.5).
+- Offline (P7.5): creating, renaming, archiving, sharing or deleting projects and moving notes between projects need
+  a connection; the device does not queue them. Notes saved on the device but never opened online are not in its
+  note map until the next online refresh.
 - A project deleted with *trash* while one of its notes is open elsewhere: the open copy's next save gets the usual
   conflict.
 - Tasks are not scoped by project; agent runs search everything the person may read (no project scope); exports
