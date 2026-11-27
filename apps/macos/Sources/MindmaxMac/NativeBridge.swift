@@ -22,6 +22,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// The meeting whose FastRouter send the user confirmed in `process.prepare`. The page reserves the usage on the
     /// server in between; `process` with FastRouter refuses any other meeting, so nothing is sent unreserved.
     private var prepared: String?
+    /// The engine the last confirmed `process.prepare` was for (fastrouter or sarvam).
+    private var preparedEngine = "fastrouter"
 
     init(model: AppModel) { self.model = model }
 
@@ -53,7 +55,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
             if case .available = SystemLanguageModel.default.availability { onDeviceMinutes = true }
             return ["recorder": true,
                     "onDevice": ["transcription": SpeechTranscriber.isAvailable, "minutes": onDeviceMinutes],
-                    "fastRouterOnDevice": model.settings.hasKey]
+                    "fastRouterOnDevice": model.settings.hasKey,
+                    "sarvam": model.settings.hasSarvamKey]
         case "record.status":
             return ["state": activeID == nil ? "idle" : (paused ? "paused" : "recording"),
                     "meetingId": activeID.map { $0.lowercased() } as Any,
@@ -174,8 +177,15 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
             let transcriber: any Transcriber
             let generator: any MinutesGenerator
             var locale = Locale(identifier: spoken)
-            if engine == "fastrouter" {
-                guard prepared == id else { return ["error": "not-prepared"] }
+            if engine == "sarvam" {
+                guard prepared == id, preparedEngine == "sarvam" else { return ["error": "not-prepared"] }
+                prepared = nil
+                transcriber = SarvamTranscriber(config: model.settings.stored.sarvam, apiKey: try model.settings.sarvamKey(),
+                                                workDirectory: model.store.directory(for: id))
+                generator = minutesOnDevice ? WindowedMinutes(model: OnDeviceMinutes()) : WindowedMinutes(model: FastRouterMinutes(client: try model.settings.client()))
+                locale = Locale(identifier: model.settings.stored.sarvam.language ?? "auto")
+            } else if engine == "fastrouter" {
+                guard prepared == id, preparedEngine == "fastrouter" else { return ["error": "not-prepared"] }
                 prepared = nil
                 let client = try model.settings.client()
                 transcriber = FastRouterTranscriber(client: client, workDirectory: model.store.directory(for: id))
@@ -210,6 +220,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard let raw = body["meetingId"] as? String, let id = MeetingID.canonical(raw),
               let meeting = try? model.store.load(id: id), !meeting.chunks.isEmpty else { return ["error": "no-audio"] }
         prepared = nil
+        if (body["engine"] as? String) == "sarvam" { return prepareSarvam(id, meeting) }
         guard model.settings.stored.audioConsent, model.settings.stored.textConsent else { return ["error": "consent-off"] }
         do {
             let client = try model.settings.client()
@@ -224,10 +235,35 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return ["error": "cancelled"]
             }
             prepared = id
+            preparedEngine = "fastrouter"
             return ["audioSeconds": needsAudio ? Int(meeting.duration.rounded(.up)) : 0, "textRequests": 1]
         } catch {
             return ["error": error.localizedDescription]
         }
+    }
+
+    /// Whether minutes after a Sarvam transcript are written on this Mac (no text leaves it) or with FastRouter.
+    private var minutesOnDevice: Bool {
+        if case .available = SystemLanguageModel.default.availability { return true }
+        return false
+    }
+
+    /// Sarvam (P4.3 parity): checks consent and the key, asks the user, and reports what will be sent so the page
+    /// can reserve it. Minutes stay on this Mac when Apple Intelligence is available, otherwise go to FastRouter.
+    private func prepareSarvam(_ id: String, _ meeting: Meeting) -> [String: Any] {
+        let settings = model.settings
+        guard settings.stored.sarvamAudioConsent, settings.hasSarvamKey else { return ["error": "consent-off"] }
+        let local = minutesOnDevice
+        if !local { guard settings.stored.textConsent, settings.hasKey else { return ["error": "consent-off"] } }
+        let config = settings.stored.sarvam
+        let needsAudio = meeting.transcript?.provider != "sarvam:\(config.model):\(config.mode)"
+        let host = URL(string: config.baseURL)?.host ?? "Sarvam"
+        let minutes = local ? "Minutes are written on this Mac." : "Then the transcript goes to FastRouter (\(settings.stored.config.summaryModel)) for minutes."
+        let audio = needsAudio ? "About \(Int(meeting.duration / 60) + 1) min of audio goes to \(host) (\(config.model), \(config.mode)) for a transcript with speaker labels. " : ""
+        guard confirm("Send this meeting to Sarvam?", audio + minutes) else { return ["error": "cancelled"] }
+        prepared = id
+        preparedEngine = "sarvam"
+        return ["audioSeconds": needsAudio ? Int(meeting.duration.rounded(.up)) : 0, "textRequests": local ? 0 : 1]
     }
 
     private func confirm(_ title: String, _ detail: String) -> Bool {

@@ -2,12 +2,12 @@
 // `mindmaxNative` (docs/meeting-ai-contract.md, "Native bridge"). Browsers never have
 // it, so everything here feature-detects and the web recorder is the fallback.
 
-export type NativeCapabilities = { recorder: boolean; onDevice: { transcription: boolean; minutes: boolean }; fastRouterOnDevice: boolean };
+export type NativeCapabilities = { recorder: boolean; onDevice: { transcription: boolean; minutes: boolean }; fastRouterOnDevice: boolean; sarvam?: boolean };
 export type NativeEvent =
   | { type: 'elapsed'; seconds: number }
   | { type: 'state'; state: 'recording' | 'paused' | 'stopped' }
   | { type: 'progress'; stage: 'transcribing' | 'minutes'; fraction?: number };
-export type NativeEngine = 'apple' | 'fastrouter';
+export type NativeEngine = 'apple' | 'fastrouter' | 'sarvam';
 export type NativeResult = { transcript: unknown; minutes: unknown };
 export type NativeStatus = { state: 'idle' | 'recording' | 'paused'; meetingId: string | null; seconds: number };
 /** What the Mac keeps of a meeting it recorded (P4.8 parity). */
@@ -29,7 +29,7 @@ export class NativeError extends Error {
 export function nativeMessage(code: string): string {
   if (code === 'permission-denied') return "Microphone access is blocked for Mindmax. Allow it in System Settings → Privacy & Security → Microphone, then try again.";
   if (code === 'cancelled') return 'Cancelled. Nothing was sent.';
-  if (code === 'consent-off') return 'Sending to FastRouter is turned off in the Mac app. Turn it on there, or choose Apple on this Mac.';
+  if (code === 'consent-off') return 'Sending to that provider is turned off in the Mac app (or it has no key). Turn it on in the Mac app\'s settings, or choose Apple on this Mac.';
   if (code === 'already-recording') return 'The Mac app is already recording another meeting.';
   if (code === 'not-recording') return 'The Mac app is not recording.';
   if (code === 'no-audio') return 'The Mac app has no recording for this meeting.';
@@ -47,7 +47,8 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 
 export function validCapabilities(v: unknown): v is NativeCapabilities {
   return isObject(v) && typeof v.recorder === 'boolean' && typeof v.fastRouterOnDevice === 'boolean'
-    && isObject(v.onDevice) && typeof v.onDevice.transcription === 'boolean' && typeof v.onDevice.minutes === 'boolean';
+    && isObject(v.onDevice) && typeof v.onDevice.transcription === 'boolean' && typeof v.onDevice.minutes === 'boolean'
+    && (v.sarvam === undefined || typeof v.sarvam === 'boolean');
 }
 export function parseEvent(detail: unknown): NativeEvent | null {
   if (!isObject(detail)) return null;
@@ -102,8 +103,8 @@ export class NativeBridge {
    * FastRouter only: the Mac checks its consent and asks the user, then reports what it will send so the page can
    * reserve it against the server's budgets before `process`.
    */
-  async prepare(meetingId: string): Promise<{ audioSeconds: number; textRequests: number }> {
-    const r = await this.call('process.prepare', { meetingId });
+  async prepare(meetingId: string, engine: 'fastrouter' | 'sarvam' = 'fastrouter'): Promise<{ audioSeconds: number; textRequests: number }> {
+    const r = await this.call('process.prepare', engine === 'sarvam' ? { meetingId, engine } : { meetingId });
     const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
     if (!isObject(r) || !whole(r.audioSeconds) || !whole(r.textRequests)) throw new NativeError('bad-reply');
     return { audioSeconds: r.audioSeconds, textRequests: r.textRequests };

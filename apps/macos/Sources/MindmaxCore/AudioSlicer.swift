@@ -63,6 +63,33 @@ public enum AudioSlicer {
         return best
     }
 
+    /// Encodes the whole recording as one mono AAC .m4a, streaming chunk by chunk (memory stays small). Returns its
+    /// duration in seconds. Used for providers that take one file per meeting (Sarvam batch jobs).
+    @discardableResult
+    public static func encodeWhole(chunks: [URL], to url: URL) throws -> TimeInterval {
+        var writer: AVAudioFile?
+        var rate = 0.0
+        var frames: AVAudioFramePosition = 0
+        for chunk in chunks {
+            let file = try AVAudioFile(forReading: chunk)
+            if rate == 0 {
+                rate = file.processingFormat.sampleRate
+                writer = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate,
+                                                                    AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32_000])
+            }
+            guard file.processingFormat.sampleRate == rate, file.processingFormat.channelCount == 1 else { throw PipelineError.noAudio }
+            while file.framePosition < file.length {
+                guard let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16_384) else { break }
+                try file.read(into: buf, frameCount: 16_384)
+                if buf.frameLength == 0 { break }
+                try writer?.write(from: buf)
+                frames += AVAudioFramePosition(buf.frameLength)
+            }
+        }
+        guard rate > 0, frames > 0 else { throw PipelineError.noAudio }
+        return Double(frames) / rate
+    }
+
     private static func writeAAC(_ samples: [Float], rate: Double, to url: URL) throws {
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate,

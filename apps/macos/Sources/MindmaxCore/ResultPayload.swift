@@ -11,12 +11,14 @@ public struct ResultPayload: Encodable, Equatable {
         public var id: String, text: String
         public var start: Double, end: Double
         public var language: String?
+        /// "Speaker 1", "Speaker 2"… when the engine separates speakers (Sarvam); null otherwise.
+        public var speaker: String? = nil
         public func encode(to e: Encoder) throws {
             var c = e.container(keyedBy: Keys.self)
             try c.encode(id, forKey: .id); try c.encode(start, forKey: .start); try c.encode(end, forKey: .end)
-            try c.encode(text, forKey: .text); try c.encode(language, forKey: .language)
+            try c.encode(text, forKey: .text); try c.encode(language, forKey: .language); try c.encode(speaker, forKey: .speaker)
         }
-        enum Keys: String, CodingKey { case id, start, end, text, language }
+        enum Keys: String, CodingKey { case id, start, end, text, language, speaker }
     }
     public struct PMinutes: Encodable, Equatable {
         public var provider: String, outputLanguage: String
@@ -45,7 +47,7 @@ public struct ResultPayload: Encodable, Equatable {
     public init?(_ meeting: Meeting) {
         guard let t = meeting.transcript, let m = meeting.minutes else { return nil }
         transcript = PTranscript(provider: t.provider, locale: t.locale, timing: (t.timing ?? .exact).rawValue,
-                                 segments: t.segments.map { PSegment(id: $0.id, text: $0.text, start: $0.start, end: $0.end, language: $0.language) })
+                                 segments: t.segments.map { PSegment(id: $0.id, text: $0.text, start: $0.start, end: $0.end, language: $0.language, speaker: $0.speaker) })
         minutes = PMinutes(provider: m.provider, outputLanguage: m.outputLanguage, summary: m.summary,
                            actionItems: m.actionItems.map { PAction(task: $0.task, owner: $0.owner, deadline: $0.deadline, evidence: $0.evidence, review: $0.review) },
                            conclusions: m.conclusions)

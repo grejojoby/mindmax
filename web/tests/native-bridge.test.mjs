@@ -153,3 +153,27 @@ test('local audio commands follow the contract and older apps read as unsupporte
   assert.deepEqual(parseLocalAudio({ exists: false }), { exists: false, bytes: 0, keepAudio: false, audioDeleted: false });
   assert.equal(parseLocalAudio({ exists: true, bytes: -1, keepAudio: false, audioDeleted: false }), null);
 });
+
+test('Sarvam on the Mac is confirmed there, reserved here (without text when minutes stay on the Mac), then processed', async () => {
+  const id = '22222222-2222-4222-8222-222222222222';
+  const calls = [];
+  const reserved = [];
+  const bridge = new NativeBridge({ postMessage: async (m) => {
+    calls.push(m);
+    if (m.cmd === 'process.prepare') return { audioSeconds: 300, textRequests: 0 };
+    if (m.cmd === 'process') return { transcript: { provider: 'sarvam:saaras:v4:transcribe' }, minutes: { summary: [] } };
+    return {};
+  } });
+  const api = { reserve: async (mid, usage) => { reserved.push([mid, usage]); }, results: async (mid, r) => ({ id: mid, ...r }) };
+  await processNativeMeeting(bridge, api, { meetingId: id, engine: 'sarvam', spokenLocale: 'hi-IN', outputLanguage: 'hi' });
+  assert.deepEqual(calls[0], { cmd: 'process.prepare', meetingId: id, engine: 'sarvam' });
+  assert.deepEqual(reserved, [[id, { audioSeconds: 300, textRequests: 0 }]]);
+  assert.equal(calls[1].engine, 'sarvam');
+  // A transcript that is already there costs nothing: no reservation at all.
+  const quiet = new NativeBridge({ postMessage: async (m) => m.cmd === 'process.prepare' ? { audioSeconds: 0, textRequests: 0 } : m.cmd === 'process' ? { transcript: {}, minutes: {} } : {} });
+  reserved.length = 0;
+  await processNativeMeeting(quiet, api, { meetingId: id, engine: 'sarvam', spokenLocale: 'auto', outputLanguage: 'en' });
+  assert.equal(reserved.length, 0);
+  assert.equal(validCapabilities({ recorder: true, onDevice: { transcription: true, minutes: true }, fastRouterOnDevice: false, sarvam: true }), true);
+  assert.equal(validCapabilities({ recorder: true, onDevice: { transcription: true, minutes: true }, fastRouterOnDevice: false, sarvam: 'yes' }), false);
+});

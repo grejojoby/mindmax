@@ -19,7 +19,12 @@ export async function startNativeMeeting(bridge: NativeBridge, api: Pick<Meeting
 export async function processNativeMeeting(bridge: NativeBridge, api: Pick<MeetingsApi, 'results' | 'reserve'>, args: {
   meetingId: string; engine: NativeEngine; spokenLocale: string; outputLanguage: keyof typeof LANGUAGE_NAMES;
 }): Promise<Meeting> {
-  if (args.engine === 'fastrouter') await api.reserve(args.meetingId, await bridge.prepare(args.meetingId));
+  // FastRouter and Sarvam send data off the Mac: confirmed there, reserved here, then sent. Sarvam may reserve no
+  // text request when the minutes are written on the Mac.
+  if (args.engine !== 'apple') {
+    const usage = await bridge.prepare(args.meetingId, args.engine);
+    if (usage.audioSeconds > 0 || usage.textRequests > 0) await api.reserve(args.meetingId, usage);
+  }
   const result = await bridge.process({ meetingId: args.meetingId, engine: args.engine, spokenLocale: args.spokenLocale, outputLanguage: LANGUAGE_NAMES[args.outputLanguage] });
   return api.results(args.meetingId, { transcript: result.transcript, minutes: result.minutes });
 }

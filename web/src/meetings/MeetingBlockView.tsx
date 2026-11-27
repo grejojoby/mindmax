@@ -298,15 +298,16 @@ export function MeetingBlockView(props: NodeViewProps) {
           <select id="mt-engine" value={engine} onChange={e => setEngine(e.target.value as NativeEngine)} disabled={nativePhase === 'processing'}>
             {appleOk && <option value="apple">Apple, on this Mac</option>}
             {native.capabilities.fastRouterOnDevice && <option value="fastrouter">FastRouter (the Mac app asks before sending)</option>}
-            {!appleOk && !native.capabilities.fastRouterOnDevice && <option value="">No processing engine is available on this Mac</option>}
+            {native.capabilities.sarvam && <option value="sarvam">Sarvam, with speaker labels (the Mac app asks before sending)</option>}
+            {!appleOk && !native.capabilities.fastRouterOnDevice && !native.capabilities.sarvam && <option value="">No processing engine is available on this Mac</option>}
           </select>
           <label htmlFor="mt-spoken">Spoken language</label>
           <select id="mt-spoken" value={spoken} onChange={e => setSpoken(e.target.value)} disabled={nativePhase === 'processing'}><option value="auto">Auto</option><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="hi-IN">Hindi</option></select>
           <label htmlFor="mt-nlang">Minutes language</label>
           <select id="mt-nlang" value={language} onChange={e => setLanguage(e.target.value as OutputLanguage)} disabled={nativePhase === 'processing'}>{OUTPUT_LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
-          <p className="mt-hint">The audio stays on this Mac. Only the finished transcript and minutes are saved to this server.</p>
+          <p className="mt-hint">{engine === 'apple' ? 'The audio stays on this Mac.' : `The Mac app asks before sending to ${engine === 'sarvam' ? 'Sarvam' : 'FastRouter'}.`} Only the finished transcript and minutes are saved to this server.</p>
           {nativeProgress && <p role="status">{nativeProgress}</p>}
-          <div className="mt-actions"><button type="button" className="primary" disabled={busy || nativePhase === 'processing' || (engine === 'apple' ? !appleOk : !native.capabilities.fastRouterOnDevice)} onClick={() => void processNative()}>{nativePhase === 'processing' ? 'Processing…' : 'Prepare transcript and minutes'}</button></div>
+          <div className="mt-actions"><button type="button" className="primary" disabled={busy || nativePhase === 'processing' || (engine === 'apple' ? !appleOk : engine === 'sarvam' ? !native.capabilities.sarvam : !native.capabilities.fastRouterOnDevice)} onClick={() => void processNative()}>{nativePhase === 'processing' ? 'Processing…' : 'Prepare transcript and minutes'}</button></div>
         </>}
       </div>}
       {meeting.source === 'native' && !m && !native && <p className="mt-hint">This meeting was recorded in the Mac app and has no results yet. Finish it there.</p>}

@@ -6,6 +6,13 @@ struct SettingsView: View {
     var model: AppModel? = nil
     @State private var newKey = ""
     @State private var keyMessage: String?
+    @State private var newSarvamKey = ""
+    @State private var sarvamMessage: String?
+
+    private var sarvamLanguage: Binding<String> {
+        Binding(get: { settings.stored.sarvam.language ?? "auto" },
+                set: { settings.stored.sarvam.language = $0 == "auto" ? nil : $0 })
+    }
 
     private var languageTag: Binding<String> {
         Binding(get: { settings.stored.config.language ?? "auto" },
@@ -52,6 +59,34 @@ struct SettingsView: View {
                 Text("Auto-detect leaves the language to the provider, one decision per audio slice. Mixed Hindi and English speech is unmeasured. Use explicit model IDs; check availability with FastRouter's model list.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Sarvam (speaker labels; used by the Mac recorder when you choose it)") {
+                if settings.hasSarvamKey {
+                    LabeledContent("API key") {
+                        HStack { Text("Saved in Keychain").foregroundStyle(.secondary); Button("Remove") { settings.removeSarvamKey() } }
+                    }
+                }
+                SecureField(settings.hasSarvamKey ? "Replace Sarvam API key" : "Sarvam API key", text: $newSarvamKey)
+                Button("Save Sarvam key") {
+                    sarvamMessage = settings.saveSarvamKey(newSarvamKey) ? "Key saved." : "Could not save the key."
+                    newSarvamKey = ""
+                }.disabled(newSarvamKey.trimmingCharacters(in: .whitespaces).isEmpty)
+                if let sarvamMessage { Text(sarvamMessage).font(.caption).foregroundStyle(.secondary) }
+                TextField("Model", text: $settings.stored.sarvam.model)
+                Picker("Output", selection: $settings.stored.sarvam.mode) {
+                    Text("Original language and script").tag("transcribe")
+                    Text("Code-mixed (Hinglish as spoken)").tag("codemix")
+                    Text("Roman script").tag("translit")
+                    Text("Word for word").tag("verbatim")
+                }
+                Picker("Spoken language", selection: sarvamLanguage) {
+                    Text("Auto-detect").tag("auto")
+                    Text("Hindi").tag("hi")
+                    Text("English").tag("en")
+                }
+                Toggle("Allow sending meeting audio to Sarvam", isOn: $settings.stored.sarvamAudioConsent)
+                Text("Sarvam separates speakers (Speaker 1, Speaker 2…) and returns times; it does not know who they are. The whole recording is uploaded as one file to Sarvam's storage. Minutes are then written on this Mac when Apple Intelligence is available, otherwise with FastRouter.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Permission to send (both off by default)") {
                 Toggle("Allow sending meeting audio to FastRouter", isOn: $settings.stored.audioConsent)
                 Toggle("Allow sending transcript text to FastRouter", isOn: $settings.stored.textConsent)
@@ -60,6 +95,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 600)
+        .frame(width: 520, height: 720)
     }
 }
