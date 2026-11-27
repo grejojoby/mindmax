@@ -43,6 +43,7 @@ type Manifest struct {
 	Format     string         `json:"format"`
 	Version    int            `json:"version"`
 	ExportedAt string         `json:"exportedAt"`
+	Project    *ProjectInfo   `json:"project,omitempty"` // set for one project's export (P7.6)
 	Notes      []ManifestNote `json:"notes"`
 	Files      []ManifestFile `json:"files"`
 	Problems   []string       `json:"problems"`
@@ -140,13 +141,27 @@ func cleanTitle(t string) string {
 // Write streams the archive for one account. A missing or altered file is left out and listed under
 // problems in the manifest; the rest of the archive is still written.
 func (e *Exporter) Write(ctx context.Context, userID, workspaceID string, out io.Writer) (Manifest, error) {
+	return e.WriteIn(ctx, userID, workspaceID, "", out)
+}
+
+// WriteIn is Write limited to one project when project is set (P7.6).
+func (e *Exporter) WriteIn(ctx context.Context, userID, workspaceID, project string, out io.Writer) (Manifest, error) {
 	now := time.Now
 	if e.Now != nil {
 		now = e.Now
 	}
 	m := Manifest{Format: "mindmax-markdown-export", Version: 1, ExportedAt: now().UTC().Format(time.RFC3339), Notes: []ManifestNote{}, Files: []ManifestFile{}, Problems: []string{}}
+	var scope any
+	if project != "" {
+		scope = project
+		name, err := e.ProjectName(ctx, userID, workspaceID, project)
+		if err != nil {
+			return m, err
+		}
+		m.Project = &ProjectInfo{ID: project, Name: name}
+	}
 
-	rs, err := e.Pool.Query(ctx, `SELECT id::text,parent_id::text,title,revision,updated_at FROM public.mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM public.mindmax_memberships ms WHERE ms.user_id=$1 AND ms.workspace_id=$2) ORDER BY lower(title), id`, userID, workspaceID)
+	rs, err := e.Pool.Query(ctx, `SELECT id::text,parent_id::text,title,revision,updated_at FROM public.mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND ($3::uuid IS NULL OR project_id=$3::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships ms WHERE ms.user_id=$1 AND ms.workspace_id=$2) ORDER BY lower(title), id`, userID, workspaceID, scope)
 	if err != nil {
 		return m, err
 	}
@@ -167,7 +182,7 @@ func (e *Exporter) Write(ctx context.Context, userID, workspaceID string, out io
 	}
 
 	atts := map[string][]attachment{}
-	ars, err := e.Pool.Query(ctx, `SELECT a.id::text,a.note_id::text,a.name,a.media_type,a.size,a.storage_key,a.content_hash FROM public.mindmax_attachments a JOIN public.mindmax_notes n ON n.id=a.note_id AND n.owner_id=a.owner_id AND n.workspace_id=a.workspace_id WHERE a.owner_id=$1 AND a.workspace_id=$2 AND n.deleted_at IS NULL ORDER BY a.created_at, a.id`, userID, workspaceID)
+	ars, err := e.Pool.Query(ctx, `SELECT a.id::text,a.note_id::text,a.name,a.media_type,a.size,a.storage_key,a.content_hash FROM public.mindmax_attachments a JOIN public.mindmax_notes n ON n.id=a.note_id AND n.owner_id=a.owner_id AND n.workspace_id=a.workspace_id WHERE a.owner_id=$1 AND a.workspace_id=$2 AND n.deleted_at IS NULL AND ($3::uuid IS NULL OR n.project_id=$3::uuid) ORDER BY a.created_at, a.id`, userID, workspaceID, scope)
 	if err != nil {
 		return m, err
 	}

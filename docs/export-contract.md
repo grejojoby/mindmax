@@ -53,6 +53,15 @@ recognises `mindmax-native.json` at the root or in one top-level folder, and ref
 
 Tested in `TestExportRoundTripIntegration` (restore into another account and into the same account).
 
+## Project archives (P7.6)
+
+Both endpoints take `?project=<id>` for one of the person's own projects (404 for anyone else's): only that
+project's live notes at every level, their files and the meetings held in them. The file is named
+`mindmax-project-archive-…zip` / `mindmax-project-export-…zip`, and both manifests carry `project: {id, name}`.
+Settings → Projects → **Export…** offers both. Import can put any archive's notes into a project (below and in the
+[import contract](import-contract.md)); restoring a project archive into "a new project" names it after the archived
+project, adding " (2)" when the name is taken.
+
 ## Not built
 
 - A per-note or per-folder export; keeping original version timestamps on restore.

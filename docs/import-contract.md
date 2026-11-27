@@ -96,6 +96,21 @@ background worker runs imports one at a time. A server stop leaves an import `ru
 start continues it; an import that errors becomes `failed` and waits for resume or rollback. Failed
 imports keep their zip until resumed or rolled back; there is no expiry yet.
 
+### Into a project (P7.6)
+
+`PUT /api/v1/imports/{id}?project=<id>` puts the import's top-level notes (and so all of them, and the report note)
+into one of the person's active projects (404 `project_not_found` otherwise); `?newProject=<name>` creates a project
+for them, in the same transaction that records the import and under an id derived from it, so a retried upload makes
+one project. A complete archive of one project uses that project's name; a name already in use gets " (2)", " (3)".
+Status carries `projectId`. **Undo import** also deletes a project the import created once it holds no live notes;
+a project that existed before is kept. Settings → Import has **Put the notes in**: No project, a new project, or
+any active project. Migration `0029_import_projects.sql`.
+
+Fixed while building this (27 November 2026): an upload was recorded as a Markdown import, so a complete archive or
+a Notion export uploaded through the API was refused as "a different archive"; and the upload closed the zip before
+reading a complete archive's manifest. A fresh import now takes the kind its archive turns out to be, and
+`TestImportAPIIntegration` uploads a complete archive end to end.
+
 ## Conversion report and retention (built)
 
 - When an import finishes, the job writes a top-level note "Import report — *file*" in the same transaction that

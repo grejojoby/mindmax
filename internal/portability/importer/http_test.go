@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/grejojoby/mindmax/internal/attachments"
 	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/grejojoby/mindmax/internal/portability/export"
 )
 
 func zipBytes(t *testing.T, files map[string]string) []byte {
@@ -181,4 +184,42 @@ func TestImportAPIIntegration(t *testing.T) {
 	if s.State != "done" || s.Created != 3 {
 		t.Fatalf("nested zip import %+v", s)
 	}
+
+	wait := func(importID string) Status {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		for {
+			var st Status
+			_ = json.Unmarshal(do("GET", "/api/v1/imports/"+importID, "", nil, 0).Body.Bytes(), &st)
+			if st.State != "running" || time.Now().After(deadline) {
+				return st
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	// A complete archive uploaded through the API is restored (regression: the upload recorded every import as
+	// Markdown, so the restore refused it as a different archive).
+	noteJSON, _ := json.Marshal(export.NativeNote{ID: "88888888-8888-4888-8888-888888888888", Title: "Restored", SchemaVersion: 1, Revision: 1, UpdatedAt: "2026-11-27T00:00:00Z",
+		Content: json.RawMessage(`{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"99999999-9999-4999-8999-999999999999"}}]}`), Versions: []export.NativeVersion{}})
+	sum := sha256.Sum256(noteJSON)
+	manifest, _ := json.Marshal(export.NativeManifest{Format: "mindmax-native", Version: 1, ExportedAt: "2026-11-27T00:00:00Z", Project: &export.ProjectInfo{ID: "aaaaaaaa-1111-4111-8111-111111111111", Name: "Archived project"},
+		Entries: []export.NativeEntry{{Kind: "note", ID: "88888888-8888-4888-8888-888888888888", Path: "notes/88888888-8888-4888-8888-888888888888.json", SHA256: hex.EncodeToString(sum[:])}}, Problems: []string{}})
+	nativeZip := zipBytes(t, map[string]string{"mindmax-native.json": string(manifest), "notes/88888888-8888-4888-8888-888888888888.json": string(noteJSON)})
+	const restoreID = "abababab-abab-4bab-8bab-abababababab"
+	want(do("PUT", "/api/v1/imports/"+restoreID+"?newProject="+url.QueryEscape("archive"), "application/octet-stream", nativeZip, 0, "X-Filename", "archive.zip"), 202) // the archive's own project name wins
+	if st := wait(restoreID); st.State != "done" || st.Created != 1 || st.ProjectID == nil {
+		t.Fatalf("complete archive through the API: %+v", st)
+	}
+	var inProject int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes n JOIN public.mindmax_projects p ON p.id=n.project_id WHERE n.title='Restored' AND p.name='Archived project'`).Scan(&inProject)
+	if inProject != 1 {
+		t.Fatal("the restored note must be in the new project")
+	}
+	// Into an existing project: only the person's own active projects; bad options are refused.
+	want(do("PUT", "/api/v1/imports/cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd?project=aaaaaaaa-1111-4111-8111-111111111111", "application/octet-stream", good, 0, "X-Filename", "v.zip"), 404)
+	want(do("PUT", "/api/v1/imports/cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd?project=x&newProject=y", "application/octet-stream", good, 0, "X-Filename", "v.zip"), 400)
+	want(do("PUT", "/api/v1/imports/cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd?other=1", "application/octet-stream", good, 0, "X-Filename", "v.zip"), 400)
+	var theirs string
+	_ = pool.QueryRow(ctx, `SELECT id::text FROM public.mindmax_projects WHERE name='Archived project'`).Scan(&theirs)
+	want(do("PUT", "/api/v1/imports/cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd?project="+theirs, "application/octet-stream", good, 1, "X-Filename", "v.zip"), 404)
 }

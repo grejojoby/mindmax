@@ -133,3 +133,14 @@ test('the background outbox gives a new note its project on the first save only'
   const saved = { ...record, note: { ...record.note, revision: 2, updatedAt: '2026-11-27T00:00:00Z' } };
   assert.equal('projectId' in prepareRecordState(saved, b).pending, false);
 });
+
+test('imports can go into a project', async () => {
+  const { uploadURL, projectNameFor } = await import('../src/imports/api.ts');
+  assert.equal(uploadURL(a), '/api/v1/imports/' + a);
+  assert.equal(uploadURL(a, { project: b }), `/api/v1/imports/${a}?project=${b}`);
+  assert.equal(uploadURL(a, { newProject: '  Launch   लॉन्च ' }), `/api/v1/imports/${a}?newProject=Launch%20${encodeURIComponent('लॉन्च')}`);
+  assert.equal(uploadURL(a, { newProject: '   ' }), '/api/v1/imports/' + a);
+  assert.equal(projectNameFor('Launch notes.zip'), 'Launch notes');
+  assert.equal(projectNameFor('mindmax-project-archive-2026-11-27.zip'), 'Imported project');
+  assert.equal(projectNameFor('my_vault.ZIP'), 'my vault');
+});

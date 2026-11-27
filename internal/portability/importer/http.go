@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/portability/archive"
@@ -125,17 +127,18 @@ type Status struct {
 	Created    int             `json:"created"`   // notes created so far
 	Converted  int             `json:"converted"` // notes filled in so far
 	Report     json.RawMessage `json:"report,omitempty"`
+	ProjectID  *string         `json:"projectId"` // the project its notes go into (P7.6)
 }
 
 const statusColumns = `i.id::text,i.source_name,i.state,i.created_at,i.updated_at,i.report,
 	(SELECT count(*) FROM public.mindmax_import_items x WHERE x.import_id=i.id),
 	(SELECT count(*) FROM public.mindmax_import_items x WHERE x.import_id=i.id AND x.note_id IS NOT NULL),
-	(SELECT count(*) FROM public.mindmax_import_items x WHERE x.import_id=i.id AND x.converted)`
+	(SELECT count(*) FROM public.mindmax_import_items x WHERE x.import_id=i.id AND x.converted),i.project_id::text`
 
 func (h *Handler) scanStatus(row pgx.Row) (Status, error) {
 	var s Status
 	var report []byte
-	err := row.Scan(&s.ID, &s.SourceName, &s.State, &s.CreatedAt, &s.UpdatedAt, &report, &s.Total, &s.Created, &s.Converted)
+	err := row.Scan(&s.ID, &s.SourceName, &s.State, &s.CreatedAt, &s.UpdatedAt, &report, &s.Total, &s.Created, &s.Converted, &s.ProjectID)
 	s.CreatedAt, s.UpdatedAt = s.CreatedAt.UTC(), s.UpdatedAt.UTC()
 	if s.State == "done" && len(report) > 2 {
 		s.Report = report
@@ -193,9 +196,29 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	id := strings.ToLower(r.PathValue("id"))
 	names := r.Header.Values("X-Filename")
-	if !uuidPattern.MatchString(id) || len(names) != 1 || r.URL.RawQuery != "" {
+	if !uuidPattern.MatchString(id) || len(names) != 1 {
 		fail(w, 400, "bad_request", "")
 		return
+	}
+	// P7.6: ?project=<id> imports into one of the person's active projects; ?newProject=<name> into a new one.
+	q := r.URL.Query()
+	projectID, newProject := strings.ToLower(q.Get("project")), strings.Join(strings.Fields(q.Get("newProject")), " ")
+	for key, values := range q {
+		if (key != "project" && key != "newProject") || len(values) != 1 {
+			fail(w, 400, "bad_request", "")
+			return
+		}
+	}
+	if (projectID != "" && newProject != "") || (projectID != "" && !uuidPattern.MatchString(projectID)) || len([]rune(newProject)) > 200 || strings.ContainsFunc(newProject, unicode.IsControl) {
+		fail(w, 400, "bad_request", "")
+		return
+	}
+	if projectID != "" {
+		var active bool
+		if err := h.im.Pool.QueryRow(r.Context(), `SELECT archived_at IS NULL FROM public.mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, projectID, p.UserID, p.WorkspaceID).Scan(&active); err != nil || !active {
+			fail(w, 404, "project_not_found", "That project was not found or is archived.")
+			return
+		}
 	}
 	name, err := url.PathUnescape(names[0])
 	if err != nil {
@@ -264,7 +287,8 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p identity.Prin
 		}
 	}
 	arc, err := archive.Open(f, n, h.limits)
-	f.Close()
+	// The archive reads its entries from f, so f stays open until the checks below have read the manifest.
+	defer f.Close()
 	var rej *archive.Rejected
 	if errors.As(err, &rej) {
 		reason := rej.Reason
@@ -282,18 +306,26 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p identity.Prin
 	for i, af := range arc.Files {
 		paths[i] = af.Path
 	}
-	if _, nativeErr := findNative(arc); nativeErr != nil && !errors.Is(nativeErr, errNotNative) {
+	native, nativeErr := findNative(arc)
+	// A new project for a complete archive of one project takes that project's name (P7.6).
+	if newProject != "" && nativeErr == nil && native.manifest.Project != nil {
+		if name := strings.Join(strings.Fields(native.manifest.Project.Name), " "); name != "" && len([]rune(name)) <= 200 && !strings.ContainsFunc(name, unicode.IsControl) {
+			newProject = name
+		}
+	}
+	if nativeErr != nil && !errors.Is(nativeErr, errNotNative) {
 		fail(w, 422, "archive_rejected", "This complete archive cannot be restored: "+nativeErr.Error()+".")
 		return
 	} else if nativeErr != nil && len(markdown.NewPlan(paths).Items) == 0 {
 		fail(w, 422, "no_markdown", "The zip contains no Markdown files and is not a Mindmax complete archive.")
 		return
 	}
+	f.Close()
 	if err = os.Rename(tmp.Name(), h.zipPath(id)); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
-	if _, err = h.im.Pool.Exec(r.Context(), `INSERT INTO public.mindmax_imports(id,owner_id,workspace_id,source_name,kind,state) VALUES($1,$2,$3,$4,'markdown','running') ON CONFLICT(id) DO NOTHING`, id, p.UserID, p.WorkspaceID, cleanName(name)); err != nil {
+	if err = h.record(r.Context(), p, id, cleanName(name), projectID, newProject); err != nil {
 		os.Remove(h.zipPath(id))
 		fail(w, 503, "unavailable", "")
 		return
@@ -547,4 +579,47 @@ func (h *Handler) unwrap(f *os.File, size int64, dst string) (int64, bool, error
 		return 0, false, errors.New("the zip inside the zip cannot be read")
 	}
 	return n, true, os.Rename(tmp.Name(), dst)
+}
+
+// record stores a new import, and the project it goes into: an existing one, or a new one created with it in the same
+// transaction under an id derived from the import, so a retried upload never creates two (P7.6).
+func (h *Handler) record(ctx context.Context, p identity.Principal, id, source, projectID, newProject string) error {
+	tx, err := h.im.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	var project any
+	created := false
+	if projectID != "" {
+		project = projectID
+	} else if newProject != "" {
+		pid := stableID(id, "project", "new")
+		// A name already in use gets a number, so the restored project is told apart from the original.
+		name := newProject
+		for n := 2; ; n++ {
+			var taken bool
+			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_projects WHERE owner_id=$1 AND workspace_id=$2 AND lower(name)=lower($3) AND id<>$4)`, p.UserID, p.WorkspaceID, name, pid).Scan(&taken); err != nil {
+				return err
+			}
+			if !taken || n > 100 {
+				break
+			}
+			suffix := fmt.Sprintf(" (%d)", n)
+			base := []rune(newProject)
+			if len(base)+len([]rune(suffix)) > 200 {
+				base = base[:200-len([]rune(suffix))]
+			}
+			name = string(base) + suffix
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING`, pid, p.UserID, p.WorkspaceID, name); err != nil {
+			return err
+		}
+		project, created = pid, true
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_imports(id,owner_id,workspace_id,source_name,kind,state,project_id,created_project) VALUES($1,$2,$3,$4,'markdown','running',$5,$6) ON CONFLICT(id) DO NOTHING`,
+		id, p.UserID, p.WorkspaceID, source, project, created); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

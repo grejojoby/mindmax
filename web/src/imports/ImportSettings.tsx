@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ImportError, LIMITS, importsApi, type ImportStatus, type ImportsApi } from './api.ts';
+import { ImportError, LIMITS, importsApi, projectNameFor, type ImportStatus, type ImportsApi } from './api.ts';
 import { UNDO_CONFIRM, checkChoice, failureText, mib, progressText, stateLabel, summaryText } from './text.ts';
 import '../meetings/meetings.css';
 import './imports.css';
@@ -12,8 +12,10 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyl
 const messageOf = (e: unknown) => e instanceof ImportError ? failureText(e.code, e.message) : 'Something went wrong. Please try again.';
 
 /** Settings → Import (docs/design/import-storyboard.md). The zip uploads as soon as it is chosen. */
-export function ImportSettings({ api: given, offline = false, openNote }: { api?: ImportsApi; offline?: boolean; openNote: (id: string) => void }) {
+export function ImportSettings({ api: given, offline = false, openNote, projects = [], onFinished }: { api?: ImportsApi; offline?: boolean; openNote: (id: string) => void; projects?: { id: string; name: string; archived: boolean }[]; onFinished?: () => void }) {
   const api = useRef(given ?? importsApi()).current;
+  // P7.6: where the imported notes go: "" no project, "new" a new project named after the zip, or a project id.
+  const [into, setInto] = useState('');
   const [earlier, setEarlier] = useState<ImportStatus[]>([]);
   const [current, setCurrent] = useState<ImportStatus | null>(null);
   const [upload, setUpload] = useState<Upload | null>(null);
@@ -52,7 +54,7 @@ export function ImportSettings({ api: given, offline = false, openNote }: { api?
       try {
         const next = await api.status(id, controller.signal);
         setCurrent(next);
-        if (next.state !== 'running') { void refresh(); return; }
+        if (next.state !== 'running') { void refresh(); onFinished?.(); return; }
       } catch (e) { if (controller.signal.aborted) return; setError(messageOf(e)); }
       timer = setTimeout(tick, document.hidden ? POLL_SLOW_MS : POLL_MS);
     };
@@ -79,7 +81,8 @@ export function ImportSettings({ api: given, offline = false, openNote }: { api?
     const importId = existingId ?? newId();
     setError(''); setNotice(''); setRetry(null); setCurrent(null);
     setUpload({ name: file.name, size: file.size, loaded: 0 });
-    const run = api.upload(importId, file, file.name, (loaded) => setUpload(u => u && { ...u, loaded }));
+    const target = into === 'new' ? { newProject: projectNameFor(file.name) } : into ? { project: into } : {};
+    const run = api.upload(importId, file, file.name, (loaded) => setUpload(u => u && { ...u, loaded }), target);
     cancel.current = run.cancel;
     try {
       setCurrent(await run.done);
@@ -124,6 +127,14 @@ export function ImportSettings({ api: given, offline = false, openNote }: { api?
       onDrop={e => { e.preventDefault(); setOver(false); if (!offline) pick(e.dataTransfer.files); }}>
       <p>Zip the folder that holds your Markdown files, then choose the zip. Folders become nested notes. Links between files, images and other files are kept where Mindmax can. Your original files are not changed.</p>
       <p className="mt-hint">Up to {mib(LIMITS.maxBytes)} and {LIMITS.maxFiles.toLocaleString()} files. Files over {mib(LIMITS.maxFileBytes)} are skipped.</p>
+      <label className="im-into">
+        <span>Put the notes in</span>
+        <select value={into} disabled={offline} onChange={e => setInto(e.target.value)}>
+          <option value="">No project</option>
+          <option value="new">A new project (named after the archive)</option>
+          {projects.filter(p => !p.archived).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
       <label className="mt-actions">
         <input type="file" accept=".zip,application/zip" hidden id="im-file" disabled={offline} onChange={e => { pick(e.target.files); e.target.value = ''; }} />
         <button type="button" className="primary" disabled={offline} onClick={() => document.getElementById('im-file')?.click()}>Choose zip file</button>

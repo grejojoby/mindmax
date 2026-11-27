@@ -1088,7 +1088,7 @@ export function Notes({
           <span>Settings</span>
         </header>
         <main tabIndex={-1} className="notes-page meetings-page">
-          <LoadBoundary what="Settings"><Suspense fallback={<p role="status">Loading settings…</p>}><ProjectsSettings offline={localMode} local={localMode ? localProjects : undefined} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} />{admin && <PeopleSettings offline={localMode} />}</Suspense></LoadBoundary>
+          <LoadBoundary what="Settings"><Suspense fallback={<p role="status">Loading settings…</p>}><ProjectsSettings offline={localMode} local={localMode ? localProjects : undefined} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} projects={projectChoices} onFinished={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} />{admin && <PeopleSettings offline={localMode} />}</Suspense></LoadBoundary>
         </main>
       </section>}
       {tasksVisited && <section className="notes-main" hidden={area !== "tasks"} aria-label="Tasks">

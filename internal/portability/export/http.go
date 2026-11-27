@@ -29,14 +29,45 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed.", http.StatusMethodNotAllowed)
 		return
 	}
+	// ?project=<id> exports one of the person's projects (P7.6). It is checked before the first byte.
+	project := strings.ToLower(r.URL.Query().Get("project"))
+	label := map[string]string{"markdown": "export", "native": "archive"}[kind]
+	if project != "" {
+		if !validUUID(project) {
+			http.Error(w, "That project was not found.", http.StatusNotFound)
+			return
+		}
+		if _, err := h.Exporter.ProjectName(r.Context(), p.UserID, p.WorkspaceID, project); err != nil {
+			http.Error(w, "That project was not found.", http.StatusNotFound)
+			return
+		}
+		label = "project-" + label
+	}
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="mindmax-`+map[string]string{"markdown": "export", "native": "archive"}[kind]+`-`+time.Now().UTC().Format("2006-01-02")+`.zip"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="mindmax-`+label+`-`+time.Now().UTC().Format("2006-01-02")+`.zip"`)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// Errors after the first byte cannot change the status; the manifest lists what was left out.
 	if kind == "native" {
-		_, _ = h.Exporter.WriteNative(r.Context(), p.UserID, p.WorkspaceID, w)
+		_, _ = h.Exporter.WriteNativeIn(r.Context(), p.UserID, p.WorkspaceID, project, w)
 		return
 	}
-	_, _ = h.Exporter.Write(r.Context(), p.UserID, p.WorkspaceID, w)
+	_, _ = h.Exporter.WriteIn(r.Context(), p.UserID, p.WorkspaceID, project, w)
+}
+
+func validUUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, c := range s {
+		switch {
+		case i == 8 || i == 13 || i == 18 || i == 23:
+			if c != '-' {
+				return false
+			}
+		case !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f'):
+			return false
+		}
+	}
+	return true
 }

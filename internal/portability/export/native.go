@@ -6,8 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // NativeManifestName lists every entry of a native archive with its checksum.
@@ -62,12 +65,20 @@ type NativeEntry struct {
 	Size      int64  `json:"size,omitempty"`
 }
 
+// ProjectInfo names the project a project archive (P7.6) was made from.
+type ProjectInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type NativeManifest struct {
-	Format     string        `json:"format"`
-	Version    int           `json:"version"`
-	ExportedAt string        `json:"exportedAt"`
-	Entries    []NativeEntry `json:"entries"`
-	Problems   []string      `json:"problems"`
+	Format     string `json:"format"`
+	Version    int    `json:"version"`
+	ExportedAt string `json:"exportedAt"`
+	// Project is set for an archive of one project: its notes (at every level), their meetings and files.
+	Project  *ProjectInfo  `json:"project,omitempty"`
+	Entries  []NativeEntry `json:"entries"`
+	Problems []string      `json:"problems"`
 }
 
 const stamp = time.RFC3339Nano
@@ -76,11 +87,26 @@ const stamp = time.RFC3339Nano
 // (notes/<id>.json), every meeting's metadata, transcript and minutes (meetings/<id>.json), and every
 // attachment of a live note (files/<id>). Meeting audio is not included.
 func (e *Exporter) WriteNative(ctx context.Context, userID, workspaceID string, out io.Writer) (NativeManifest, error) {
+	return e.WriteNativeIn(ctx, userID, workspaceID, "", out)
+}
+
+// WriteNativeIn is WriteNative limited to one project when project is set (P7.6); the caller checks the project is
+// the person's own (ProjectName).
+func (e *Exporter) WriteNativeIn(ctx context.Context, userID, workspaceID, project string, out io.Writer) (NativeManifest, error) {
 	now := time.Now
 	if e.Now != nil {
 		now = e.Now
 	}
 	m := NativeManifest{Format: "mindmax-native", Version: 1, ExportedAt: now().UTC().Format(time.RFC3339), Entries: []NativeEntry{}, Problems: []string{}}
+	var scope any
+	if project != "" {
+		scope = project
+		name, err := e.ProjectName(ctx, userID, workspaceID, project)
+		if err != nil {
+			return m, err
+		}
+		m.Project = &ProjectInfo{ID: project, Name: name}
+	}
 	zw := zip.NewWriter(out)
 	put := func(name string, modified time.Time) (io.Writer, error) {
 		return zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: modified})
@@ -103,7 +129,7 @@ func (e *Exporter) WriteNative(ctx context.Context, userID, workspaceID string, 
 	}
 
 	// IDs first, so each note's content and history are read one note at a time.
-	rs, err := e.Pool.Query(ctx, `SELECT id::text FROM public.mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM public.mindmax_memberships ms WHERE ms.user_id=$1 AND ms.workspace_id=$2) ORDER BY id`, userID, workspaceID)
+	rs, err := e.Pool.Query(ctx, `SELECT id::text FROM public.mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND ($3::uuid IS NULL OR project_id=$3::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships ms WHERE ms.user_id=$1 AND ms.workspace_id=$2) ORDER BY id`, userID, workspaceID, scope)
 	if err != nil {
 		return m, err
 	}
@@ -155,7 +181,8 @@ func (e *Exporter) WriteNative(ctx context.Context, userID, workspaceID string, 
 		}
 	}
 
-	ms, err := e.Pool.Query(ctx, `SELECT id::text,title,source,timezone,note_id::text,minutes_note_id::text,created_at,updated_at,duration_seconds,transcript,minutes FROM public.mindmax_meetings WHERE owner_id=$1 AND workspace_id=$2 ORDER BY created_at,id`, userID, workspaceID)
+	ms, err := e.Pool.Query(ctx, `SELECT id::text,title,source,timezone,note_id::text,minutes_note_id::text,created_at,updated_at,duration_seconds,transcript,minutes FROM public.mindmax_meetings m WHERE owner_id=$1 AND workspace_id=$2
+		AND ($3::uuid IS NULL OR EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.id=m.note_id AND n.project_id=$3::uuid AND n.deleted_at IS NULL)) ORDER BY created_at,id`, userID, workspaceID, scope)
 	if err != nil {
 		return m, err
 	}
@@ -184,7 +211,7 @@ func (e *Exporter) WriteNative(ctx context.Context, userID, workspaceID string, 
 		}
 	}
 
-	ars, err := e.Pool.Query(ctx, `SELECT a.id::text,a.note_id::text,a.name,a.media_type,a.size,a.storage_key,a.content_hash,a.created_at FROM public.mindmax_attachments a JOIN public.mindmax_notes n ON n.id=a.note_id AND n.owner_id=a.owner_id AND n.workspace_id=a.workspace_id WHERE a.owner_id=$1 AND a.workspace_id=$2 AND n.deleted_at IS NULL ORDER BY a.created_at,a.id`, userID, workspaceID)
+	ars, err := e.Pool.Query(ctx, `SELECT a.id::text,a.note_id::text,a.name,a.media_type,a.size,a.storage_key,a.content_hash,a.created_at FROM public.mindmax_attachments a JOIN public.mindmax_notes n ON n.id=a.note_id AND n.owner_id=a.owner_id AND n.workspace_id=a.workspace_id WHERE a.owner_id=$1 AND a.workspace_id=$2 AND n.deleted_at IS NULL AND ($3::uuid IS NULL OR n.project_id=$3::uuid) ORDER BY a.created_at,a.id`, userID, workspaceID, scope)
 	if err != nil {
 		return m, err
 	}
@@ -235,4 +262,17 @@ func orNull(b []byte) json.RawMessage {
 		return json.RawMessage("null")
 	}
 	return b
+}
+
+// ErrNoProject is returned for a project that is not the person's own.
+var ErrNoProject = errors.New("project not found")
+
+// ProjectName returns the name of one of the person's projects, or ErrNoProject.
+func (e *Exporter) ProjectName(ctx context.Context, userID, workspaceID, project string) (string, error) {
+	var name string
+	err := e.Pool.QueryRow(ctx, `SELECT name FROM public.mindmax_projects WHERE id=$1::uuid AND owner_id=$2 AND workspace_id=$3`, project, userID, workspaceID).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNoProject
+	}
+	return name, err
 }

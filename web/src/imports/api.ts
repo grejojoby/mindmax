@@ -50,6 +50,18 @@ export function parseStatus(v: unknown): ImportStatus | null {
 
 const bad = () => new ImportError('Could not read the server response. Please try again.', 0, 'bad_response');
 const base = '/api/v1/imports';
+/** Where an import's notes go (P7.6): an existing project, a new project with this name, or neither. */
+export type ImportTarget = { project?: string; newProject?: string };
+export function uploadURL(id: string, into: ImportTarget = {}): string {
+  if (into.project) return `${base}/${id}?project=${encodeURIComponent(into.project)}`;
+  const name = into.newProject?.trim().replace(/\s+/g, ' ');
+  return name ? `${base}/${id}?newProject=${encodeURIComponent(Array.from(name).slice(0, 200).join(''))}` : `${base}/${id}`;
+}
+/** A new project's default name: the zip's name without its extension and export date. */
+export function projectNameFor(fileName: string): string {
+  const name = fileName.replace(/\.zip$/i, '').replace(/^mindmax-(project-)?(archive|export)-\d{4}-\d{2}-\d{2}$/, 'Imported project').replace(/[_]+/g, ' ').trim();
+  return Array.from(name || 'Imported project').slice(0, 200).join('');
+}
 
 async function call(path: string, init: RequestInit, fetcher: typeof fetch, signal?: AbortSignal): Promise<unknown> {
   const timeout = new AbortController();
@@ -100,10 +112,10 @@ export function importsApi(fetcher: typeof fetch = fetch, makeXhr: () => Xhr = (
       return body.trashed;
     },
     /** Resolves with the server's status (202 for a new import, 200 for a retry of one it has). */
-    upload(id: string, file: Blob, name: string, onProgress: (loaded: number, total: number) => void): { done: Promise<ImportStatus>; cancel: () => void } {
+    upload(id: string, file: Blob, name: string, onProgress: (loaded: number, total: number) => void, into: ImportTarget = {}): { done: Promise<ImportStatus>; cancel: () => void } {
       const xhr = makeXhr();
       const done = new Promise<ImportStatus>((resolve, reject) => {
-        xhr.open('PUT', `${base}/${id}`);
+        xhr.open('PUT', uploadURL(id, into));
         xhr.setRequestHeader('Content-Type', 'application/octet-stream');
         xhr.setRequestHeader('X-Filename', encodeURIComponent(name));
         xhr.setRequestHeader('Accept', 'application/json');

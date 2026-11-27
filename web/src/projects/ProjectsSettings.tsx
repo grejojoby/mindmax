@@ -25,7 +25,8 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
     [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null),
     [deleting, setDeleting] = useState<{ preview: DeletePreview; contents: "" | "unassign" | "trash" } | null>(null),
     // Sharing a project read-only (storyboard §6).
-    [sharing, setSharing] = useState<{ id: string; people: Grantee[]; contacts: Contact[]; person: string } | null>(null);
+    [sharing, setSharing] = useState<{ id: string; people: Grantee[]; contacts: Contact[]; person: string } | null>(null),
+    [exporting, setExporting] = useState<string | null>(null);
 
   async function reload() {
     if (offline) return;
@@ -82,8 +83,20 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
               const [people, contacts] = await Promise.all([listGrants(p.id), sharesApi().directory()]);
               setSharing({ id: p.id, people, contacts, person: "" });
             })}>Share…</button>}
+            <button type="button" className="secondary" disabled={busy || offline} title={offline ? "Needs a connection" : undefined} aria-expanded={exporting === p.id} onClick={() => setExporting(exporting === p.id ? null : p.id)}>Export…</button>
             <button type="button" className="secondary" disabled={busy || offline} title={offline ? "Needs a connection" : undefined} onClick={() => void run(async () => { setDeleting({ preview: await deletePreview(p.id), contents: "" }); })}>Delete…</button>
           </span>
+        </div>
+      )}
+      {exporting === p.id && !offline && (
+        <div className="pj-delete" role="group" aria-label={`Export ${p.name}`}>
+          <p><strong>Export “{p.name}”.</strong> Only this project's notes, with their sub-notes, files and meetings. Meeting audio is not included.</p>
+          <div className="mt-actions">
+            <button type="button" className="primary" onClick={() => window.location.assign(`/api/v1/exports/native?project=${p.id}`)}>Complete archive</button>
+            <button type="button" className="secondary" onClick={() => window.location.assign(`/api/v1/exports/markdown?project=${p.id}`)}>Markdown zip</button>
+            <button type="button" className="secondary" onClick={() => setExporting(null)}>Done</button>
+          </div>
+          <p className="mt-hint">Restore a complete archive with Settings → Import and “A new project”.</p>
         </div>
       )}
       {sharing?.id === p.id && (

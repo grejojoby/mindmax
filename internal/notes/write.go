@@ -48,6 +48,12 @@ func canonical(content json.RawMessage) (json.RawMessage, int, error) {
 // missing, trashed, in another scope or already 31 levels deep. It returns the new
 // ID and revision.
 func CreateChild(ctx context.Context, tx pgx.Tx, owner, workspace, parentID, title string, content json.RawMessage) (string, int64, error) {
+	return CreateChildIn(ctx, tx, owner, workspace, parentID, title, content, nil)
+}
+
+// CreateChildIn is CreateChild for a note that, when it is top level, starts in project (one of the owner's active
+// projects; anything else leaves it in no project). A sub-note always takes its parent's project (P7.6).
+func CreateChildIn(ctx context.Context, tx pgx.Tx, owner, workspace, parentID, title string, content json.RawMessage, project *string) (string, int64, error) {
 	body, schema, err := canonical(content)
 	if err != nil || ValidateContent(title, schema, body) != nil {
 		return "", 0, errors.New("invalid note content")
@@ -71,8 +77,10 @@ func CreateChild(ctx context.Context, tx pgx.Tx, owner, workspace, parentID, tit
 	var revision int64
 	// A sub-note is always in its parent's project (P7.1).
 	err = tx.QueryRow(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,parent_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash,project_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9,(SELECT project_id FROM public.mindmax_notes WHERE id=$4::uuid)) RETURNING revision`,
-		id, owner, workspace, parent, title, schema, body, randomUUID(), hash[:]).Scan(&revision)
+		VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9,CASE WHEN $4::uuid IS NULL
+			THEN (SELECT p.id FROM public.mindmax_projects p WHERE p.id=$10::uuid AND p.owner_id=$2 AND p.workspace_id=$3 AND p.archived_at IS NULL)
+			ELSE (SELECT project_id FROM public.mindmax_notes WHERE id=$4::uuid) END) RETURNING revision`,
+		id, owner, workspace, parent, title, schema, body, randomUUID(), hash[:], project).Scan(&revision)
 	return id, revision, err
 }
 

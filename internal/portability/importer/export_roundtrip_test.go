@@ -308,6 +308,119 @@ func TestExportRoundTripIntegration(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT content::text FROM public.mindmax_notes WHERE id=$1 AND deleted_at IS NULL`, alpha).Scan(&still); err != nil || !strings.Contains(still, "Second draft") {
 		t.Fatalf("original Alpha changed: %v", err)
 	}
+
+	// Project archives (P7.6): the Projects subtree goes into a project; a note outside it stays out.
+	launch := "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch · लॉन्च')`, launch); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `WITH RECURSIVE sub AS (SELECT id FROM public.mindmax_notes WHERE id=$2 UNION ALL SELECT n.id FROM public.mindmax_notes n JOIN sub ON n.parent_id=sub.id)
+		UPDATE public.mindmax_notes SET project_id=$1 WHERE id IN (SELECT id FROM sub) AND deleted_at IS NULL`, launch, projects); err != nil {
+		t.Fatal(err)
+	}
+	outside := create(owner, "", "Outside the project", doc(para(text("Not exported."))))
+	var inProject int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE project_id=$1 AND deleted_at IS NULL`, launch).Scan(&inProject)
+	var pbuf bytes.Buffer
+	pm, err := ex.WriteNativeIn(ctx, owner.UserID, owner.WorkspaceID, launch, &pbuf)
+	if err != nil || pm.Project == nil || pm.Project.Name != "Launch · लॉन्च" {
+		t.Fatalf("project archive: %+v %v", pm.Project, err)
+	}
+	var noteEntries, meetingEntries int
+	for _, e := range pm.Entries {
+		switch {
+		case e.Kind == "note" && e.ID == outside:
+			t.Fatal("a note outside the project must not be exported")
+		case e.Kind == "note":
+			noteEntries++
+		case e.Kind == "meeting":
+			meetingEntries++
+		}
+	}
+	if noteEntries != inProject || meetingEntries != 1 {
+		t.Fatalf("project archive holds %d notes (want %d) and %d meetings", noteEntries, inProject, meetingEntries)
+	}
+	if _, err := ex.WriteNativeIn(ctx, other.UserID, other.WorkspaceID, launch, io.Discard); err != export.ErrNoProject {
+		t.Fatalf("another account must not export the project: %v", err)
+	}
+	var mbuf bytes.Buffer
+	mm, err := ex.WriteIn(ctx, owner.UserID, owner.WorkspaceID, launch, &mbuf)
+	if err != nil || mm.Project == nil || len(mm.Notes) != inProject {
+		t.Fatalf("project Markdown export: %d notes, %v", len(mm.Notes), err)
+	}
+	// Restore it into a new project in another account; undoing the import removes that project.
+	pzr, err := zip.NewReader(bytes.NewReader(pbuf.Bytes()), int64(pbuf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var zb bytes.Buffer
+	pzw := zip.NewWriter(&zb)
+	for _, f := range pzr.File {
+		rc, _ := f.Open()
+		data, _ := io.ReadAll(rc)
+		rc.Close()
+		w, _ := pzw.Create(f.Name)
+		_, _ = w.Write(data)
+	}
+	_ = pzw.Close()
+	parc, err := archive.Open(bytes.NewReader(zb.Bytes()), int64(zb.Len()), archive.DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const projectImport = "55555555-5555-4555-8555-555555555555"
+	h := &Handler{im: im}
+	if err := h.record(ctx, other, projectImport, "launch.zip", "", pm.Project.Name); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.record(ctx, other, projectImport, "launch.zip", "", pm.Project.Name); err != nil {
+		t.Fatal(err) // a retried upload records nothing twice
+	}
+	prep, err := im.Run(ctx, other, projectImport, "launch.zip", parc)
+	if err != nil || prep.State != "done" || prep.Notes != inProject {
+		t.Fatalf("project restore: %+v %v", prep, err)
+	}
+	var newProject string
+	var projects1, placed, total int
+	_ = pool.QueryRow(ctx, `SELECT count(*), min(id::text) FROM public.mindmax_projects WHERE owner_id='user1' AND name=$1`, pm.Project.Name).Scan(&projects1, &newProject)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE n.project_id=$2), count(*) FROM public.mindmax_import_items i JOIN public.mindmax_notes n ON n.id=i.note_id WHERE i.import_id=$1`, projectImport, newProject).Scan(&placed, &total)
+	if projects1 != 1 || placed != total || total != inProject {
+		t.Fatalf("restored notes must all be in one new project: %d projects, %d of %d placed", projects1, placed, total)
+	}
+	var reportProject *string
+	_ = pool.QueryRow(ctx, `SELECT n.project_id::text FROM public.mindmax_imports i JOIN public.mindmax_notes n ON n.id=i.report_note_id WHERE i.id=$1`, projectImport).Scan(&reportProject)
+	if reportProject == nil || *reportProject != newProject {
+		t.Fatal("the import report note belongs in the project too")
+	}
+	if _, err := im.Rollback(ctx, other, projectImport); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_projects WHERE id=$1`, newProject).Scan(&projects1); err != nil || projects1 != 0 {
+		t.Fatalf("undoing the import must remove the project it created: %d %v", projects1, err)
+	}
+	// Importing into an existing project keeps that project on undo.
+	const keepImport = "66666666-6666-4666-8666-666666666666"
+	// A new project whose name is taken gets a number.
+	const numbered = "77777777-7777-4777-8777-777777777777"
+	if err := h.record(ctx, owner, numbered, "launch.zip", "", "Launch · लॉन्च"); err != nil {
+		t.Fatal(err)
+	}
+	var numberedName string
+	_ = pool.QueryRow(ctx, `SELECT p.name FROM public.mindmax_imports i JOIN public.mindmax_projects p ON p.id=i.project_id WHERE i.id=$1`, numbered).Scan(&numberedName)
+	if numberedName != "Launch · लॉन्च (2)" {
+		t.Fatalf("a taken name must get a number: %q", numberedName)
+	}
+	if err := h.record(ctx, owner, keepImport, "launch.zip", launch, ""); err != nil {
+		t.Fatal(err)
+	}
+	if rep, err := im.Run(ctx, owner, keepImport, "launch.zip", parc); err != nil || rep.State != "done" {
+		t.Fatalf("restore into an existing project: %+v %v", rep, err)
+	}
+	if _, err := im.Rollback(ctx, owner, keepImport); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_projects WHERE id=$1`, launch).Scan(&projects1); err != nil || projects1 != 1 {
+		t.Fatal("undoing an import into an existing project must keep the project")
+	}
 }
 
 func keys(m map[string][]byte) []string {

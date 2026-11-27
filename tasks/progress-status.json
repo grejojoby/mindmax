@@ -59,7 +59,7 @@
   "P7.3": {"status": "built", "note": "Meetings follow their note's project; real recordings (V1) owed."},
   "P7.4": {"status": "built", "note": "Scoped search and Ask AI, read-only project grants; agent runs not scoped."},
   "P7.5": {"status": "built", "note": "Offline filter, create and queued project changes; real two-device run owed."},
-  "P7.6": {"status": "todo"},
+  "P7.6": {"status": "built", "note": "Project export and import into a project; two import bugs fixed."},
   "P7.7": {"status": "todo"},
   "CP7": {"status": "todo"},
   "L1": {"status": "partial", "note": "macOS app hosts the web app with a native recorder bridge."},

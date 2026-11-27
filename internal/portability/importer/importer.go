@@ -192,15 +192,22 @@ func (im *Importer) beginKind(ctx context.Context, p identity.Principal, importI
 	if err != nil || owner != p.UserID || workspace != p.WorkspaceID {
 		return ErrNotFound
 	}
-	if storedKind != kind {
-		return ErrMismatch
-	}
 	if state == "done" || state == "rolled-back" {
 		return ErrFinished
 	}
 	var have int
 	if err = tx.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_import_items WHERE import_id=$1`, importID).Scan(&have); err != nil {
 		return err
+	}
+	if storedKind != kind {
+		// An upload is recorded before its archive is read; until the first run plans it, it takes the kind its archive
+		// turns out to be (Notion export or complete archive). A planned import never changes kind.
+		if have != 0 {
+			return ErrMismatch
+		}
+		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_imports SET kind=$2 WHERE id=$1`, importID, kind); err != nil {
+			return err
+		}
 	}
 	if have == 0 {
 		for i, it := range plan.Items {
@@ -277,7 +284,11 @@ func (im *Importer) create(ctx context.Context, p identity.Principal, importID s
 	if existing != nil { // another runner got here first
 		return *existing, nil
 	}
-	id, _, err := notes.CreateChild(ctx, tx, p.UserID, p.WorkspaceID, parent, title, emptyDoc())
+	project, err := importProject(ctx, tx, importID)
+	if err != nil {
+		return "", err
+	}
+	id, _, err := notes.CreateChildIn(ctx, tx, p.UserID, p.WorkspaceID, parent, title, emptyDoc(), project)
 	if err != nil {
 		return "", err
 	}
@@ -547,7 +558,11 @@ func (im *Importer) complete(ctx context.Context, p identity.Principal, importID
 		if err != nil {
 			return err
 		}
-		id, _, err := notes.CreateChild(ctx, tx, p.UserID, p.WorkspaceID, "", title, doc)
+		project, err := importProject(ctx, tx, importID)
+		if err != nil {
+			return err
+		}
+		id, _, err := notes.CreateChildIn(ctx, tx, p.UserID, p.WorkspaceID, "", title, doc, project)
 		if err != nil {
 			return err
 		}
@@ -619,6 +634,12 @@ func (im *Importer) Rollback(ctx context.Context, p identity.Principal, importID
 		}
 		trashed += int(tag.RowsAffected())
 	}
+	// A project this import created goes too, once it holds no live notes (P7.6); its grants end with it.
+	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_projects p USING public.mindmax_imports i
+		WHERE i.id=$1 AND i.created_project AND p.id=i.project_id AND p.owner_id=$2 AND p.workspace_id=$3
+		AND NOT EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.project_id=p.id AND n.deleted_at IS NULL)`, importID, p.UserID, p.WorkspaceID); err != nil {
+		return 0, err
+	}
 	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_imports SET state='rolled-back',updated_at=CURRENT_TIMESTAMP WHERE id=$1`, importID); err != nil {
 		return 0, err
 	}
@@ -634,4 +655,14 @@ func notionTitle(title string) string {
 		return t
 	}
 	return title
+}
+
+// importProject is the project an import's top-level notes go into (P7.6), or nil.
+func importProject(ctx context.Context, tx pgx.Tx, importID string) (*string, error) {
+	var project *string
+	err := tx.QueryRow(ctx, `SELECT project_id::text FROM public.mindmax_imports WHERE id=$1`, importID).Scan(&project)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return project, err
 }
