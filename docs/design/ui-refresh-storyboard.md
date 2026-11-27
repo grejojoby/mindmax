@@ -1,6 +1,6 @@
 # UI refresh storyboard
 
-27 November 2026 · **Awaiting review** · Fictional example content ·
+27 November 2026 · **Approved** (owner, 27 November 2026: "all, go ahead and build them in order") · Fictional example content ·
 [Static mockup](ui-refresh.html)
 
 Goal: a Mindmax that is very easy to use and that people want to open every day, on the web
@@ -9,8 +9,10 @@ the [Notion editing study](notion-reference-study.md), an audit of the running a
 the existing [design system](design-system.md), [interaction spec](interaction-spec.md),
 [storyboard](storyboard.md) and [editor refinement](editor-refinement.md).
 
-Nothing here is built except the two alignment fixes marked as fixed in the audit. Each
-proposal needs the owner's yes before implementation. Effort is a rough size: **S** ≈ a day,
+All fourteen ranked proposals are approved and are being built in order; the build status
+below records each one as it lands. The answers to §5 are taken as the recommendations
+(order as ranked; `icon` field yes; journal under a Journal note; Save button removed, ⌘S
+kept; hidden Mac title bar). Effort is a rough size: **S** ≈ a day,
 **M** ≈ a few days, **L** ≈ a week or more, each including tests and the parity entry.
 
 Principles carried from the studies, kept in Mindmax's own calm look:
@@ -22,6 +24,25 @@ Principles carried from the studies, kept in Mindmax's own calm look:
 - **Every action reversible and acknowledged.** Short past-tense toasts with Undo.
 - **Same behaviour on web and Mac.** The Mac app adds native menus, shortcuts and window chrome
   on top of the shared web UI; it never forks it.
+
+## Build status
+
+| # | Proposal | Status |
+| --- | --- | --- |
+| 1 | ⌘K palette | Built (web; the Mac app gets it through the web view, its menu item comes with 13) |
+| 2 | Quiet note header | Approved |
+| 3 | Home | Approved |
+| 4 | Sidebar refresh | Approved |
+| 5 | Daily journal | Approved |
+| 6 | Keyboard set and shortcut sheet | Approved |
+| 7 | Note icons | Approved |
+| 8 | Appearance and tidy Settings | Approved |
+| 9 | Feedback and Undo toasts | Approved |
+| 10 | Links between notes and backlinks | Approved |
+| 11 | Editor affordances | Approved |
+| 12 | Tasks as a list | Approved |
+| 13 | Mac window and menus | Approved |
+| 14 | Phone bottom bar | Approved |
 
 ## 1. Audit of Mindmax as it is
 

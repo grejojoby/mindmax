@@ -1,6 +1,6 @@
 # Web and native parity ledger
 
-Updated 23 November 2026. Rule: [AGENTS.md](../AGENTS.md#web-and-native-parity). Each
+Updated 27 November 2026. Rule: [AGENTS.md](../AGENTS.md#web-and-native-parity). Each
 row is a place where the web app and the native app differ or one is missing.
 Add a row when you flag a gap; remove it only when both sides match.
 
@@ -57,3 +57,4 @@ Add a row when you flag a gap; remove it only when both sides match.
 | Projects offline (P7.5) | Built: cached projects and note map; Project selector and filter offline; new notes created offline start in the selected project, with a notice if it was archived meanwhile | Inherited through the hosted web app (the Mac app's web view has the same device store) | Offline project changes (create, rename, archive, move a note) are queued on the device; sharing and deleting need a connection on both | 27 Nov 2026 |
 | Project archives (P7.6) | Built: Settings → Projects → Export… (complete archive or Markdown of one project); Settings → Import → Put the notes in (no project, a new project, an existing one) | Inherited through the hosted web app; downloads use the web view | Not exercised in the Mac app | 27 Nov 2026 |
 | Recording calls (L1) | Not available: a browser cannot capture other apps' audio | Built 27 Nov 2026: **The microphone and this Mac's sound** records a call's other side through ScreenCaptureKit (Screen & System Audio Recording permission), mixed with the microphone into the same chunks | Web cannot record system audio | 27 Nov 2026 |
+| ⌘K palette (UI refresh 1) | Built: overlay with recent notes, search results, `New note "…"`, commands; offline searches this device | Inherited through the hosted web view (⌘K reaches the page); a native File ▸ Find… menu item comes with UI refresh 13 | Not exercised in the Mac app | 27 Nov 2026 |

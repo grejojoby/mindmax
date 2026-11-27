@@ -32,3 +32,8 @@
 .ask-refs { padding-left: 20px; font-size: 14px; }
 .sh-textlink { background: none; border: 0; padding: 0; min-height: 0; color: var(--accent); text-decoration: underline; font: inherit; cursor: pointer; }
 .sh-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.notes-workspace .notes-search-button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 32px; margin: 20px 0 12px; padding: 6px 10px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--secondary); font-size: 14px; font-weight: 400; text-align: left; }
+.notes-search-button kbd { font: inherit; font-size: 12px; color: var(--secondary); }
+.notes-workspace .notes-search-button + .notes-new { margin-top: 0; }
+.sr-field { display: block; max-width: 720px; margin: 0 auto; padding: 0 16px; }
+.sr-field input { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; }

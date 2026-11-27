@@ -22,7 +22,7 @@ Start with [the visual gallery and storyboard](index.html). It is a local review
 - [Git sync storyboard (web, inherited by macOS)](gitsync-storyboard.md) — built, **awaiting review**; no mockup image yet
 - [People and read-only sharing storyboard (web, inherited by macOS)](sharing-storyboard.md) — built, **awaiting review**; no mockup image yet
 - [Keyword search storyboard (web, inherited by macOS)](search-storyboard.md) — built, **awaiting review**; no mockup image beyond the earlier search mockup
-- [UI refresh storyboard](ui-refresh-storyboard.md), [mockup](ui-refresh.html) and [AFFiNE and Notion pattern study](affine-reference-study.md) — **awaiting review**; ranked proposals for web and Mac
+- [UI refresh storyboard](ui-refresh-storyboard.md), [mockup](ui-refresh.html) and [AFFiNE and Notion pattern study](affine-reference-study.md) — **approved 27 November 2026**; being built in ranked order (status in the storyboard)
 - [Tasks view storyboard (web, inherited by macOS)](tasks-storyboard.md) — built in the web app, **awaiting review**; no mockup image yet
 
 The five images are separate full-size references. Generated navigation/type variations are corrected in the design system. The storyboard covers first-release journeys and a separate future Projects flow: project → nested notes and meetings → scoped search.

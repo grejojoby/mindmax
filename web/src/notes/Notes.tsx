@@ -57,6 +57,9 @@ import type { LocalProjects } from "../projects/ProjectsSettings";
 import { NoteProject } from "../projects/NoteProject";
 import "../projects/projects.css";
 import { LoadBoundary } from "./LoadBoundary";
+import { CommandPalette } from "../palette/CommandPalette";
+import { paletteShortcut, type Command, type PaletteNote } from "../palette/palette.ts";
+import { navigationPage } from "./navigation-api";
 const id = () => crypto.randomUUID();
 const attachmentWarning = 'Retry or discard the pending attachment before leaving this note.';
 const blank = (): Note => ({
@@ -200,8 +203,14 @@ export function Notes({
     }, 200);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, area, localMode, device.records, searchProject]);
+  // ⌘K palette (ui-refresh storyboard, frame 1). ⌘K with text selected in the editor is left free.
+  const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setDrawer(true); searchInput.current?.focus(); searchInput.current?.select(); } };
+    const key = (e: KeyboardEvent) => {
+      const selection = window.getSelection();
+      const inEditor = !!selection && !selection.isCollapsed && !!(selection.anchorNode instanceof Element ? selection.anchorNode : selection.anchorNode?.parentElement)?.closest?.(".tiptap");
+      if (paletteShortcut(e, inEditor)) { e.preventDefault(); setPaletteOpen(open => !open); }
+    };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
@@ -414,6 +423,7 @@ export function Notes({
     }
   }, [profile, device.busy, device.error]);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const focusAfterOpen = useRef<"title" | "body" | null>(null);
   const titleField = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const field = titleField.current;
@@ -479,6 +489,10 @@ export function Notes({
       }
       editor?.commands.setContent(n.content, { emitUpdate: false });
       setVersion((v) => v + 1);
+      // Opened from the palette: put the caret in the note (the title when it is new and empty).
+      const focusTarget = focusAfterOpen.current;
+      focusAfterOpen.current = null;
+      if (focusTarget) setTimeout(() => { if (focusTarget === "title" && !n.title) titleField.current?.focus(); else editor?.commands.focus("start"); }, 0);
     },
     [editor, profile, device.schedule],
   );
@@ -698,11 +712,11 @@ export function Notes({
   }
   // New notes started from the sidebar while a project is selected start in it (sent with their first save).
   const startProjects = useRef(new Map<string, string>());
-  function create() {
+  function create(title = "") {
     if (!allow()) return;
     openGeneration.current++;
     manualSave.current = false;
-    const fresh = blank();
+    const fresh = { ...blank(), title: Array.from(title.replace(/[\r\n]+/g, " ")).slice(0, 300).join("") };
     const project = newNoteProject(projectFilter, projectChoices);
     if (project) {
       startProjects.current.set(fresh.id, project);
@@ -1017,6 +1031,26 @@ export function Notes({
     localMode ? (profile && note ? 'Offline · Saved locally' : 'Offline') :
     syncBusy ? 'Syncing…' : flight.current ? 'Saving…' : dirty.current || pendingPayload.current ? 'Waiting to sync' : note ? 'Saved' : status;
   const retainedIds = retainedDraftIds(missingIDs.current, remoteMarkers, device.records);
+  const toPalette = (r: SearchResult): PaletteNote => ({ id: r.noteId, title: r.title, snippet: r.snippet, updatedAt: r.updatedAt, shareId: r.shareId, ownerName: r.ownerName, file: r.file });
+  const loadRecents = useCallback(async (): Promise<PaletteNote[]> => {
+    if (localMode) return [...device.records].filter(r => r.note.revision > 0 || r.dirty).sort((a, b) => (b.note.updatedAt > a.note.updatedAt ? 1 : -1)).slice(0, 6).map(r => ({ id: r.note.id, title: r.note.title, updatedAt: r.note.updatedAt }));
+    const page = await navigationPage("view=recent");
+    return page.items.slice(0, 6).map(item => ({ id: item.id, title: item.title, updatedAt: item.updatedAt }));
+  }, [localMode, device.records]);
+  const runPaletteSearch = useCallback(async (q: string, signal: AbortSignal): Promise<PaletteNote[]> =>
+    (localMode ? searchCached(device.records, q) : await search(q, signal, fetch, searchProject)).map(toPalette), [localMode, device.records, searchProject]);
+  const editBlocked = writerBlocked || deviceAction || pending || syncBusy || accountLocked;
+  const paletteCommands: Command[] = [
+    { id: "new-note", label: "New note", keywords: "create page add", disabled: editBlocked, run: () => { focusAfterOpen.current = "title"; setArea("notes"); create(); } },
+    { id: "new-meeting", label: "New meeting", keywords: "record call", disabled: localMode || meetingStarting || editBlocked, run: () => void newMeeting() },
+    { id: "go-tasks", label: "Go to Tasks", keywords: "todo checklist", disabled: remoteBlocked && !deviceTasksReady, run: () => showArea("tasks") },
+    { id: "go-shared", label: "Go to Shared with me", keywords: "sharing", disabled: remoteBlocked, run: () => showArea("shared") },
+    { id: "go-agent", label: "Go to Agent", keywords: "ai assistant", disabled: remoteBlocked, run: () => showArea("agent") },
+    { id: "go-settings", label: "Go to Settings", keywords: "preferences options", disabled: remoteBlocked, run: () => showArea("settings") },
+    { id: "open-trash", label: "Open Trash", keywords: "deleted restore", disabled: remoteBlocked, run: () => showRecovery("trash") },
+    { id: "import", label: "Import notes", keywords: "markdown notion zip", disabled: remoteBlocked, run: openImport },
+  ];
+  const paletteSuggested = paletteCommands.filter(c => c.id === "new-note" || c.id === "new-meeting");
   return (
     <div className="notes-workspace" onKeyDown={(event) => { if (event.key === "Escape" && drawer) { setDrawer(false); menuButton.current?.focus(); } }}>
       <aside
@@ -1026,16 +1060,9 @@ export function Notes({
         <div className="notes-brand">
           <span>m</span> Mindmax
         </div>
-        <label className="notes-search">
-          <span className="sh-sr">Search notes</span>
-          <input ref={searchInput} type="search" placeholder="Search  ⌘K" value={query} maxLength={500} autoComplete="off" spellCheck={false}
-            onFocus={() => { if (query.trim()) setArea("search"); }}
-            onChange={e => { setQuery(e.target.value); setArea(e.target.value.trim() ? "search" : "notes"); }}
-            onKeyDown={e => {
-              if (e.key === "Escape") { setQuery(""); setArea("notes"); (e.target as HTMLInputElement).blur(); }
-              if (e.key === "Enter" && resultsFor === query && searchResults[0]) { e.preventDefault(); openResult(searchResults[0]); setDrawer(false); }
-            }} />
-        </label>
+        <button type="button" className="notes-search-button" aria-haspopup="dialog" onClick={() => { setDrawer(false); setPaletteOpen(true); }}>
+          <span>Search</span><kbd aria-hidden="true">⌘K</kbd>
+        </button>
         <button className="notes-new" onClick={() => { setArea("notes"); create(); }} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>
           ＋ New note
         </button>
@@ -1120,6 +1147,15 @@ export function Notes({
           <span>Search</span>
         </header>
         <main tabIndex={-1} className="notes-page">
+          <label className="sr-field">
+            <span className="sh-sr">Search notes</span>
+            <input ref={searchInput} type="search" placeholder="Search notes" value={query} maxLength={500} autoComplete="off" spellCheck={false}
+              onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === "Escape") { setQuery(""); setArea("notes"); }
+                if (e.key === "Enter" && resultsFor === query && searchResults[0]) { e.preventDefault(); openResult(searchResults[0]); }
+              }} />
+          </label>
           <SearchResults query={query} results={searchResults} loading={searching} error={searchError} offline={localMode} open={r => { setDrawer(false); openResult(r); }}
             scope={searchScope} meaning={meaning} searchByMeaning={() => { setSearching(true); searchWith(query, true, undefined, fetch, searchProject).then(r => { setSearchResults(r.results); setResultsFor(query); setMeaning(r.meaning ?? { status: "unavailable", reason: "Meaning search is not available on this server." }); setSearchError(""); }, e => setSearchError(e instanceof Error ? e.message : "Search is unavailable.")).finally(() => setSearching(false)); }} />
         </main>
@@ -1221,7 +1257,7 @@ export function Notes({
               <p className="notes-label">YOUR WORKSPACE</p>
               <h1>Choose a note.</h1>
               <p>Open a note from the sidebar or create a new one.</p>
-              <button onClick={create} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>New note</button>
+              <button onClick={() => create()} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>New note</button>
               <button type="button" onClick={openImport} disabled={remoteBlocked}>Import notes</button>
             </div>
           ) : (
@@ -1310,6 +1346,11 @@ export function Notes({
           )}
         </main>
       </section>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} offline={localMode} loadRecents={loadRecents} runSearch={runPaletteSearch}
+        commands={paletteCommands} suggested={paletteSuggested} canCreate={!editBlocked}
+        openNote={n => { focusAfterOpen.current = "body"; openResult({ noteId: n.id, title: n.title, snippet: "", updatedAt: "", shareId: n.shareId, ownerName: n.ownerName }); }}
+        createNote={title => { focusAfterOpen.current = "body"; setArea("notes"); create(title); }}
+        seeAll={q => { setQuery(q); showArea("search"); setTimeout(() => searchInput.current?.focus(), 0); }} />
       {recoveryMode && <Recovery mode={recoveryMode} note={note} renderPreview={n => <ReadOnly note={n} />} onApplied={(action, restored) => void appliedRecovery(action, restored)} onClose={closeRecovery} onDiscard={() => void discardRecovery()} />}
     </div>
   );
