@@ -103,6 +103,8 @@ export function Notes({
   onReconnect: (quiet?: boolean) => Promise<void>;
   admin?: boolean;
 }) {
+  // L3: who saved the open note last, when that was a person with an edit share.
+  const [lastEditedBy, setLastEditedBy] = useState('');
   const [note, setNote] = useState<Note | null>(null),
     [status, setStatus] = useState(""),
     [error, setError] = useState(""),
@@ -463,6 +465,7 @@ export function Notes({
   const install = useCallback(
     (n: Note, isDirty = false, cache = true) => {
       if (attachmentPending.current) { setError(attachmentWarning); return; }
+      if (current.current?.id !== n.id) setLastEditedBy('');
       current.current = n;
       dirty.current = isDirty;
       pendingPayload.current = null;
@@ -654,6 +657,7 @@ export function Notes({
         throw new Error("Invalid note");
       manualSave.current = false;
       install(data.note);
+      setLastEditedBy(typeof data.lastEditedBy === 'string' ? data.lastEditedBy : '');
       void recordView(n.id).then(() => setNavigationRevision(v => v + 1)).catch(() => { if (mounted.current) setError("Note opened, but could not record the recent visit."); });
       setDrawer(false);
       setError("");
@@ -1282,6 +1286,7 @@ export function Notes({
                       setVersion((v) => v + 1);
                     }}
                   />
+                  {lastEditedBy && <p className="notes-edited-by">Last edited by {lastEditedBy}</p>}
                   <EditorContent editor={editor} className="notes-editor" data-empty={editor?.isEmpty ? "true" : "false"} onClick={followNoteLink} />
                   <SlashMenu editor={editor} requestLink={() => {
                     const url = window.prompt("Link URL (http, https, mailto, tel or relative)");

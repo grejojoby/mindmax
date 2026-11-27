@@ -50,9 +50,39 @@ a trashed sub-note disappears; link hash-only storage, header-only access, wrong
 ends sessions and revokes shares; adding a person, duplicate email, non-admin refusal, one-time sign-in, 403 until the
 password changes, wrong current password, the directory. Web: `sharing.test.mjs`.
 
+## Edit shares (L3 stage 1)
+
+27 November 2026 · [decision 0010](decisions/0010-team-editing-protocol.md), migration `0031_edit_shares.sql`,
+`internal/sharing/edit.go`, `internal/notes/shared.go`, web `src/sharing/EditableSharedNote.tsx`.
+
+- A **person** share may allow editing (`canEdit`); links and project grants are always read-only (a link with
+  `canEdit` is refused with 400). Sharing with the same person again sets both `includeChildren` and `canEdit`.
+- `POST /api/v1/shared/{shareId}/notes/{noteId}` `{mutationId, expectedRevision, title, schemaVersion, content}` saves
+  the title and content of a note visible in the share, with the owner's validation, expected-revision check and
+  idempotent receipt: `200 {note}` · replay of the same identifier and content `200` · same identifier, other content
+  `409 reused` · stale revision `409 {code:"conflict", note}` (the server copy; nothing changes) · read-only or no
+  longer editable `403 read_only` · outside the share, trashed or another account `404` · invalid `422` · over 4 MiB
+  `413`. (POST, because file-transfer routes reserve PUT for octet streams.) The share is re-read inside the save's
+  transaction, so making it read-only or stopping it takes effect on the next save.
+- The note stays the owner's: owner, project, place, trash, history and sync feed are unchanged; each save keeps the
+  previous version in history. Editors cannot move, trash, share, upload files or see history.
+- `GET /api/v1/shared/...` notes carry `revision` and `canEdit`. The owner's `GET /api/v1/notes/{id}` adds
+  `lastEditedBy` (a name) while the latest revision was saved by someone else; any other save clears it (a trigger
+  reads the transaction setting `mindmax.editor`, which only the shared save sets).
+- Web: the Share dialog's **Can read / Can edit** select, "· can edit", **Allow editing / Make read-only**; Shared with
+  me opens an editable note in the editor with **Saved / Saving… / Unsaved changes**, the crossing-save banner
+  (**Use the latest version**, **Download my version**), and the read-only and offline messages. Saves need a
+  connection; there are no device copies of shared notes.
+
+Tested: `TestEditSharesIntegration` (read-only refusal, allow editing, revision and replay, reused identifier,
+conflict, owner and last editor, history kept, outside the share, other account, invalid content, read-only again)
+and `sharing.test.mjs`; checked in a browser with two accounts on 27 November 2026 (save, crossing save, owner's
+"Last edited by", Make read-only).
+
 ## Not built / limits
 
-Expiring links; sharing a note with edit rights (out of scope: read-only only); a notification when something is
+Expiring links; simultaneous typing in one note (stage 2 of decision 0010); edit access through links or project
+grants; offline editing of shared notes; a notification when something is
 shared; per-share audit of reads; rate limiting on link reads (the secret has 256 bits). Recipients see shared notes
 online only (no device copies). Meeting blocks in a shared note show as "Meeting" without the recording or minutes
 unless the minutes note itself is shared.

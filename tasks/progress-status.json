@@ -64,7 +64,7 @@
   "CP7": {"status": "todo"},
   "L1": {"status": "partial", "note": "Mac app: web app host (works offline), recorder, system audio, on-device/FastRouter/Sarvam engines, retention. Editor decision 0009; Hindi input, VoiceOver and memory unmeasured."},
   "L2": {"status": "todo"},
-  "L3": {"status": "todo"},
+  "L3": {"status": "partial", "note": "Stage 1 built: edit shares with a named person (decision 0010, migration 0031). Simultaneous editing is stage 2."},
   "L4": {"status": "todo"},
   "L5": {"status": "todo"},
   "L6": {"status": "todo"}

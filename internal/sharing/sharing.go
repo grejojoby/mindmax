@@ -1,5 +1,6 @@
-// Package sharing implements read-only sharing of a note (P2.4) with a named account or through a secret
-// link, with or without its sub-notes. Every read goes through one access check: the share is live, its
+// Package sharing implements sharing of a note (P2.4) with a named account or through a secret
+// link, with or without its sub-notes. Shares are read-only, except that a person share may allow editing the
+// shared notes' title and content (L3 stage 1, decision 0010). Every read goes through one access check: the share is live, its
 // owner is active, and the note is the shared one or (when sub-notes are included) one of its live
 // descendants. Shares expose a note's current content and files only: never its history, trash or exports.
 package sharing
@@ -36,7 +37,7 @@ const LinkHeader = "X-Mindmax-Share"
 type share struct {
 	id, owner, workspace, note, ownerName string
 	recipient                             *string
-	include                               bool
+	include, canEdit                      bool
 	// project is set for a project grant (P7.4): every live note of the project is visible, note is empty.
 	project string
 }
@@ -51,6 +52,7 @@ type Share struct {
 	RecipientEmail  string    `json:"recipientEmail,omitempty"`
 	OwnerName       string    `json:"ownerName,omitempty"`
 	IncludeChildren bool      `json:"includeChildren"`
+	CanEdit         bool      `json:"canEdit"`
 	CreatedAt       time.Time `json:"createdAt"`
 	// A project grant (kind "project", P7.4) names its project instead of a note.
 	ProjectID   string `json:"projectId,omitempty"`
@@ -67,6 +69,8 @@ type NoteView struct {
 	Files         []File          `json:"files"`
 	RootID        string          `json:"rootId"`
 	ParentID      string          `json:"parentId,omitempty"` // only when the parent is visible in this share
+	Revision      int64           `json:"revision"`
+	CanEdit       bool            `json:"canEdit"`
 }
 type Item struct {
 	ID    string `json:"id"`
@@ -127,14 +131,14 @@ func (h *Handler) visible(ctx context.Context, s share, noteID string) (bool, er
 	return ok, err
 }
 
-const shareColumns = `s.id::text,s.owner_id,s.workspace_id,s.note_id::text,s.recipient_id,s.include_children,u.name`
+const shareColumns = `s.id::text,s.owner_id,s.workspace_id,s.note_id::text,s.recipient_id,s.include_children,u.name,s.can_edit`
 const liveShare = ` FROM public.mindmax_shares s JOIN public.mindmax_users u ON u.id=s.owner_id
 	JOIN public.mindmax_notes n ON n.id=s.note_id AND n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id
 	WHERE s.revoked_at IS NULL AND u.disabled_at IS NULL AND n.deleted_at IS NULL`
 
 func scanShare(row pgx.Row) (share, error) {
 	var s share
-	err := row.Scan(&s.id, &s.owner, &s.workspace, &s.note, &s.recipient, &s.include, &s.ownerName)
+	err := row.Scan(&s.id, &s.owner, &s.workspace, &s.note, &s.recipient, &s.include, &s.ownerName, &s.canEdit)
 	return s, err
 }
 
@@ -192,6 +196,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.read(w, r, s, parts[1], parts[2])
+	case strings.HasPrefix(path, "/api/v1/shared/") && r.Method == http.MethodPost:
+		parts := strings.Split(strings.TrimPrefix(path, "/api/v1/shared/"), "/")
+		if len(parts) != 3 || !validUUID(parts[0]) || parts[1] != "notes" || !validUUID(parts[2]) {
+			fail(w, 404, "not_found", "Not found.")
+			return
+		}
+		h.save(w, r, p, parts[0], strings.ToLower(parts[2]))
 	case path == "/api/v1/shares" || path == "/api/v1/shared" || path == "/api/v1/shares/preview":
 		fail(w, 405, "method", "Method not allowed.")
 	default:
@@ -288,9 +299,9 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, s share, kind, id
 		fail(w, 404, "not_found", "That note is not shared.")
 		return
 	}
-	v := NoteView{RootID: s.note, Children: []Item{}, Files: []File{}}
+	v := NoteView{RootID: s.note, Children: []Item{}, Files: []File{}, CanEdit: s.canEdit}
 	var parent *string
-	if err := h.Pool.QueryRow(ctx, `SELECT id::text,title,schema_version,updated_at,content,parent_id::text FROM public.mindmax_notes WHERE id=$1`, id).Scan(&v.ID, &v.Title, &v.SchemaVersion, &v.UpdatedAt, &v.Content, &parent); err != nil {
+	if err := h.Pool.QueryRow(ctx, `SELECT id::text,title,schema_version,updated_at,content,parent_id::text,revision FROM public.mindmax_notes WHERE id=$1`, id).Scan(&v.ID, &v.Title, &v.SchemaVersion, &v.UpdatedAt, &v.Content, &parent, &v.Revision); err != nil {
 		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
 		return
 	}
@@ -334,9 +345,14 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, p identity.Prin
 		RecipientID     string `json:"recipientId"`
 		Link            bool   `json:"link"`
 		IncludeChildren bool   `json:"includeChildren"`
+		CanEdit         bool   `json:"canEdit"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil || !validUUID(in.NoteID) || (in.Link == (in.RecipientID != "")) {
 		fail(w, 400, "invalid", "Choose a note and either a person or a link.")
+		return
+	}
+	if in.Link && in.CanEdit {
+		fail(w, 400, "invalid", "Links are always read-only. Share with a person to let them edit.")
 		return
 	}
 	ctx := r.Context()
@@ -374,12 +390,12 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, p identity.Prin
 		fail(w, 404, "not_found", "That person was not found.")
 		return
 	}
-	out.Kind, out.RecipientID = "person", in.RecipientID
-	// One live share per note and person: sharing again updates whether sub-notes are included.
-	err = h.Pool.QueryRow(ctx, `UPDATE public.mindmax_shares SET include_children=$4 WHERE note_id=$1 AND owner_id=$2 AND recipient_id=$3 AND revoked_at IS NULL RETURNING id::text,created_at`, in.NoteID, p.UserID, in.RecipientID, in.IncludeChildren).Scan(&out.ID, &out.CreatedAt)
+	out.Kind, out.RecipientID, out.CanEdit = "person", in.RecipientID, in.CanEdit
+	// One live share per note and person: sharing again updates whether sub-notes are included and editing allowed.
+	err = h.Pool.QueryRow(ctx, `UPDATE public.mindmax_shares SET include_children=$4,can_edit=$5 WHERE note_id=$1 AND owner_id=$2 AND recipient_id=$3 AND revoked_at IS NULL RETURNING id::text,created_at`, in.NoteID, p.UserID, in.RecipientID, in.IncludeChildren, in.CanEdit).Scan(&out.ID, &out.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		out.ID = notes.NewID()
-		err = h.Pool.QueryRow(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children) VALUES($1,$2,$3,$4,$5,$6) RETURNING created_at`, out.ID, p.UserID, p.WorkspaceID, in.NoteID, in.RecipientID, in.IncludeChildren).Scan(&out.CreatedAt)
+		err = h.Pool.QueryRow(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children,can_edit) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING created_at`, out.ID, p.UserID, p.WorkspaceID, in.NoteID, in.RecipientID, in.IncludeChildren, in.CanEdit).Scan(&out.CreatedAt)
 	}
 	if err != nil {
 		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
@@ -394,7 +410,7 @@ func (h *Handler) listForNote(w http.ResponseWriter, r *http.Request, p identity
 		fail(w, 400, "invalid", "Choose a note.")
 		return
 	}
-	rows, err := h.Pool.Query(r.Context(), `SELECT s.id::text,s.note_id::text,n.title,s.recipient_id,coalesce(u.name,''),coalesce(u.email,''),s.include_children,s.created_at
+	rows, err := h.Pool.Query(r.Context(), `SELECT s.id::text,s.note_id::text,n.title,s.recipient_id,coalesce(u.name,''),coalesce(u.email,''),s.include_children,s.created_at,s.can_edit
 		FROM public.mindmax_shares s JOIN public.mindmax_notes n ON n.id=s.note_id LEFT JOIN public.mindmax_users u ON u.id=s.recipient_id
 		WHERE s.note_id=$1 AND s.owner_id=$2 AND s.workspace_id=$3 AND s.revoked_at IS NULL AND (u.id IS NULL OR u.disabled_at IS NULL) ORDER BY s.created_at,s.id`, noteID, p.UserID, p.WorkspaceID)
 	if err != nil {
@@ -406,7 +422,7 @@ func (h *Handler) listForNote(w http.ResponseWriter, r *http.Request, p identity
 	for rows.Next() {
 		var s Share
 		var recipient *string
-		if rows.Scan(&s.ID, &s.NoteID, &s.NoteTitle, &recipient, &s.RecipientName, &s.RecipientEmail, &s.IncludeChildren, &s.CreatedAt) == nil {
+		if rows.Scan(&s.ID, &s.NoteID, &s.NoteTitle, &recipient, &s.RecipientName, &s.RecipientEmail, &s.IncludeChildren, &s.CreatedAt, &s.CanEdit) == nil {
 			s.Kind = "link"
 			if recipient != nil {
 				s.Kind, s.RecipientID = "person", *recipient
@@ -461,7 +477,7 @@ func (h *Handler) preview(w http.ResponseWriter, r *http.Request, p identity.Pri
 }
 
 func (h *Handler) sharedWithMe(w http.ResponseWriter, r *http.Request, p identity.Principal) {
-	rows, err := h.Pool.Query(r.Context(), `SELECT s.id::text,s.note_id::text,n.title,u.name,s.include_children,s.created_at`+liveShare+` AND s.recipient_id=$1 ORDER BY s.created_at DESC,s.id LIMIT 500`, p.UserID)
+	rows, err := h.Pool.Query(r.Context(), `SELECT s.id::text,s.note_id::text,n.title,u.name,s.include_children,s.created_at,s.can_edit`+liveShare+` AND s.recipient_id=$1 ORDER BY s.created_at DESC,s.id LIMIT 500`, p.UserID)
 	if err != nil {
 		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
 		return
@@ -470,7 +486,7 @@ func (h *Handler) sharedWithMe(w http.ResponseWriter, r *http.Request, p identit
 	out := []Share{}
 	for rows.Next() {
 		s := Share{Kind: "person"}
-		if rows.Scan(&s.ID, &s.NoteID, &s.NoteTitle, &s.OwnerName, &s.IncludeChildren, &s.CreatedAt) == nil {
+		if rows.Scan(&s.ID, &s.NoteID, &s.NoteTitle, &s.OwnerName, &s.IncludeChildren, &s.CreatedAt, &s.CanEdit) == nil {
 			out = append(out, s)
 		}
 	}

@@ -152,6 +152,9 @@ just been rerun, every platform is qualified, or the app is production-ready.
   - Mac app (L1): system audio for calls; the web app works offline inside the app
     ([evaluation](evaluations/macos-webview-offline.md)); the editor stays the web editor in a web view
     ([decision 0009](decisions/0009-mac-editor-in-web-view.md)). L1 stays open on Hindi input, VoiceOver and memory.
+  - Team editing, stage 1 (L3): a person share can allow editing, with revision-checked saves and the owner's
+    "Last edited by" ([sharing contract](sharing-contract.md#edit-shares-l3-stage-1),
+    [decision 0010](decisions/0010-team-editing-protocol.md), migration 0031). Simultaneous editing is stage 2.
   - Progress is tracked in `tasks/progress-status.json` (`go run ./scripts/progress`), shown on the progress
     dashboard artifact.
 

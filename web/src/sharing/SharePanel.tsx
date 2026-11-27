@@ -12,6 +12,7 @@ export function SharePanel({ noteId, noteTitle, onClose, api: given }: { noteId:
   const [inherited, setInherited] = useState<Inherited | null>(null);
   const [people, setPeople] = useState<Contact[]>([]);
   const [person, setPerson] = useState('');
+  const [canEdit, setCanEdit] = useState(false);
   const [link, setLink] = useState('');
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -30,7 +31,7 @@ export function SharePanel({ noteId, noteTitle, onClose, api: given }: { noteId:
   return <div className="sh-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="sh-dialog mt" role="dialog" aria-modal="true" aria-labelledby="sh-title" tabIndex={-1} ref={dialog}>
       <h2 id="sh-title">Share “{noteTitle || 'Untitled'}”</h2>
-      <p className="mt-hint">Read-only. People you share with can read and download, never edit. Copies they download stay with them after you stop sharing.</p>
+      <p className="mt-hint">People you share with can read and download. Choose Can edit to let a person change the text too; links and projects are always read-only. Copies they download stay with them after you stop sharing.</p>
       <label className="mt-check"><input type="checkbox" checked={include} onChange={e => setInclude(e.target.checked)} /> <span>Include sub-notes (also ones added later)</span></label>
       <section aria-label="What will be visible" className="sh-preview">
         {!preview ? <p role="status">Checking what will be shared…</p> : <>
@@ -47,7 +48,12 @@ export function SharePanel({ noteId, noteTitle, onClose, api: given }: { noteId:
           <option value="">Choose a person…</option>
           {people.map(p => <option key={p.id} value={p.id}>{p.name} ({p.email})</option>)}
         </select>
-        <button type="button" className="primary" disabled={busy || !person} onClick={() => void run(async () => { const s = await api.shareWith(noteId, person, include); setStatus(`Shared with ${s.recipientName}.`); setPerson(''); await reload(); })}>Share</button>
+        <label className="sh-sr" htmlFor="sh-access">Access</label>
+        <select id="sh-access" value={canEdit ? 'edit' : 'read'} onChange={e => setCanEdit(e.target.value === 'edit')}>
+          <option value="read">Can read</option>
+          <option value="edit">Can edit</option>
+        </select>
+        <button type="button" className="primary" disabled={busy || !person} onClick={() => void run(async () => { const s = await api.shareWith(noteId, person, include, canEdit); setStatus(`Shared with ${s.recipientName}${s.canEdit ? ', who can edit' : ''}.`); setPerson(''); setCanEdit(false); await reload(); })}>Share</button>
       </div>}
 
       <h3>With a secret link</h3>
@@ -61,7 +67,8 @@ export function SharePanel({ noteId, noteTitle, onClose, api: given }: { noteId:
 
       <h3>Shared now</h3>
       {shares.length === 0 ? <p className="mt-hint">Not shared.</p> : <ul className="sh-list">{shares.map(s => <li key={s.id}>
-        <span>{s.kind === 'link' ? `Secret link, created ${new Date(s.createdAt).toLocaleDateString()}` : `${s.recipientName} (${s.recipientEmail})`}{s.includeChildren ? ' · with sub-notes' : ''}</span>
+        <span>{s.kind === 'link' ? `Secret link, created ${new Date(s.createdAt).toLocaleDateString()}` : `${s.recipientName} (${s.recipientEmail})`}{s.includeChildren ? ' · with sub-notes' : ''}{s.canEdit ? ' · can edit' : ''}</span>
+        {s.kind === 'person' && s.recipientId && <button type="button" className="secondary" disabled={busy} onClick={() => void run(async () => { await api.shareWith(noteId, s.recipientId!, s.includeChildren, !s.canEdit); setStatus(s.canEdit ? `${s.recipientName} can now only read it.` : `${s.recipientName} can now edit it.`); await reload(); })}>{s.canEdit ? 'Make read-only' : 'Allow editing'}</button>}
         <button type="button" className="secondary" disabled={busy} onClick={() => void run(async () => { await api.revoke(s.id); setStatus(s.kind === 'link' ? 'The link no longer works.' : `${s.recipientName} can no longer read it.`); await reload(); })}>{s.kind === 'link' ? 'Turn off' : 'Stop sharing'}</button>
       </li>)}</ul>}
       {inherited && inherited.people.length > 0 && <p className="mt-hint">Also readable through the project “{inherited.projectName}”: {inherited.people.join(', ')}. Change this in Settings → Projects.</p>}

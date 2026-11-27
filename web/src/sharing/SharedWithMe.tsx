@@ -4,7 +4,7 @@ import { SharedNoteView } from './SharedNoteView';
 import '../meetings/meetings.css';
 import './sharing.css';
 
-/** "Shared with me": notes other people on this server shared read-only with this account. */
+/** "Shared with me": notes other people on this server shared with this account (read-only, or editable: L3). */
 export function SharedWithMe({ api: given, active, offline = false, target }: { api?: SharesApi; active: boolean; offline?: boolean; target?: { shareId: string; noteId: string; ownerName: string; at: number } }) {
   const api = useRef(given ?? sharesApi()).current;
   const [shares, setShares] = useState<Share[] | null>(null);
@@ -34,7 +34,7 @@ export function SharedWithMe({ api: given, active, offline = false, target }: { 
     {project.data?.truncated && <p className="mt-hint">Showing the first 500 notes.</p>}
   </div>;
   if (open) return <SharedNoteView rootId={open.noteId} ownerName={open.ownerName ?? ''} read={id => api.read(open.id, id)}
-    download={f => { window.location.assign(api.fileURL(open.id, f.id)); }} onBack={() => setOpen(null)} />;
+    download={f => { window.location.assign(api.fileURL(open.id, f.id)); }} onBack={() => setOpen(null)} save={(id, body) => api.save(open.id, id, body)} />;
   return <div className="mt">
     <h1>Shared with me</h1>
     {error && <p role="alert" className="mt-alert">{error}</p>}
@@ -49,7 +49,7 @@ export function SharedWithMe({ api: given, active, offline = false, target }: { 
         <span className="mt-hint"> project from {s.ownerName}</span>
       </> : <>
         <button type="button" className="sh-textlink" onClick={() => setOpen(s)}>{s.noteTitle || 'Untitled'}</button>
-        <span className="mt-hint"> from {s.ownerName}{s.includeChildren ? ' · with sub-notes' : ''}</span>
+        <span className="mt-hint"> from {s.ownerName}{s.includeChildren ? ' · with sub-notes' : ''}{s.canEdit ? ' · you can edit' : ''}</span>
       </>}
     </li>)}</ul>}
   </div>;

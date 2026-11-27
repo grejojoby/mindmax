@@ -163,6 +163,12 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request, p identity.Princip
 		unavailable(w)
 		return
 	}
+	// L3: name the last editor when someone with an edit share saved the latest revision.
+	var editor string
+	if h.pool.QueryRow(r.Context(), `SELECT u.name FROM public.mindmax_notes n JOIN public.mindmax_users u ON u.id=n.edited_by WHERE n.id=$1`, id).Scan(&editor) == nil && editor != "" {
+		reply(w, 200, map[string]any{"note": n, "lastEditedBy": editor})
+		return
+	}
 	reply(w, 200, map[string]any{"note": n})
 }
 func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Principal, cursor string) {

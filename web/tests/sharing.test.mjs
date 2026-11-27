@@ -31,3 +31,27 @@ test('share mutations send the request header and surface server errors', async 
   assert.equal(init.headers['X-Mindmax-Request'], '1');
   assert.match(init.body, /"includeChildren":true/);
 });
+
+import { nextSave } from '../src/sharing/api.ts';
+test('edit shares: a save keeps its identifier until answered and carries a 409 copy (L3)', async () => {
+  const doc = { type: 'doc', content: [{ type: 'paragraph', attrs: { id: 'p' }, content: [{ type: 'text', text: 'hi' }] }] };
+  let n = 0; const id = () => `m${++n}`;
+  const first = nextSave(null, 3, 'Plan', doc, id);
+  assert.deepEqual(first, { mutationId: 'm1', expectedRevision: 3, title: 'Plan', schemaVersion: 1, content: doc });
+  assert.equal(nextSave(first, 3, 'Plan', structuredClone(doc), id), first, 'a retry of the same content replays the same identifier');
+  assert.equal(nextSave(first, 3, 'Plan 2', doc, id).mutationId, 'm2', 'new content gets a new identifier');
+  assert.equal(nextSave(first, 4, 'Plan', doc, id).mutationId, 'm3', 'a new base revision gets a new identifier');
+
+  const calls = [];
+  const server = { id: 'n1', title: 'Plan', revision: 5, updatedAt: '2026-11-27T00:00:00Z', schemaVersion: 1, content: doc };
+  const fake = async (url, init) => { calls.push([url, init]); return new Response(JSON.stringify({ error: 'This note changed while you were editing.', code: 'conflict', note: server }), { status: 409 }); };
+  await assert.rejects(sharesApi(fake).save('s1', 'n1', first), e => e instanceof ShareError && e.status === 409 && e.code === 'conflict' && e.note.revision === 5);
+  assert.equal(calls[0][0], '/api/v1/shared/s1/notes/n1');
+  assert.equal(calls[0][1].method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0][1].body), first);
+  const shareCalls = [];
+  const ok = async (url, init) => { shareCalls.push(JSON.parse(init.body)); return new Response(JSON.stringify({ share: { id: 's', canEdit: true } }), { status: 201 }); };
+  await sharesApi(ok).shareWith('n1', 'u1', true, true);
+  await sharesApi(ok).shareWith('n1', 'u1', false);
+  assert.deepEqual(shareCalls, [{ noteId: 'n1', recipientId: 'u1', includeChildren: true, canEdit: true }, { noteId: 'n1', recipientId: 'u1', includeChildren: false, canEdit: false }]);
+});

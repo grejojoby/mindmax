@@ -243,3 +243,4 @@ footer { padding-top: 64px; }
   .notes-workspace .note-navigation button, .notes-workspace .notes-empty button { min-height: 44px; }
   .notes-sidebar .navigation-row button:first-child:not([data-note-entry]) { width: 44px; }
 }
+.notes-edited-by { color: var(--secondary); font-size: 13px; margin: 0 0 8px; }

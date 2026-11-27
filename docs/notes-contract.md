@@ -33,7 +33,7 @@ a request or replace session/Host/Origin checks.
 
 - `GET /api/v1/notes?cursor=UUID`: `{notes: NoteSummary[], nextCursor: string|null}`.
   Up to 50 items, ordered by UUID ascending for stable keyset pagination.
-- `GET /api/v1/notes/{UUID}`: `{note: Note}`.
+- `GET /api/v1/notes/{UUID}`: `{note: Note, lastEditedBy?: string}` (`lastEditedBy` names a person with an edit share who saved the latest revision; see the sharing contract, L3).
 - `PUT /api/v1/notes/{UUID}`: `{mutationId: UUID, expectedRevision: integer,
   title: string, schemaVersion: 1, content: Document}` → `{note: Note}`.
   New notes use a client-generated UUID and expectedRevision 0; updates use the
