@@ -193,7 +193,7 @@ footer { padding-top: 64px; }
 .notes-page .tiptap h3 { margin: 20px 0 4px; font-size: 20px; line-height: 26px; }
 .notes-page .tiptap ul[data-type=taskList] { list-style: none; padding: 0; }
 .notes-page .tiptap ul[data-type=taskList] li { display: flex; gap: 8px; }
-.notes-page .tiptap ul[data-type=taskList] label { display: grid; place-items: center; min-width: 44px; min-height: 44px; margin: 0; }
+.notes-page .tiptap ul[data-type=taskList] label { display: grid; place-items: start center; min-width: 44px; min-height: 44px; margin: 0; padding-top: 7px; }
 .notes-page .tiptap ul[data-type=taskList] input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin: 0; }
 .notes-page .tiptap blockquote { border-left: 3px solid var(--divider); margin-left: 0; padding-left: 16px; }
 .notes-page .tiptap pre { max-width: 100%; background: var(--navigation); padding: 16px; overflow: auto; }

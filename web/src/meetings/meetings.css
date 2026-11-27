@@ -11,7 +11,8 @@
 .mt label { display: block; margin: 16px 0 4px; font-size: 14px; font-weight: 500; }
 .mt input[type=text], .mt input[type=password], .mt input[type=url], .mt select { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; }
 .mt .mt-check { display: flex; gap: 12px; align-items: flex-start; margin: 16px 0; font-weight: 400; }
-.mt .mt-check input { width: 24px; height: 24px; margin: 2px 0 0; flex: none; }
+.mt .mt-check input { width: 24px; height: 24px; min-height: 0; margin: 0; flex: none; }
+@media (pointer: coarse) { .mt .mt-check { min-height: 44px; } }
 .mt .mt-list { list-style: none; margin: 16px 0; padding: 0; border-top: 1px solid var(--divider); }
 .mt .mt-list li { border-bottom: 1px solid var(--divider); }
 .mt .mt-list button { width: 100%; min-height: 56px; border: 0; background: transparent; color: var(--text); text-align: left; display: flex; justify-content: space-between; gap: 16px; border-radius: 0; }
