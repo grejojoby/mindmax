@@ -1,5 +1,5 @@
 {
-  "_about": "Status of each backlog item in tasks/todo.md for the progress dashboard (scripts/progress). qualified: its gates passed (checked in todo.md). built: implemented and tested, waiting on its qualification gates. partial: some of it is built. blocked: waits on the user or an outside party. todo: not started.",
+  "_about": "Status of each backlog item in tasks/todo.md for the progress dashboard (scripts/progress). qualified: its gates passed (checked in todo.md). built: implemented and tested, waiting on its qualification gates. partial: some of it is built. blocked: waits on the user or an outside party. todo: not started. deferred: set aside by the owner.",
   "V1": {"status": "blocked", "note": "Needs a consented recording from you."},
   "P0.1": {"status": "built", "note": "Editor prototype and sync decision recorded; human acceptance open."},
   "P0.2": {"status": "built", "note": "Manifest validator built; real corpus not assembled."},
@@ -52,7 +52,7 @@
   "P6.2": {"status": "built", "note": "mindmaxctl linux; checked in a Debian container, VM with systemd owed. Deployed 27 Nov."},
   "P6.3": {"status": "built", "note": "mindmaxctl backup, verify, restore; migrate -check."},
   "P6.4": {"status": "partial", "note": "320 px and a11y checks done; 8-hour soak running."},
-  "P6.5": {"status": "blocked", "note": "All prepared; waiting for your licence decision (decision 0008)."},
+  "P6.5": {"status": "deferred", "note": "Set aside: stays private, not open source (decision 0008)."},
   "Checkpoint 6": {"status": "todo"},
   "P7.1": {"status": "built", "note": "Deployed 27 Nov; migrated-install walkthrough owed."},
   "P7.2": {"status": "built", "note": "Move preview; deployed 27 Nov and browser-checked."},

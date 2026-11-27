@@ -142,8 +142,8 @@ just been rerun, every platform is qualified, or the app is production-ready.
     an in-page accessibility check (P7.7). See the [projects contract](projects-contract.md).
   - Two import bugs fixed: complete archives and Notion exports could not be uploaded through the API.
   - Operations: native Linux service via `mindmaxctl linux` ([linux.md](linux.md), P6.2); `mindmax reset-password`
-    for a locked-out administrator; publication material ready except the licence decision
-    ([decision 0008](decisions/0008-open-source-license.md), P6.5); a soak tool (`scripts/soak`) for P6.4.
+    for a locked-out administrator; not open source, kept private ([decision 0008](decisions/0008-open-source-license.md),
+    P6.5 set aside); a soak tool (`scripts/soak`) for P6.4.
   - Mac app parity: windowed minutes for long meetings, local audio following retention and delete, and a Sarvam
     engine with speaker labels ([parity](parity.md)).
   - Progress is tracked in `tasks/progress-status.json` (`go run ./scripts/progress`), shown on the progress
@@ -199,7 +199,7 @@ provider connection works without its required eligibility and verification.
    gates. See [provider eligibility](evaluations/provider-eligibility.md).
 6. **Release readiness (P6).** Complete native Linux installation, reproducible
    images, paired database/file backup and restore, upgrades, accessibility,
-   resource/soak tests, documentation, and the open-source license decision.
+   resource/soak tests and documentation. Mindmax stays private, not open source ([decision 0008](decisions/0008-open-source-license.md)).
 7. **Projects (P7), then native clients.** Projects group nested notes and meetings
    and later add scoped sharing/search, offline operations, and archives. macOS and
    iPhone/iPad clients follow the first post-release Projects milestone. Rich Notion

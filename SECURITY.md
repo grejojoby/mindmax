@@ -1,19 +1,10 @@
 # Security policy
 
-## Reporting a vulnerability
+Mindmax is private software ([decision 0008](docs/decisions/0008-open-source-license.md)). Report security problems
+privately to the repository owner, never in an issue or a public channel. Include the version or commit, the
+deployment type (Docker or native Linux), the steps to reproduce, and the impact you expect.
 
-Please report security problems privately, not in public issues. Use GitHub's private vulnerability reporting on
-this repository: **Security → Report a vulnerability**. The repository owner must turn this on in the repository
-settings before publication. Include the version or commit, the deployment type (Docker or native Linux), the steps
-to reproduce, and the impact you expect.
-
-You should get an acknowledgement within 7 days. Please allow time for a fix before you disclose. A fallback contact
-address has not been chosen yet; see [decision 0008](docs/decisions/0008-open-source-license.md).
-
-## Supported versions
-
-Mindmax has no release line yet. Fixes land on `main` only. Once releases start, the latest minor release will
-receive security fixes.
+Fixes land on `main`; there is no release line yet.
 
 ## Scope
 

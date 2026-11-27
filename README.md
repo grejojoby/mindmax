@@ -38,6 +38,6 @@ completed work and remaining gates.
 
 See the [prototype verification record](docs/editor-prototype-verification.md) for tests, browser evidence and remaining checks. The [published issue index](docs/github-issues/README.md) links every task, including Projects as the first phase after release.
 
-Technical choices and performance thresholds are proposed; confirmed requirements came from the interview. The repository is private while the open-source license is decided ([decision 0008](docs/decisions/0008-open-source-license.md)).
+Technical choices and performance thresholds are proposed; confirmed requirements came from the interview. The repository is private and Mindmax is not open source ([decision 0008](docs/decisions/0008-open-source-license.md)).
 
 Running it: [Docker](docs/docker.md), [native Linux](docs/linux.md), [operations and upgrades](docs/operations.md), [recovering access](docs/admin-recovery.md), [supported platforms](docs/platforms.md). Security: [policy](SECURITY.md), [threat model](docs/threat-model.md). Dependencies: [licence inventory](docs/licenses.md), [AI models and providers](docs/model-notices.md).

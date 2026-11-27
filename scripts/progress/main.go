@@ -53,7 +53,7 @@ func run() error {
 		return err
 	}
 	defer f.Close()
-	valid := map[string]bool{"qualified": true, "built": true, "partial": true, "blocked": true, "todo": true}
+	valid := map[string]bool{"qualified": true, "built": true, "partial": true, "blocked": true, "todo": true, "deferred": true}
 	var rows []row
 	seen := map[string]bool{}
 	phase := ""
