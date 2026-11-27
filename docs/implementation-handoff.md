@@ -149,6 +149,9 @@ just been rerun, every platform is qualified, or the app is production-ready.
   - AI providers: the Claude API (Anthropic Console key) for minutes, Ask AI and agents (P5.5, migration 0030);
     AI settings shows why ChatGPT, Claude and Cursor plan sign-ins are not offered (P5.4–P5.6,
     [provider eligibility](evaluations/provider-eligibility.md#mindmax-status-27-november-2026)).
+  - Mac app (L1): system audio for calls; the web app works offline inside the app
+    ([evaluation](evaluations/macos-webview-offline.md)); the editor stays the web editor in a web view
+    ([decision 0009](decisions/0009-mac-editor-in-web-view.md)). L1 stays open on Hindi input, VoiceOver and memory.
   - Progress is tracked in `tasks/progress-status.json` (`go run ./scripts/progress`), shown on the progress
     dashboard artifact.
 
