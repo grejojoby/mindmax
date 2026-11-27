@@ -60,7 +60,7 @@
   "P7.4": {"status": "built", "note": "Scoped search and Ask AI, read-only project grants; agent runs not scoped."},
   "P7.5": {"status": "built", "note": "Offline filter, create and queued project changes; real two-device run owed."},
   "P7.6": {"status": "built", "note": "Project export and import into a project; two import bugs fixed."},
-  "P7.7": {"status": "todo"},
+  "P7.7": {"status": "built", "note": "320 px pass, a11y check; screen-reader pass owed."},
   "CP7": {"status": "todo"},
   "L1": {"status": "partial", "note": "macOS app hosts the web app with a native recorder bridge."},
   "L2": {"status": "todo"},
