@@ -26,18 +26,22 @@ ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w" -o /out/mindmax ./cmd/mindmax
 
-# The final stage needs ffmpeg to decode meeting audio and git for Git sync (P2.8), so it is a minimal Alpine
-# image instead of scratch. The Go binary is static and still runs as the same
+# The final stage needs ffmpeg to decode meeting audio, git for Git sync (P2.8), and pdftotext and tesseract to
+# search inside PDFs and images (L5), so it is a minimal Alpine image instead of scratch. The Go binary is static and still runs as the same
 # non-root numeric user; the root filesystem stays read-only under Compose, and
 # ffmpeg only writes scratch files inside the /data volume.
 FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
-RUN apk add --no-cache ffmpeg ca-certificates git \
+RUN apk add --no-cache ffmpeg ca-certificates git poppler-utils tesseract-ocr tesseract-ocr-data-eng tesseract-ocr-data-hin \
     && ffmpeg -hide_banner -version | head -n 1 \
     && git --version \
+    && pdftotext -v 2>&1 | head -n 1 \
+    && tesseract --list-langs \
     && rm -rf /var/cache/apk/*
 COPY --from=go-build /out/mindmax /mindmax
 COPY --from=go-build --chown=65532:65532 /data /data
 USER 65532:65532
+# Text in images is read in English and Hindi (Devanagari).
+ENV MINDMAX_OCR_LANGUAGES=eng+hin
 EXPOSE 9766
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=6 CMD ["/mindmax", "healthcheck"]
 ENTRYPOINT ["/mindmax"]

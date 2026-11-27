@@ -3,7 +3,9 @@ import type { JSONContent } from '@tiptap/core';
 import { plainText } from '../notes/plain-text.ts';
 
 export type Source = { chunkIndex: number; text: string; score: number };
-export type SearchResult = { noteId: string; title: string; snippet: string; updatedAt: string; shareId?: string; ownerName?: string; match?: 'keyword' | 'meaning' | 'both'; sources?: Source[] };
+export type SearchResult = { noteId: string; title: string; snippet: string; updatedAt: string; shareId?: string; ownerName?: string; match?: 'keyword' | 'meaning' | 'both'; sources?: Source[];
+  /** L5: the words were found in this attached file (its text is extracted on the server). */
+  file?: string };
 export type Meaning = { status: 'used' | 'off' | 'unavailable'; reason?: string };
 export type Segment = { text: string; hit: boolean };
 

@@ -155,6 +155,10 @@ just been rerun, every platform is qualified, or the app is production-ready.
   - Team editing, stage 1 (L3): a person share can allow editing, with revision-checked saves and the owner's
     "Last edited by" ([sharing contract](sharing-contract.md#edit-shares-l3-stage-1),
     [decision 0010](decisions/0010-team-editing-protocol.md), migration 0031). Simultaneous editing is stage 2.
+  - Search inside files, stage 1 (L5): text of attached files is extracted on the server (pdftotext and tesseract in
+    the Docker image) and found by keyword search ([search contract](search-contract.md#text-inside-files-l5-stage-1),
+    migration 0032). Lightweight databases (L4) are a proposal awaiting review
+    ([decision 0011](decisions/0011-lightweight-databases.md)).
   - Progress is tracked in `tasks/progress-status.json` (`go run ./scripts/progress`), shown on the progress
     dashboard artifact.
 

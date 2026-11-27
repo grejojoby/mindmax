@@ -54,6 +54,7 @@ type Result struct {
 	ShareID   string    `json:"shareId,omitempty"`   // set for a note shared with the person
 	OwnerName string    `json:"ownerName,omitempty"` // its owner
 	Match     string    `json:"match"`               // keyword, meaning or both
+	File      string    `json:"file,omitempty"`      // L5: the matched words are in this attached file, not the note text
 	Sources   []Source  `json:"sources,omitempty"`   // the chunks that matched by meaning
 	rank      float64
 }
@@ -159,6 +160,20 @@ func (h *Handler) SearchIn(ctx context.Context, p identity.Principal, raw string
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	files, err := h.ownFiles(ctx, p, pq, wq, limit, scope)
+	if err != nil {
+		return nil, err
+	}
+	matched := map[string]bool{}
+	for _, r := range out {
+		matched[r.NoteID] = true
+	}
+	for _, r := range files {
+		if !matched[r.NoteID] {
+			matched[r.NoteID] = true
+			out = append(out, r)
+		}
+	}
 
 	// Notes shared with the person: live shares from active owners, the shared note and, when the share
 	// includes them, its live descendants. Revoking a share removes them on the next search.
@@ -193,6 +208,39 @@ func (h *Handler) SearchIn(ctx context.Context, p identity.Principal, raw string
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+// ownFiles finds the person's own live notes whose attached files contain the words (L5 stage 1; text extracted on
+// this server, migration 0032). A file match ranks a little below the same match in note text, and its snippet
+// comes from the file. Files of notes shared with the person are not searched yet.
+func (h *Handler) ownFiles(ctx context.Context, p identity.Principal, pq, wq string, limit int, scope Scope) ([]Result, error) {
+	rows, err := h.Pool.Query(ctx, queryCTE+`,
+		top AS (SELECT DISTINCT ON (a.note_id) a.note_id, a.name, t.attachment_id, ts_rank_cd(t.search_vector, q.query) AS rank
+			FROM public.mindmax_attachment_text t JOIN public.mindmax_attachments a ON a.id=t.attachment_id
+			JOIN public.mindmax_notes n ON n.id=a.note_id AND n.owner_id=t.owner_id AND n.workspace_id=t.workspace_id, q
+			WHERE t.owner_id=$1 AND t.workspace_id=$2 AND t.status='indexed' AND n.deleted_at IS NULL AND t.search_vector @@ q.query AND `+scope.condition(6)+` AND ($6::uuid IS NULL OR true)
+			AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2)
+			ORDER BY a.note_id, rank DESC),
+		best AS (SELECT * FROM top ORDER BY rank DESC LIMIT $5)
+		SELECT n.id::text, n.title, n.updated_at, best.rank*0.8, best.name,
+			ts_headline('simple', replace(replace(left(t.body, 20000), chr(2), ''), chr(3), ''), q.query,
+				'StartSel=' || chr(2) || ', StopSel=' || chr(3) || ', MaxWords=24, MinWords=10, MaxFragments=2, FragmentDelimiter=" … "')
+		FROM best JOIN public.mindmax_notes n ON n.id=best.note_id JOIN public.mindmax_attachment_text t ON t.attachment_id=best.attachment_id, q
+		ORDER BY best.rank DESC, n.updated_at DESC`,
+		p.UserID, p.WorkspaceID, pq, wq, limit, scope.arg())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Result
+	for rows.Next() {
+		var r Result
+		if err := rows.Scan(&r.NoteID, &r.Title, &r.UpdatedAt, &r.rank, &r.File, &r.Snippet); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 func (h *Handler) shared(ctx context.Context, p identity.Principal, pq, wq string, limit int) ([]Result, error) {

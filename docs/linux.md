@@ -5,6 +5,11 @@ server is one binary; background work (meeting jobs, indexing, imports, retentio
 there are no separate workers to install. PostgreSQL 16+ with the pgvector extension is required (see
 [docker.md](docker.md) for the database roles; an admin runs `CREATE EXTENSION vector` once).
 
+Optional tools, found on `PATH`: `ffmpeg` (meeting audio), `git` (Git sync), `pdftotext` and `tesseract` (searching
+inside PDFs and images). On Debian/Ubuntu: `sudo apt install ffmpeg git poppler-utils tesseract-ocr tesseract-ocr-hin`,
+then set `MINDMAX_OCR_LANGUAGES=eng+hin` in `/etc/mindmax/mindmax.env` for Hindi OCR. The service's `PATH` is the
+systemd default (`/usr/bin`, `/bin` and the `sbin` directories).
+
 ## Install
 
 Build or download the two binaries for the machine (`GOOS=linux GOARCH=amd64|arm64 CGO_ENABLED=0 go build

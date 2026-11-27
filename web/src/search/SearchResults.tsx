@@ -23,7 +23,7 @@ export function SearchResults({ query, results, loading, error, offline, open, m
     <ol className="sr-list">
       {results.map(r => <li key={(r.shareId ?? '') + r.noteId}>
         <button type="button" className="sr-item" onClick={() => open(r)}>
-          <span className="sr-note">{r.title || 'Untitled'}{r.ownerName && <span className="sr-shared"> · shared by {r.ownerName}</span>}</span>
+          <span className="sr-note">{r.title || 'Untitled'}{r.ownerName && <span className="sr-shared"> · shared by {r.ownerName}</span>}{typeof r.file === 'string' && r.file && <span className="sr-shared"> · in the file {r.file}</span>}</span>
           {r.match === 'meaning' ? <span className="sr-badge">Related by meaning</span> : r.snippet && <span className="sr-snippet">{segments(r.snippet).map((s, i) => s.hit ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>)}</span>}
           {r.sources?.slice(0, 1).map(s => <span key={s.chunkIndex} className="sr-source">“{s.text.replace(/^[^\n]*\n/, '')}”</span>)}
         </button>

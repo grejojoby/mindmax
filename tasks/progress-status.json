@@ -66,6 +66,6 @@
   "L2": {"status": "todo"},
   "L3": {"status": "partial", "note": "Stage 1 built: edit shares with a named person (decision 0010, migration 0031). Simultaneous editing is stage 2."},
   "L4": {"status": "todo", "note": "Proposal and storyboard written (decision 0011); awaiting the owner's answers before building."},
-  "L5": {"status": "todo"},
+  "L5": {"status": "partial", "note": "Stage 1 built: text in attached files (plain text, PDF via pdftotext, image OCR via tesseract) in keyword search, with a per-workspace budget. Connectors not started."},
   "L6": {"status": "todo"}
 }

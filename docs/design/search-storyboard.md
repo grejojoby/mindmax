@@ -12,3 +12,6 @@
 5. **Ask AI (P3.5):** **Ask AI about these notes** under the results opens a panel: tick up to 8 notes (top 5 ticked), edit the question, **Ask** (with **Cancel** while waiting). The answer shows clickable S1… markers, the quoted sources and "Check the sources; AI answers can be wrong." If the notes are not enough: **Not enough evidence.**
 6. **Leave:** Escape (or clearing the field) returns to the note.
 Empty states: "Type to search your notes and notes shared with you." and "0 results".
+7. **Inside files (L5 stage 1, 27 November 2026, awaiting review):** a note whose attached file contains the words is
+   listed with "· in the file minutes.pdf" after its title and a snippet from the file. Opening it opens the note; the
+   file is in its Files list. Nothing new to turn on: files are read on the server, not by an AI provider.

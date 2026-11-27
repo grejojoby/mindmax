@@ -22,6 +22,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/app"
 	"github.com/grejojoby/mindmax/internal/attachments"
 	"github.com/grejojoby/mindmax/internal/database"
+	"github.com/grejojoby/mindmax/internal/filetext"
 	"github.com/grejojoby/mindmax/internal/gitsync"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/meetings"
@@ -280,7 +281,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	go func() { defer close(indexDone); indexer.Run(workerCtx) }()
 	gitDone := make(chan struct{})
 	go func() { defer close(gitDone); gitSync.Run(workerCtx) }()
-	defer func() { stopWorker(); <-workerDone; <-lifecycleDone; <-compactDone; <-importDone; <-gitDone; <-indexDone }()
+	// Text inside files for keyword search (L5): extracted here, never by an AI provider.
+	fileBudget, _ := strconv.ParseInt(getenv("MINDMAX_FILE_TEXT_BUDGET"), 10, 64)
+	fileText := &filetext.Indexer{Pool: store.IdentityPool(), Open: fileHandler.OpenBlob, Extract: filetext.FindTools(getenv("MINDMAX_OCR_LANGUAGES")), Budget: fileBudget}
+	fileTextDone := make(chan struct{})
+	go func() { defer close(fileTextDone); fileText.Run(workerCtx, time.Minute) }()
+	defer func() { stopWorker(); <-workerDone; <-lifecycleDone; <-compactDone; <-importDone; <-gitDone; <-indexDone; <-fileTextDone }()
 	apiRoutes.Handle("/api/v1/password", api)
 	apiRoutes.Handle("/api/v1/people", api)
 	apiRoutes.Handle("/api/v1/people/", api)
