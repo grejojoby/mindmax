@@ -38,6 +38,8 @@ nav { margin-top: 40px; }
 .phase-label { font-size: 12px; }
 main { min-width: 0; width: min(100% - 96px, 720px); margin: 0 auto; padding-top: 64px; }
 main:focus { outline: none; }
+/* Headings, text and sections that code moves focus to (tabindex="-1") never draw a ring; controls keep their keyboard ring. */
+:where(h1, h2, h3, p, section, main, div)[tabindex="-1"]:focus { outline: none; }
 .welcome-mark { width: 64px; height: 64px; display: grid; place-items: center; margin-bottom: 32px; border-radius: 6px; background: var(--icon-surface); color: var(--secondary); }
 .welcome-mark svg { width: 40px; height: 40px; }
 .eyebrow { color: var(--secondary); font-size: 12px; font-weight: 500; letter-spacing: 0.04em; }

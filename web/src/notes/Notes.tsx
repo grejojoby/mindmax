@@ -1026,6 +1026,16 @@ export function Notes({
         <div className="notes-brand">
           <span>m</span> Mindmax
         </div>
+        <label className="notes-search">
+          <span className="sh-sr">Search notes</span>
+          <input ref={searchInput} type="search" placeholder="Search  ⌘K" value={query} maxLength={500} autoComplete="off" spellCheck={false}
+            onFocus={() => { if (query.trim()) setArea("search"); }}
+            onChange={e => { setQuery(e.target.value); setArea(e.target.value.trim() ? "search" : "notes"); }}
+            onKeyDown={e => {
+              if (e.key === "Escape") { setQuery(""); setArea("notes"); (e.target as HTMLInputElement).blur(); }
+              if (e.key === "Enter" && resultsFor === query && searchResults[0]) { e.preventDefault(); openResult(searchResults[0]); setDrawer(false); }
+            }} />
+        </label>
         <button className="notes-new" onClick={() => { setArea("notes"); create(); }} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>
           ＋ New note
         </button>
@@ -1044,16 +1054,6 @@ export function Notes({
             {projectChoices.filter(p => !p.archived).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             {(!remoteBlocked || localProjects) && <option value="manage">Manage projects…</option>}
           </select>
-        </label>
-        <label className="notes-search">
-          <span className="sh-sr">Search notes</span>
-          <input ref={searchInput} type="search" placeholder="Search  ⌘K" value={query} maxLength={500} autoComplete="off" spellCheck={false}
-            onFocus={() => { if (query.trim()) setArea("search"); }}
-            onChange={e => { setQuery(e.target.value); setArea(e.target.value.trim() ? "search" : "notes"); }}
-            onKeyDown={e => {
-              if (e.key === "Escape") { setQuery(""); setArea("notes"); (e.target as HTMLInputElement).blur(); }
-              if (e.key === "Enter" && resultsFor === query && searchResults[0]) { e.preventDefault(); openResult(searchResults[0]); setDrawer(false); }
-            }} />
         </label>
         <fieldset disabled={syncBusy} onClickCapture={() => setArea("notes")} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision}

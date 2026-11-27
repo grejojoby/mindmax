@@ -3,7 +3,9 @@
 26 November 2026 · **Status: built, awaiting review.** Text only; a lexical first step toward the
 [search mockup](mockups/03-search.png), which also shows AI answers with sources (not built). Behavior: [contract](../search-contract.md).
 
-1. **Field:** "Search ⌘K" at the top of the sidebar, under New note. ⌘K / Ctrl+K focuses it from anywhere.
+1. **Field:** "Search ⌘K" at the top of the sidebar, right under the Mindmax name and above New note, because it
+   searches everything, not only the notes list below it. It lines up with the New note button (same width and
+   edges). ⌘K / Ctrl+K focuses it from anywhere.
 2. **Typing** shows the Search area: "N results" (or "… in notes saved on this device" offline), then each result as
    the note title (with "· shared by Name" for shared notes) over a one- or two-fragment snippet with the matched words
    highlighted. Results update as you type.

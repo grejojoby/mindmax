@@ -1,6 +1,5 @@
 .tk { max-width: 720px; margin: 0 auto; padding: 16px; }
 .tk .tk-title { margin: 8px 0; font-size: 24px; line-height: 32px; }
-.tk .tk-title:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tk .tk-live { min-height: 20px; color: var(--secondary); font-size: 14px; margin: 0; }
 .tk .tk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tk .tk-add { display: flex; gap: 8px; margin: 8px 0 16px; flex-wrap: wrap; }

@@ -18,7 +18,7 @@ The generated references establish the composition; the interaction specificatio
 | Secondary text | `#62666A`; verify contrast on every surface |
 | Accent | Muted blue `#41647B`; white text for primary controls |
 | Dividers | `#DDDCD6`, one pixel; no decorative shadows |
-| Focus | Two-pixel accent outline with two-pixel offset for controls; title/body use native caret and text selection without a writing-area box |
+| Focus | Two-pixel accent outline with two-pixel offset for controls reached by keyboard; title/body use native caret and text selection without a writing-area box. Headings, text and sections that receive focus when a section opens (so screen readers announce it) draw no outline |
 | Spacing | 4, 8, 12, 16, 24, 32, 48, 64 pixels |
 | Corners | 6 pixels for controls; content normally unboxed |
 | Desktop navigation | 270 pixels; collapsible |

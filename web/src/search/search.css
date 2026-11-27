@@ -9,8 +9,9 @@
 .sr-shared { font-weight: 400; color: var(--secondary); }
 .sr-snippet { display: block; color: var(--secondary); margin-top: 2px; font-size: 14px; line-height: 20px; }
 .sr-snippet mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); border-radius: 2px; }
-.notes-search { display: block; margin: 8px 12px 0; }
-.notes-search input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; font-size: 14px; }
+.notes-search { display: block; margin: 20px 0 12px; }
+.notes-workspace .notes-search + .notes-new { margin-top: 0; }
+.notes-search input { width: 100%; min-height: 32px; padding: 6px 10px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; font-size: 14px; }
 .notes-search > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .sr-hint { color: var(--secondary); font-size: 13px; }
 .sr-meaning-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
