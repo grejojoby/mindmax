@@ -102,7 +102,7 @@ func TestHybridIntegration(t *testing.T) {
 			res := kw
 			if hybrid {
 				var st MeaningStatus
-				res, st = h.withMeaning(ctx, p, q.Q, kw, 10)
+				res, st = h.withMeaning(ctx, p, q.Q, kw, 10, Scope{})
 				if st.Status != "used" {
 					t.Fatalf("meaning not used: %+v", st)
 				}
@@ -138,7 +138,7 @@ func TestHybridIntegration(t *testing.T) {
 	}
 
 	// Citations point at the exact stored chunk, and meaning-only results say so.
-	res, st := h.withMeaning(ctx, p, "बजट", nil, 10)
+	res, st := h.withMeaning(ctx, p, "बजट", nil, 10, Scope{})
 	if st.Status != "used" || len(res) == 0 {
 		t.Fatalf("%+v %+v", st, res)
 	}
@@ -158,6 +158,30 @@ func TestHybridIntegration(t *testing.T) {
 	}
 	if !cited {
 		t.Fatal("the English budget note must be found from a Hindi query")
+	}
+	// A project scope (P7.4) drops meaning hits outside the project.
+	var budgetNote string
+	for id, title := range titleOf {
+		if title == "Q3 budget review" {
+			budgetNote = id
+		}
+	}
+	project := notes.NewID()
+	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,$2,$3,'Finance')`, project, p.UserID, p.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=$1 WHERE id=$2`, project, budgetNote); err != nil {
+		t.Fatal(err)
+	}
+	inside, st := h.withMeaning(ctx, p, "बजट", nil, 10, Scope{Project: project})
+	if st.Status != "used" || len(inside) != 1 || inside[0].NoteID != budgetNote {
+		t.Fatalf("a project scope must keep only the project's notes: %+v", inside)
+	}
+	outside, _ := h.withMeaning(ctx, p, "बजट", nil, 10, Scope{Project: "none"})
+	for _, r := range outside {
+		if r.NoteID == budgetNote {
+			t.Fatal("the no-project scope must leave out project notes")
+		}
 	}
 
 	// An edited note's old chunks are never cited until it is re-indexed; a trashed note never.
@@ -199,7 +223,7 @@ func TestHybridIntegration(t *testing.T) {
 		{errors.New("provider timeout"), "unavailable"},
 	} {
 		failing := &Handler{Pool: pool, Meaning: func(context.Context, identity.Principal, string, int) ([]semantic.Hit, error) { return nil, c.err }}
-		res, st := failing.withMeaning(ctx, p, "launch", kwOnly, 10)
+		res, st := failing.withMeaning(ctx, p, "launch", kwOnly, 10, Scope{})
 		if st.Status != c.status || st.Reason == "" || len(res) != len(kwOnly) {
 			t.Fatalf("%v: %+v (%d results)", c.err, st, len(res))
 		}

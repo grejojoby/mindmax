@@ -30,6 +30,10 @@ search (P3.3–P3.4) and AI answers (P3.5) are not built.
 `GET /api/v1/search?q=…&limit=…` (session; limit ≤ 50, default 20) → `{results: [{noteId, title, snippet, updatedAt,
 shareId?, ownerName?}], words}`. A snippet is plain text in which matched words sit between `\u0002` and `\u0003`; the
 client renders them as `<mark>` text, never as HTML.
+`project=<UUID>|none` (P7.4) limits keyword and meaning results to that project's notes, or to notes outside every
+project, and leaves out notes shared with the person; an invalid value is 400. With a project selected in the sidebar
+the web app searches inside it and shows "In “Name”" with **Search everywhere**; Ask AI answers from the ticked
+results, so it is scoped the same way. Offline search is not scoped (the device does not store projects).
 Web: a search field at the top of the sidebar (⌘K / Ctrl+K), results as you type (200 ms debounce) in a Search area,
 Enter opens the first result, Escape clears. A shared result opens read-only in Shared with me.
 **Offline**, the same field searches the notes saved on this device (same word-prefix rule, no stemming) and says so.

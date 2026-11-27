@@ -79,3 +79,10 @@ test('a move preview names the project change and the people affected', async ()
   assert.deepEqual(previewLines({ projectFrom: null, projectTo: null, lost: ['a link', 'a link'], gained: ['a link'] }),
     ['Will be able to read it: anyone with a secret link.', 'Will no longer be able to read it: anyone with one of 2 secret links.']);
 });
+
+test('search asks the server for the selected scope only', async () => {
+  const { searchURL } = await import('../src/search/api.ts');
+  assert.equal(searchURL('budget', false), '/api/v1/search?q=budget&limit=30');
+  assert.equal(searchURL('बजट', true, 'none'), '/api/v1/search?q=%E0%A4%AC%E0%A4%9C%E0%A4%9F&limit=30&mode=meaning&project=none');
+  assert.equal(searchURL('x', false, a), '/api/v1/search?q=x&limit=30&project=' + a);
+});

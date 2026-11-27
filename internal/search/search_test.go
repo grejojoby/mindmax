@@ -216,6 +216,39 @@ func TestSearchIntegration(t *testing.T) {
 	if len(find(p2, "चर्चा")) != 0 || len(find(p2, "vendor")) != 0 {
 		t.Fatal("revoking a share must remove its notes from search at once")
 	}
+
+	// Project scope (P7.4): only the project's notes; "none" only notes outside every project; no shared notes.
+	project := notes.NewID()
+	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch')`, project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=$1 WHERE id=$2`, project, hinglish); err != nil {
+		t.Fatal(err)
+	}
+	scoped := func(p identity.Principal, q, project string) []string {
+		t.Helper()
+		r, err := h.SearchIn(ctx, p, q, 20, Scope{Project: project})
+		if err != nil {
+			t.Fatalf("scoped search %q: %v", q, err)
+		}
+		return ids(r)
+	}
+	if got := scoped(p0, "budget", project); !reflect.DeepEqual(got, []string{hinglish}) {
+		t.Fatalf("project scope: %v", got)
+	}
+	if got := scoped(p0, "budget", "none"); contains(got, hinglish) || !contains(got, budget) {
+		t.Fatalf("no-project scope: %v", got)
+	}
+	if got := scoped(p1, "budget", project); len(got) != 0 {
+		t.Fatalf("another account's project must find nothing: %v", got)
+	}
+	again := notes.NewID()
+	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children) VALUES($1,'user0','workspace0',$2,'user2',true)`, again, hindi); err != nil {
+		t.Fatal(err)
+	}
+	if len(find(p2, "चर्चा")) != 1 || len(scoped(p2, "चर्चा", "none")) != 0 {
+		t.Fatal("a scoped search must leave out notes shared with the person")
+	}
 }
 
 func contains(list []string, s string) bool {

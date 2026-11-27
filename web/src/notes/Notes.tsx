@@ -170,6 +170,14 @@ export function Notes({
   const serverMissing = useRef(false);
   const conflictRef = useRef<Note | null>(null);
   const localMode = offline || networkOffline;
+  // P7.4: search follows the sidebar's project unless "Search everywhere" was chosen for this project.
+  const [searchEverywhere, setSearchEverywhere] = useState(false);
+  useEffect(() => setSearchEverywhere(false), [projectFilter]);
+  const searchProject = localMode || searchEverywhere ? "" : projectFilter;
+  const searchScope = !searchProject ? undefined : {
+    label: searchProject === "none" ? "Outside every project" : `In “${projects?.find(p => p.id === searchProject)?.name ?? "this project"}”`,
+    clear: () => setSearchEverywhere(true),
+  };
   // Search (docs/search-contract.md): server search online, the notes saved on this device offline.
   const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -180,11 +188,11 @@ export function Notes({
     const controller = new AbortController();
     setSearching(true);
     const timer = setTimeout(() => {
-      search(query, controller.signal).then(r => { setSearchResults(r); setResultsFor(query); setSearchError(""); }, e => { if (!controller.signal.aborted) setSearchError(e instanceof Error ? e.message : "Search is unavailable."); })
+      search(query, controller.signal, fetch, searchProject).then(r => { setSearchResults(r); setResultsFor(query); setSearchError(""); }, e => { if (!controller.signal.aborted) setSearchError(e instanceof Error ? e.message : "Search is unavailable."); })
         .finally(() => { if (!controller.signal.aborted) setSearching(false); });
     }, 200);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, area, localMode, device.records]);
+  }, [query, area, localMode, device.records, searchProject]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setDrawer(true); searchInput.current?.focus(); searchInput.current?.select(); } };
     window.addEventListener("keydown", key);
@@ -1003,7 +1011,7 @@ export function Notes({
         </header>
         <main tabIndex={-1} className="notes-page">
           <SearchResults query={query} results={searchResults} loading={searching} error={searchError} offline={localMode} open={r => { setDrawer(false); openResult(r); }}
-            meaning={meaning} searchByMeaning={() => { setSearching(true); searchWith(query, true).then(r => { setSearchResults(r.results); setResultsFor(query); setMeaning(r.meaning ?? { status: "unavailable", reason: "Meaning search is not available on this server." }); setSearchError(""); }, e => setSearchError(e instanceof Error ? e.message : "Search is unavailable.")).finally(() => setSearching(false)); }} />
+            scope={searchScope} meaning={meaning} searchByMeaning={() => { setSearching(true); searchWith(query, true, undefined, fetch, searchProject).then(r => { setSearchResults(r.results); setResultsFor(query); setMeaning(r.meaning ?? { status: "unavailable", reason: "Meaning search is not available on this server." }); setSearchError(""); }, e => setSearchError(e instanceof Error ? e.message : "Search is unavailable.")).finally(() => setSearching(false)); }} />
         </main>
       </section>}
       {sharedVisited && <section className="notes-main" hidden={area !== "shared"} aria-label="Shared with me">

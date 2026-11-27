@@ -57,7 +57,7 @@
   "P7.1": {"status": "built", "note": "Deployed 27 Nov; migrated-install walkthrough owed."},
   "P7.2": {"status": "built", "note": "Move preview; deployed 27 Nov and browser-checked."},
   "P7.3": {"status": "built", "note": "Meetings follow their note's project; real recordings (V1) owed."},
-  "P7.4": {"status": "todo"},
+  "P7.4": {"status": "partial", "note": "Project-scoped search and Ask AI built; project sharing next."},
   "P7.5": {"status": "todo"},
   "P7.6": {"status": "todo"},
   "P7.7": {"status": "todo"},

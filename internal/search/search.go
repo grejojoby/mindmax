@@ -96,8 +96,35 @@ const headline = `ts_headline('simple', replace(replace(left(public.mindmax_note
 
 const queryCTE = `WITH q AS (SELECT to_tsquery('simple', $3) || websearch_to_tsquery('english', $4) AS query)`
 
+// Scope limits a search to one project (P7.4): "" searches everything the person may read, "none" their notes in no
+// project, a project id that project's notes. A scoped search leaves out notes shared with the person.
+type Scope struct{ Project string }
+
+// condition is the SQL that keeps a note n in scope; $param holds the project id. Project ids are validated UUIDs.
+func (s Scope) condition(param int) string {
+	switch s.Project {
+	case "":
+		return "true"
+	case "none":
+		return "n.project_id IS NULL"
+	}
+	return "n.project_id=$" + strconv.Itoa(param) + "::uuid"
+}
+
+func (s Scope) arg() any {
+	if s.Project == "" || s.Project == "none" {
+		return nil
+	}
+	return s.Project
+}
+
 // Search returns up to limit results, best first.
 func (h *Handler) Search(ctx context.Context, p identity.Principal, raw string, limit int) ([]Result, error) {
+	return h.SearchIn(ctx, p, raw, limit, Scope{})
+}
+
+// SearchIn is Search limited to a scope.
+func (h *Handler) SearchIn(ctx context.Context, p identity.Principal, raw string, limit int, scope Scope) ([]Result, error) {
 	words := Words(raw)
 	if len(words) == 0 {
 		return []Result{}, nil
@@ -111,12 +138,12 @@ func (h *Handler) Search(ctx context.Context, p identity.Principal, raw string, 
 	// Own notes: rank first, then make snippets for the top rows only.
 	rows, err := h.Pool.Query(ctx, queryCTE+`,
 		top AS (SELECT n.id, ts_rank_cd(n.search_vector, q.query) AS rank FROM public.mindmax_notes n, q
-			WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND n.search_vector @@ q.query
+			WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND n.search_vector @@ q.query AND `+scope.condition(6)+` AND ($6::uuid IS NULL OR true)
 			AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2)
 			ORDER BY rank DESC, n.updated_at DESC LIMIT $5)
 		SELECT n.id::text, n.title, n.updated_at, top.rank, `+headline+`
 		FROM top JOIN public.mindmax_notes n ON n.id=top.id, q ORDER BY top.rank DESC, n.updated_at DESC`,
-		p.UserID, p.WorkspaceID, pq, wq, limit)
+		p.UserID, p.WorkspaceID, pq, wq, limit, scope.arg())
 	if err != nil {
 		return nil, err
 	}
@@ -135,11 +162,13 @@ func (h *Handler) Search(ctx context.Context, p identity.Principal, raw string, 
 
 	// Notes shared with the person: live shares from active owners, the shared note and, when the share
 	// includes them, its live descendants. Revoking a share removes them on the next search.
-	shared, err := h.shared(ctx, p, pq, wq, limit)
-	if err != nil {
-		return nil, err
+	if scope.Project == "" {
+		shared, err := h.shared(ctx, p, pq, wq, limit)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, shared...)
 	}
-	out = append(out, shared...)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].rank != out[j].rank {
 			return out[i].rank > out[j].rank
@@ -206,9 +235,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		q = q[:500]
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	var scope Scope
+	if project := r.URL.Query().Get("project"); project != "" {
+		project = strings.ToLower(project)
+		if project != "none" && !validProject(project) {
+			w.WriteHeader(400)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "Invalid project."})
+			return
+		}
+		scope.Project = project
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	results, err := h.Search(ctx, p, q, limit)
+	results, err := h.SearchIn(ctx, p, q, limit, scope)
 	if err != nil {
 		w.WriteHeader(503)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "Search is unavailable. Try again."})
@@ -219,7 +258,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{"results": results, "words": Words(q)}
 	if r.URL.Query().Get("mode") == "meaning" {
-		merged, status := h.withMeaning(r.Context(), p, q, results, limit)
+		merged, status := h.withMeaning(r.Context(), p, q, results, limit, scope)
 		out["results"], out["meaning"] = merged, status
 	}
 	_ = json.NewEncoder(w).Encode(out)
@@ -233,7 +272,7 @@ type MeaningStatus struct {
 
 // withMeaning merges keyword results with notes found by meaning (reciprocal rank fusion). Any failure falls back to
 // the keyword results with a reason.
-func (h *Handler) withMeaning(parent context.Context, p identity.Principal, q string, keyword []Result, limit int) ([]Result, MeaningStatus) {
+func (h *Handler) withMeaning(parent context.Context, p identity.Principal, q string, keyword []Result, limit int, scope Scope) ([]Result, MeaningStatus) {
 	if h.Meaning == nil {
 		return keyword, MeaningStatus{"unavailable", "Meaning search is not set up on this server."}
 	}
@@ -255,6 +294,32 @@ func (h *Handler) withMeaning(parent context.Context, p identity.Principal, q st
 			return keyword, MeaningStatus{"unavailable", "There are too many notes for meaning search on this server yet."}
 		}
 		return keyword, MeaningStatus{"unavailable", "Meaning search could not reach the provider. Showing keyword results."}
+	}
+	// A scoped search keeps only hits on notes in scope.
+	if scope.Project != "" && len(hits) > 0 {
+		ids := make([]string, 0, len(hits))
+		for _, hit := range hits {
+			ids = append(ids, hit.NoteID)
+		}
+		rows, err := h.Pool.Query(ctx, `SELECT n.id::text FROM public.mindmax_notes n WHERE n.id=ANY($1::uuid[]) AND n.owner_id=$2 AND n.workspace_id=$3 AND `+scope.condition(4)+` AND ($4::uuid IS NULL OR true)`, ids, p.UserID, p.WorkspaceID, scope.arg())
+		if err != nil {
+			return keyword, MeaningStatus{"unavailable", "Meaning search could not reach the provider. Showing keyword results."}
+		}
+		in := map[string]bool{}
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				in[id] = true
+			}
+		}
+		rows.Close()
+		kept := hits[:0]
+		for _, hit := range hits {
+			if in[hit.NoteID] {
+				kept = append(kept, hit)
+			}
+		}
+		hits = kept
 	}
 	// Best chunk rank per note, and every matching chunk as a source.
 	type entry struct {
@@ -341,4 +406,21 @@ func (h *Handler) withMeaning(parent context.Context, p identity.Principal, q st
 		out = out[:limit]
 	}
 	return out, MeaningStatus{Status: "used"}
+}
+
+func validProject(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, c := range s {
+		switch {
+		case i == 8 || i == 13 || i == 18 || i == 23:
+			if c != '-' {
+				return false
+			}
+		case !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f'):
+			return false
+		}
+	}
+	return true
 }

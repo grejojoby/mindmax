@@ -37,7 +37,33 @@ Top-level notes get **Move to project…** in the note action row: a list of act
 sub-notes move with it. A sub-note follows its top-level note and cannot be moved to another project on its own (it is
 moved out of its parent first). Moving a note under another note puts it in that note's project.
 
+## 5. Searching inside a project (P7.4)
+
+27 November 2026 · awaiting review.
+
+- With a project selected in the sidebar, search results show a scope line above them: **In "Launch"** ·
+  *Search everywhere*. Results are the project's notes only (keyword and meaning); notes shared with you are left out.
+- *Search everywhere* drops the scope for this search only; the sidebar keeps the project.
+- Ask AI answers from the notes ticked in those results, so a scoped search gives a scoped answer; citations are
+  unchanged. With *No project* selected, the scope line reads **Outside every project**.
+
+## 6. Sharing a project read-only (P7.4)
+
+27 November 2026 · awaiting review. Named people only: no secret links for projects.
+
+- Settings → Projects, on an active project: **Share…** opens the same panel as a note's Share, listing people
+  (administrator-created accounts) with **Share** and, for each grant, **Stop sharing**. A line explains: "They can
+  read every note in this project, including notes added later, with their sub-notes and files. They cannot edit."
+- A note's Share panel shows inherited access it cannot change there: "Also readable through the project "Launch":
+  Asha, Ravi" with a link to the project's sharing.
+- **Shared with me** lists a shared project as one entry (project name, owner); opening it shows its top-level notes
+  as a list, each opening read-only like a shared note.
+- Moving a note into or out of a shared project: the Move dialog and **Project** selector say who gains or loses
+  read access (P7.2 preview), and the Project selector asks to confirm when someone would lose or gain access.
+- Archiving a project keeps its grants; deleting it ends them. Stopping sharing takes effect on the next request
+  (search, reading, Ask AI, agents).
+
 ## Not in this slice
 
-Project sharing and scoped search/AI (P7.4), meetings-in-projects polish (P7.3), offline project structure (P7.5),
+Offline project structure (P7.5),
 project archives (P7.6), team projects.

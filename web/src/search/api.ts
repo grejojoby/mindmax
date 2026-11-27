@@ -31,15 +31,20 @@ export function words(q: string): string[] {
   return (q.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).slice(0, 8);
 }
 
-export async function search(q: string, signal?: AbortSignal, fetcher: typeof fetch = fetch): Promise<SearchResult[]> {
-  return (await searchWith(q, false, signal, fetcher)).results;
+/** project limits the search (P7.4): "" everything, "none" notes outside every project, or a project id. */
+export async function search(q: string, signal?: AbortSignal, fetcher: typeof fetch = fetch, project = ''): Promise<SearchResult[]> {
+  return (await searchWith(q, false, signal, fetcher, project)).results;
+}
+
+export function searchURL(q: string, meaning: boolean, project = ''): string {
+  return `/api/v1/search?q=${encodeURIComponent(q)}&limit=30${meaning ? '&mode=meaning' : ''}${project ? '&project=' + encodeURIComponent(project) : ''}`;
 }
 
 /** meaning=true also asks the server to search by meaning (it embeds the query, which uses the embedding budget). */
-export async function searchWith(q: string, meaning: boolean, signal?: AbortSignal, fetcher: typeof fetch = fetch): Promise<{ results: SearchResult[]; meaning?: Meaning }> {
+export async function searchWith(q: string, meaning: boolean, signal?: AbortSignal, fetcher: typeof fetch = fetch, project = ''): Promise<{ results: SearchResult[]; meaning?: Meaning }> {
   let r: Response;
   try {
-    r = await fetcher(`/api/v1/search?q=${encodeURIComponent(q)}&limit=30${meaning ? '&mode=meaning' : ''}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal });
+    r = await fetcher(searchURL(q, meaning, project), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal });
   } catch (e) {
     if (signal?.aborted) throw e;
     throw new SearchError('Search needs a connection.', 0);
