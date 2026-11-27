@@ -40,6 +40,7 @@ dist/mindmax migrate && dist/mindmax serve      # needs MINDMAX_DATABASE_URL
 dist/mindmax migrate -check                     # preflight: exit 3 when migrations are pending
 go build -o mindmaxctl ./cmd/mindmaxctl        # backup / verify / restore -yes for the Compose deployment (docs/operations.md)
 MINDMAX_OPS_SMOKE=1 $GO test ./cmd/mindmaxctl   # opt-in backup/restore smoke (Docker)
+MINDMAX_LINUX_SMOKE=1 $GO test ./cmd/mindmaxctl -run LinuxSmoke   # native Linux install in a Debian container (docs/linux.md)
 
 # macOS app (apps/macos, SwiftPM, Xcode 27 toolchain)
 swift test --package-path apps/macos            # core tests

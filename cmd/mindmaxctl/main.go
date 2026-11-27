@@ -322,10 +322,13 @@ func (d deployment) restore(dir, safetyOut string, safety bool) error {
 func main() { os.Exit(cli(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func cli(args []string, stdout, stderr io.Writer) int {
-	usage := "Usage: mindmaxctl backup [-out DIR] [-keep-stopped] | verify DIR | restore -yes [-no-safety-backup] DIR (common: -env-file FILE -project NAME)"
+	usage := "Usage: mindmaxctl backup [-out DIR] [-keep-stopped] | verify DIR | restore -yes [-no-safety-backup] DIR (common: -env-file FILE -project NAME) | linux install|status|uninstall (docs/linux.md)"
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, usage)
 		return 2
+	}
+	if args[0] == "linux" {
+		return linuxCLI(args[1:], stdout, stderr)
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)

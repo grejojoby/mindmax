@@ -49,7 +49,7 @@
   "P5.7": {"status": "built"},
   "Checkpoint 5": {"status": "todo"},
   "P6.1": {"status": "built"},
-  "P6.2": {"status": "todo", "note": "Native Linux service package."},
+  "P6.2": {"status": "built", "note": "mindmaxctl linux; checked in a Debian container, VM with systemd owed."},
   "P6.3": {"status": "built", "note": "mindmaxctl backup, verify, restore; migrate -check."},
   "P6.4": {"status": "partial", "note": "320 px pass done; resource gates open."},
   "P6.5": {"status": "todo", "note": "Licence, contribution and release docs."},
