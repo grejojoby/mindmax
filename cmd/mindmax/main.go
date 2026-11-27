@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -46,7 +47,7 @@ func main() {
 
 func run(ctx context.Context, args []string, getenv func(string) string, output io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | files-gc | sync-compact | healthcheck\nHealthcheck probes readiness on fixed port 9766. Set MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
+		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | files-gc | sync-compact | healthcheck | reset-password -email ADDRESS\nHealthcheck probes readiness on fixed port 9766. Set MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
 		return 0
 	}
 	command := args[0]
@@ -61,7 +62,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		}
 		return 0
 	}
-	if command != "serve" && command != "migrate" && command != "files-gc" && command != "sync-compact" {
+	if command != "serve" && command != "migrate" && command != "files-gc" && command != "sync-compact" && command != "reset-password" {
 		fmt.Fprintln(output, "Unknown command. Use mindmax --help.")
 		return 2
 	}
@@ -78,6 +79,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	check := false
 	if command == "migrate" {
 		flags.BoolVar(&check, "check", false, "report pending migrations without applying them")
+	}
+	email := ""
+	if command == "reset-password" {
+		flags.StringVar(&email, "email", "", "the account's email address")
 	}
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -130,6 +135,26 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 			return 1
 		}
 		fmt.Fprintln(output, "Database migrations are up to date.")
+		return 0
+	}
+	if command == "reset-password" {
+		// Recovery for someone with access to the server, for example when the only administrator lost the password.
+		if strings.TrimSpace(email) == "" {
+			fmt.Fprintln(output, "Give the account with -email ADDRESS.")
+			return 2
+		}
+		resetCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		password, err := identity.ResetPassword(resetCtx, store.IdentityPool(), email)
+		if errors.Is(err, identity.ErrNoAccount) {
+			fmt.Fprintln(output, "No account uses that email address.")
+			return 1
+		}
+		if err != nil {
+			fmt.Fprintln(output, "The password could not be reset. Check database availability and retry.")
+			return 1
+		}
+		fmt.Fprintf(output, "One-time password: %s\nSign in with it; Mindmax then asks for a new password. Every session of that account was signed out.\n", password)
 		return 0
 	}
 	if command == "sync-compact" {

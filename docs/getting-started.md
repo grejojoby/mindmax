@@ -4,8 +4,8 @@ Open [Mindmax](http://127.0.0.1:9766) and choose **Create your account**.
 
 Enter your name, email, a password of
 15–128 characters, and a name for your workspace, then choose **Create account**.
-You will be signed in automatically. Keep your password in your password manager;
-password recovery is not available yet. Email identifies your local account; this
+You will be signed in automatically. Keep your password in your password manager.
+If it is lost, see [recovering access](admin-recovery.md). Email identifies your local account; this
 step does not send email or create an account with an external service.
 
 The first person to complete setup becomes the installation owner. Setup closes

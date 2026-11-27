@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Person is an account as the administrator sees it.
@@ -336,4 +337,41 @@ func (h *Handler) changePassword(ctx context.Context, w http.ResponseWriter, r *
 		return
 	}
 	respond(w, 200, state)
+}
+
+// ErrNoAccount is returned by ResetPassword for an address with no account.
+var ErrNoAccount = errors.New("no account with that email address")
+
+// ResetPassword gives any account, an administrator included, a new one-time password and ends its sessions; the
+// person must choose a new password at the next sign-in. It is the recovery path for someone with access to the
+// server (`mindmax reset-password`), for example when the only administrator has lost their password.
+func ResetPassword(ctx context.Context, pool *pgxpool.Pool, email string) (string, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	var id string
+	err = tx.QueryRow(ctx, `SELECT id FROM public.mindmax_users WHERE lower(email)=lower($1) FOR UPDATE`, strings.TrimSpace(email)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNoAccount
+	}
+	if err != nil {
+		return "", err
+	}
+	password, err := oneTimePassword()
+	if err != nil {
+		return "", err
+	}
+	salt, hash, err := hashPassword(password)
+	if err != nil {
+		return "", err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_users SET password_salt=$2,password_hash=$3,password_iterations=600000,must_change_password=true,disabled_at=NULL WHERE id=$1`, id, salt, hash); err != nil {
+		return "", err
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_sessions WHERE user_id=$1`, id); err != nil {
+		return "", err
+	}
+	return password, tx.Commit(ctx)
 }

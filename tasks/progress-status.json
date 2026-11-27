@@ -52,7 +52,7 @@
   "P6.2": {"status": "built", "note": "mindmaxctl linux; checked in a Debian container, VM with systemd owed."},
   "P6.3": {"status": "built", "note": "mindmaxctl backup, verify, restore; migrate -check."},
   "P6.4": {"status": "partial", "note": "320 px pass done; resource gates open."},
-  "P6.5": {"status": "todo", "note": "Licence, contribution and release docs."},
+  "P6.5": {"status": "blocked", "note": "All prepared; waiting for your licence decision (decision 0008)."},
   "Checkpoint 6": {"status": "todo"},
   "P7.1": {"status": "built", "note": "Deployed 27 Nov; migrated-install walkthrough owed."},
   "P7.2": {"status": "built", "note": "Move preview; deployed 27 Nov and browser-checked."},

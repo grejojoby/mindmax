@@ -8,6 +8,7 @@ import (
 	"reflect"
 
 	"encoding/json"
+	"errors"
 	"github.com/grejojoby/mindmax/db"
 	"net/http"
 	"net/http/httptest"
@@ -97,6 +98,25 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	assertState(request("GET", "/api/v1/session", "", cookie), false, false)
 	if w = request("POST", "/api/v1/login", `{"email":"owner@example.com","password":"wrong password long enough"}`, nil); w.Code != 401 {
 		t.Fatalf("wrong credentials: %d", w.Code)
+	}
+	// Server-side recovery (P6.5): the administrator gets a one-time password, old sessions end, the old password
+	// stops working, and the next sign-in must choose a new password.
+	if _, err = ResetPassword(ctx, pool, "nobody@example.com"); !errors.Is(err, ErrNoAccount) {
+		t.Fatalf("an unknown address: %v", err)
+	}
+	oneTime, err := ResetPassword(ctx, pool, " Owner@Example.com ")
+	if err != nil || len(oneTime) < 15 {
+		t.Fatalf("reset: %v", err)
+	}
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_sessions`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("a reset must end the account's sessions: %d", count)
+	}
+	if w = request("POST", "/api/v1/login", `{"email":"owner@example.com","password":"correct horse battery staple"}`, nil); w.Code != 401 {
+		t.Fatalf("the old password must stop working: %d", w.Code)
+	}
+	loginBody, _ := json.Marshal(map[string]string{"email": "owner@example.com", "password": oneTime})
+	if w = request("POST", "/api/v1/login", string(loginBody), nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"mustChangePassword":true`) {
+		t.Fatalf("sign-in with the one-time password: %d %s", w.Code, w.Body.String())
 	}
 	// The fixed buckets remain bounded under arbitrary repeated attempts.
 	for i := 0; i < 12; i++ {
