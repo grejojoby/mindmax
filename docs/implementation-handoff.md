@@ -136,6 +136,18 @@ just been rerun, every platform is qualified, or the app is production-ready.
     and new notes and meetings starting in the selected project.
 
   All of these stay unchecked until their qualification gates pass.
+- **27 November 2026 (deployed: migrations 26–27 and P7.1–P7.2; not deployed: everything below, migrations 28–29).**
+  - Projects: meetings in projects (P7.3), project-scoped search and Ask AI plus read-only project grants (P7.4),
+    projects offline with queued changes (P7.5), project archives and imports into a project (P7.6), 320 px pass and
+    an in-page accessibility check (P7.7). See the [projects contract](projects-contract.md).
+  - Two import bugs fixed: complete archives and Notion exports could not be uploaded through the API.
+  - Operations: native Linux service via `mindmaxctl linux` ([linux.md](linux.md), P6.2); `mindmax reset-password`
+    for a locked-out administrator; publication material ready except the licence decision
+    ([decision 0008](decisions/0008-open-source-license.md), P6.5); a soak tool (`scripts/soak`) for P6.4.
+  - Mac app parity: windowed minutes for long meetings, local audio following retention and delete, and a Sarvam
+    engine with speaker labels ([parity](parity.md)).
+  - Progress is tracked in `tasks/progress-status.json` (`go run ./scripts/progress`), shown on the progress
+    dashboard artifact.
 
 ## What is not implemented yet
 
