@@ -44,7 +44,7 @@
   "P5.2": {"status": "built"},
   "P5.3": {"status": "built"},
   "P5.4": {"status": "blocked", "note": "Needs OpenAI approval for Sign in with ChatGPT; AI settings shows the status and the interest form."},
-  "P5.5": {"status": "partial", "note": "Claude API key built (minutes, Ask AI, agents). Plan sign-in needs Anthropic approval."},
+  "P5.5": {"status": "partial", "note": "Claude API key built (minutes, Ask AI, agents). Plan sign-in needs Anthropic approval. Deployed 27 Nov."},
   "P5.6": {"status": "blocked", "note": "Needs Cursor's written confirmation that its SDK may be embedded; shown in AI settings."},
   "P5.7": {"status": "built"},
   "Checkpoint 5": {"status": "todo"},
@@ -64,8 +64,8 @@
   "CP7": {"status": "todo"},
   "L1": {"status": "partial", "note": "Mac app: web app host (works offline), recorder, system audio, on-device/FastRouter/Sarvam engines, retention. Editor decision 0009; Hindi input, VoiceOver and memory unmeasured."},
   "L2": {"status": "todo"},
-  "L3": {"status": "partial", "note": "Stage 1 built: edit shares with a named person (decision 0010, migration 0031). Simultaneous editing is stage 2."},
+  "L3": {"status": "partial", "note": "Stage 1 built: edit shares with a named person (decision 0010, migration 0031). Simultaneous editing is stage 2. Deployed 27 Nov."},
   "L4": {"status": "todo", "note": "Proposal and storyboard written (decision 0011); awaiting the owner's answers before building."},
-  "L5": {"status": "partial", "note": "Stage 1 built: text in attached files (plain text, PDF via pdftotext, image OCR via tesseract) in keyword search, with a per-workspace budget. Connectors not started."},
+  "L5": {"status": "partial", "note": "Stage 1 built: text in attached files (plain text, PDF via pdftotext, image OCR via tesseract) in keyword search, with a per-workspace budget. Connectors not started. Deployed 27 Nov."},
   "L6": {"status": "todo"}
 }

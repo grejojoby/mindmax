@@ -136,7 +136,7 @@ just been rerun, every platform is qualified, or the app is production-ready.
     and new notes and meetings starting in the selected project.
 
   All of these stay unchecked until their qualification gates pass.
-- **27 November 2026 (deployed 27 November: migrations 26–29; not deployed: migration 0030 and later).**
+- **27 November 2026 (deployed 27 November: migrations 26–32, everything below).**
   - Projects: meetings in projects (P7.3), project-scoped search and Ask AI plus read-only project grants (P7.4),
     projects offline with queued changes (P7.5), project archives and imports into a project (P7.6), 320 px pass and
     an in-page accessibility check (P7.7). See the [projects contract](projects-contract.md).
