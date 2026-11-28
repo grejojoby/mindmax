@@ -5,6 +5,7 @@ import { localDate } from '../tasks/logic.ts';
 import { relativeTime } from '../notes/time.ts';
 import type { PaletteNote } from '../palette/palette.ts';
 import { dueTasks, greeting, MEETING_STATUS } from './home-logic.ts';
+import { toasts } from '../ui/toast.ts';
 import './home.css';
 
 /** Home (docs/design/ui-refresh-storyboard.md, frame 3): your recent notes, what is due, and recent meetings. */
@@ -65,7 +66,14 @@ export function Home({ user, offline, loadRecents, loadTasks, toggleTask, loadMe
             onChange={async () => {
               setBusy(task.itemId); setTaskError('');
               const ok = await toggleTask(task).catch(() => false);
-              if (ok) setTasks(list => list?.map(t => t.noteId === task.noteId && t.itemId === task.itemId ? { ...t, checked: !t.checked } : t) ?? null);
+              if (ok) {
+                setTasks(list => list?.map(t => t.noteId === task.noteId && t.itemId === task.itemId ? { ...t, checked: !t.checked } : t) ?? null);
+                toasts.show(`Done: ${task.text || 'task'}`, async () => {
+                  const fresh = (await loadTasks()).find(t => t.noteId === task.noteId && t.itemId === task.itemId);
+                  if (!fresh || !fresh.checked || !(await toggleTask(fresh))) throw new Error('undo failed');
+                  setTasks(list => list?.map(t => t.noteId === task.noteId && t.itemId === task.itemId ? { ...fresh, checked: false } : t) ?? null);
+                });
+              }
               else setTaskError('Could not update the task. Open its note and try again.');
               setBusy(null);
             }} />

@@ -1,6 +1,7 @@
 import type { DeviceRecord } from '../offline/device-store';
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MenuButton, type MenuItem } from "../ui/Menu";
+import { toasts } from "../ui/toast.ts";
 import {
   navigationPage,
   navigationDetail,
@@ -286,13 +287,16 @@ export function NoteNavigationActions({
     if (!id || !detail) return;
     setBusy(true);
     try {
-      setDetail(
-        await navigationMutation(id, "/favorite", "PUT", {
-          favorite: !detail.item.favorite,
-        }),
-      );
+      const favorite = !detail.item.favorite;
+      setDetail(await navigationMutation(id, "/favorite", "PUT", { favorite }));
       setError("");
       onChanged();
+      const target = id;
+      toasts.show(favorite ? "Added to favorites" : "Removed from favorites", async () => {
+        const back = await navigationMutation(target, "/favorite", "PUT", { favorite: !favorite });
+        setDetail(old => old?.item.id === target ? back : old);
+        onChanged();
+      });
     } catch {
       setError("Could not update favorite.");
     } finally {
@@ -303,14 +307,22 @@ export function NoteNavigationActions({
     if (!id || !detail) return;
     setBusy(true);
     try {
+      const from = detail.item.parentId;
+      const to = destination.at(-1) ?? null;
       const result = await navigationMutation(id, "", "PATCH", {
-        expectedParentId: detail.item.parentId,
-        parentId: destination.at(-1)?.id || null,
+        expectedParentId: from,
+        parentId: to?.id || null,
       });
       setDetail(result);
       setMoving(false);
       setError("");
       onChanged();
+      const target = id;
+      toasts.show(to ? `Moved to “${to.title || "Untitled"}”` : "Moved to the top level", async () => {
+        const back = await navigationMutation(target, "", "PATCH", { expectedParentId: to?.id ?? null, parentId: from });
+        setDetail(old => old?.item.id === target ? back : old);
+        onChanged();
+      });
     } catch (e: any) {
       setError(
         e.status === 422

@@ -37,7 +37,7 @@ Principles carried from the studies, kept in Mindmax's own calm look:
 | 6 | Keyboard set and shortcut sheet | Built (web; browsers keep ⌘N for a new window, so ⌥⌘N is the browser key and ⌘N works in the Mac app; ⌘⇧L arrives with 8; ⌘/ also opens the sheet) |
 | 7 | Note icons | Built (web; server `icon` as navigation metadata, migration 0033; not yet in exports, search results or offline) |
 | 8 | Appearance and tidy Settings | Built (web; A16 fixed: button colour tokens, every visible button measured at 4.5:1 or more in both themes; Settings uses a section list rather than a phone list → detail flow) |
-| 9 | Feedback and Undo toasts | Approved |
+| 9 | Feedback and Undo toasts | Built (web; Undo after Move to Trash restores the note and puts it back under its parent) |
 | 10 | Links between notes and backlinks | Approved |
 | 11 | Editor affordances | Approved |
 | 12 | Tasks as a list | Approved |

@@ -1,0 +1,7 @@
+.toasts { position: fixed; left: 50%; bottom: 24px; z-index: 30; display: grid; gap: 8px; width: max-content; max-width: calc(100vw - 32px); transform: translateX(-50%); pointer-events: none; }
+.toast { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 8px 6px 14px; border-radius: 8px; background: var(--text); color: var(--canvas); box-shadow: 0 8px 24px #0003; font-size: 14px; pointer-events: auto; }
+.notes-workspace .toast button { min-height: 28px; margin: 0; padding: 2px 8px; border: 0; border-radius: 5px; background: transparent; color: var(--canvas); font-size: 14px; }
+.notes-workspace .toast .toast-undo { font-weight: 600; text-decoration: underline; }
+.notes-workspace .toast button:hover { background: color-mix(in srgb, var(--canvas) 18%, transparent); filter: none; }
+.toast-error { padding-right: 14px; }
+@media (max-width: 700px) { .toasts { bottom: 80px; } .notes-workspace .toast button { min-height: 44px; } }

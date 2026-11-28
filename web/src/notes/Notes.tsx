@@ -61,6 +61,9 @@ import { LoadBoundary } from "./LoadBoundary";
 import { Icon } from "../ui/icons";
 import { WeekStrip } from "../journal/WeekStrip";
 import { IconPicker } from "../icons/IconPicker";
+import { Toasts } from "../ui/Toasts";
+import { toasts } from "../ui/toast.ts";
+import { prepareRecovery, sendRecovery } from "./recovery-api";
 import { dayId, dayKey, journalId, journalTitle, titleDay } from "../journal/journal.ts";
 import { navigationDetail } from "./navigation-api";
 import { navigationMutation, type NavigationItem } from "./navigation-api";
@@ -808,10 +811,26 @@ export function Notes({
       return;
     }
     if (mode !== 'trash' && (!current.current || current.current.revision === 0)) return;
+    if (mode === 'trash-note' && current.current) {
+      const noteID = current.current.id;
+      trashedFrom.current = null;
+      void navigationDetail(noteID).then(d => { trashedFrom.current = { id: noteID, parentId: d.item.parentId }; }, () => {});
+    }
     recoveryOpen.current = true;
     openGeneration.current++;
     setError('');
     setRecoveryMode(mode);
+  }
+  // Where a note sat before Move to Trash, so Undo can put it back (restore-trash returns it to the top level).
+  const trashedFrom = useRef<{ id: string; parentId: string | null } | null>(null);
+  async function undoTrash(trashed: Note) {
+    const restored = await sendRecovery(prepareRecovery('restore-trash', trashed));
+    const from = trashedFrom.current?.id === trashed.id ? trashedFrom.current.parentId : null;
+    if (from) { try { await navigationMutation(trashed.id, "", "PATCH", { expectedParentId: null, parentId: from }); } catch { /* stays at the top level */ } }
+    if (profile) { try { await device.flush({ note: restored, dirty: false, pending: null, conflict: null }); } catch { /* the next pull refreshes it */ } }
+    setNavigationRevision(v => v + 1);
+    setArea("notes");
+    if (!current.current) await open(restored);
   }
   function closeRecovery() {
     recoveryOpen.current = false;
@@ -846,9 +865,9 @@ export function Notes({
     closeRecovery();
     setDrawer(false);
     setError('');
-    if (action === 'trash') { clearNote(); setStatus('Note moved to trash.'); }
+    if (action === 'trash') { clearNote(); setStatus(''); toasts.show(`Moved “${restored.title || "Untitled"}” to Trash`, () => undoTrash(restored)); }
     else if (retained) installDevice(retained);
-    else { install(restored, false, false); setStatus(action === 'restore-trash' ? 'Note restored at top level.' : 'Previous version restored.'); }
+    else { install(restored, false, false); setStatus(''); toasts.show(action === 'restore-trash' ? `Restored “${restored.title || "Untitled"}” at the top level` : 'Restored an earlier version'); }
     setNavigationRevision(v => v + 1);
     setAttachmentRefresh(v => v + 1);
   }
@@ -1165,14 +1184,22 @@ export function Notes({
   }
   async function rowAction(item: NavigationItem, action: RowAction) {
     if (action === "favorite") {
-      try { await navigationMutation(item.id, "/favorite", "PUT", { favorite: !item.favorite }); setNavigationRevision(v => v + 1); }
-      catch { setError("Could not update favorite."); }
+      const favorite = !item.favorite;
+      try {
+        await navigationMutation(item.id, "/favorite", "PUT", { favorite });
+        setNavigationRevision(v => v + 1);
+        toasts.show(favorite ? "Added to favorites" : "Removed from favorites", async () => {
+          await navigationMutation(item.id, "/favorite", "PUT", { favorite: !favorite });
+          setNavigationRevision(v => v + 1);
+        });
+      } catch { setError("Could not update favorite."); }
       return;
     }
     if (action === "copy-link") {
-      try { await navigator.clipboard.writeText(`${location.origin}/#note=${item.id}`); } catch { setError("Could not copy the link."); }
+      try { await navigator.clipboard.writeText(`${location.origin}/#note=${item.id}`); toasts.show("Link copied"); } catch { setError("Could not copy the link."); }
       return;
     }
+
     setArea("notes"); setDrawer(false);
     if (current.current?.id === item.id) { runRowAction(action); return; }
     pendingRow.current = { id: item.id, action };
@@ -1647,6 +1674,7 @@ export function Notes({
           )}
         </main>
       </section>
+      <Toasts />
       <IconPicker open={iconPicker} current={shownIcon} recentKey={`mindmax.recentIcons.${userId}.${workspaceId}`} onPick={icon => void setIcon(icon)} onClose={() => setIconPicker(false)} />
       <ShortcutSheet open={sheetOpen} onClose={() => setSheetOpen(false)} mac={mac} available={idFor => !!shortcutActions[idFor] || idFor === "new-note" || idFor === "today"} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} offline={localMode} loadRecents={loadRecents} runSearch={runPaletteSearch}
