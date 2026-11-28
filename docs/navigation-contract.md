@@ -41,6 +41,10 @@ to open. Detail and mutation responses omit it; clients must treat a missing fie
   idempotently and returns `{item,ancestors}`.
 - `PUT /api/v1/navigation/{UUID}/icon` with `{icon:string|null}` sets or clears the icon idempotently and
   returns `{item,ancestors}`; an invalid icon is 422.
+- `GET /api/v1/navigation/{UUID}/backlinks` (UI refresh 10) returns `{items:NavigationItem[]}`: the caller's
+  notes outside Trash, other than this one, whose content contains a `#note=<UUID>` link to it, most recently
+  edited first, at most 50. Computed on request from note content (no stored index); 404 for an unknown or
+  another account's note. Notes shared with the caller are not searched.
 - `POST /api/v1/navigation/{UUID}/view` with `{}` records opened time and returns
   `{ok:true}`. Merely listing a note does not change recent history.
 

@@ -332,3 +332,10 @@ footer { padding-top: 64px; }
   .notes-workspace .notes-sidebar nav .navigation-disclosure { width: 28px; min-height: 44px; }
   .notes-workspace .notes-sidebar nav .navigation-row-tool, .notes-workspace .notes-sidebar nav .navigation-row-menu .menu-trigger { width: 36px; min-width: 36px; min-height: 44px; }
 }
+/* Links between notes (proposal 10). */
+.backlinks { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--divider); }
+.backlinks h2 { margin: 0 0 6px; color: var(--secondary); font-size: 13px; font-weight: 600; }
+.backlinks ul { list-style: none; margin: 0; padding: 0; }
+.notes-workspace .backlinks button { display: flex; align-items: center; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 14px; text-align: left; }
+.notes-workspace .backlinks button:hover { background: var(--selection); filter: none; }
+.notes-page .tiptap a[href^="#note="] { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); cursor: pointer; }

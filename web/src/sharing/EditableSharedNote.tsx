@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { buildExtensions, noteLinkTarget } from '../notes/editor-extensions';
+import { savedContent } from '../notes/schema-version';
 import { nextSave, ShareError, type SavedNote, type SharedNote, type SharedSave } from './api.ts';
 
 const SAVE_DELAY = 1200;
@@ -39,7 +40,7 @@ export function EditableSharedNote({ note, save, openNote }: { note: SharedNote;
 
   async function flush() {
     if (!editor || flight.current || !dirty.current) return;
-    const body = nextSave(pending.current, revision.current, titleRef.current, editor.getJSON());
+    const body = nextSave(pending.current, revision.current, titleRef.current, savedContent(editor.getJSON()));
     pending.current = body;
     flight.current = true;
     setStatus('Saving…');
@@ -49,7 +50,7 @@ export function EditableSharedNote({ note, save, openNote }: { note: SharedNote;
       pending.current = null;
       setProblem('');
       // Edits made while the save was in flight need another save.
-      const unchanged = saved.title === titleRef.current && JSON.stringify(editor.getJSON()) === JSON.stringify(body.content);
+      const unchanged = saved.title === titleRef.current && JSON.stringify(savedContent(editor.getJSON())) === JSON.stringify(body.content);
       dirty.current = !unchanged;
       setStatus(unchanged ? 'Saved' : 'Unsaved changes');
       if (!unchanged) { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void flush(), SAVE_DELAY); }

@@ -13,7 +13,7 @@ import { MeetingBlock } from "../meetings/MeetingBlockView";
 import { meetingHost } from "../meetings/host";
 import { meetingsApi } from "../meetings/api";
 import { recordingActive, watchSessions } from "../meetings/session";
-import { schemaVersionFor, withoutEmptyTaskAttrs } from "./schema-version";
+import { savedContent, schemaVersionFor } from "./schema-version";
 import { defaultMeetingTitle } from "../meetings/format.ts";
 import { changeRecord, tasksFromRecords } from "../tasks/device";
 import { flushQueue, newQueued } from "../tasks/queue";
@@ -62,6 +62,8 @@ import { Icon } from "../ui/icons";
 import { WeekStrip } from "../journal/WeekStrip";
 import { IconPicker } from "../icons/IconPicker";
 import { Toasts } from "../ui/Toasts";
+import { NoteLinkMenu, type LinkCandidate } from "./NoteLinkMenu";
+import { Backlinks } from "./Backlinks";
 import { toasts } from "../ui/toast.ts";
 import { prepareRecovery, sendRecovery } from "./recovery-api";
 import { dayId, dayKey, journalId, journalTitle, titleDay } from "../journal/journal.ts";
@@ -488,7 +490,7 @@ export function Notes({
     },
     onUpdate: ({ editor }) => {
       if (!current.current || recoveryOpen.current) return;
-      { const json = withoutEmptyTaskAttrs(editor.getJSON()); current.current = { ...current.current, content: json, schemaVersion: schemaVersionFor(json) }; }
+      { const json = savedContent(editor.getJSON()); current.current = { ...current.current, content: json, schemaVersion: schemaVersionFor(json) }; }
       dirty.current = true;
       setNote({ ...current.current });
       setStatus("Unsaved changes");
@@ -1310,6 +1312,26 @@ export function Notes({
   };
   const runPaletteSearch = useCallback(async (q: string, signal: AbortSignal): Promise<PaletteNote[]> =>
     (localMode ? searchCached(device.records, q) : await search(q, signal, fetch, searchProject)).map(toPalette), [localMode, device.records, searchProject]);
+  // [[ / @ links (proposal 10): recent notes before typing, then search; a new note is saved before it is linked.
+  const findLinkTargets = useCallback(async (q: string, signal: AbortSignal): Promise<LinkCandidate[]> => {
+    if (!q.trim()) return (await loadRecents()).map(n => ({ id: n.id, title: n.title, icon: n.icon }));
+    const found = localMode ? searchCached(recordsRef.current, q) : await search(q, signal, fetch);
+    return found.filter(r => !r.shareId).map(r => ({ id: r.noteId, title: r.title }));
+  }, [localMode, loadRecents]);
+  const createLinkedNote = async (title: string): Promise<LinkCandidate | null> => {
+    const noteID = id();
+    try {
+      const data = await request("/api/v1/notes/" + noteID, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", 'X-Mindmax-User': userId, 'X-Mindmax-Workspace': workspaceId },
+        body: JSON.stringify({ mutationId: id(), expectedRevision: 0, title: Array.from(title).slice(0, 300).join(""), schemaVersion: 1, content: { type: "doc", content: [{ type: "paragraph", attrs: { id: id() } }] } }),
+      });
+      if (!validNote(data.note)) throw new Error("Invalid note");
+      setNavigationRevision(v => v + 1);
+      toasts.show(`Created “${data.note.title || "Untitled"}”`);
+      return { id: data.note.id, title: data.note.title };
+    } catch { setError("Could not create the note to link. Check the connection and try again."); return null; }
+  };
   const editBlocked = writerBlocked || deviceAction || pending || syncBusy || accountLocked;
   const paletteCommands: Command[] = [
     { id: "new-note", label: "New note", keywords: "create page add", shortcut: shortcutLabel("new-note", isMac()), disabled: editBlocked, run: () => { focusAfterOpen.current = "title"; setArea("notes"); create(); } },
@@ -1655,6 +1677,7 @@ export function Notes({
                   />
                   {lastEditedBy && <p className="notes-edited-by">Last edited by {lastEditedBy}</p>}
                   <EditorContent editor={editor} className="notes-editor" data-empty={editor?.isEmpty ? "true" : "false"} onClick={followNoteLink} />
+                  <NoteLinkMenu editor={editor} find={findLinkTargets} createNote={localMode || remoteBlocked ? undefined : createLinkedNote} currentId={note.id} />
                   <SlashMenu editor={editor} requestLink={() => {
                     const url = window.prompt("Link URL (http, https, mailto, tel or relative)");
                     if (!url) return null;
@@ -1664,6 +1687,7 @@ export function Notes({
                   }} />
                 </>
               )}
+              {!conflict && !remoteBlocked && !serverMissing.current && note.revision > 0 && <Backlinks noteId={note.id} refresh={navigationRevision} open={item => void open(item)} />}
               {!remoteBlocked && !serverMissing.current && <Attachments key={`${note.id}:${attachmentRefresh}`} noteId={note.revision > 0 ? note.id : null} onPendingChange={onAttachmentPending} />}
               {serverMissing.current && !conflict && <button disabled={device.busy || deviceAction || writerBlocked} onClick={async () => {
                 const copied = { ...current.current!, id: id(), revision: 0, updatedAt: '' };

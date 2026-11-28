@@ -52,3 +52,22 @@ export function withoutEmptyTaskAttrs(node: JSONContent): JSONContent {
   if (node.content) out = { ...out, content: node.content.map(withoutEmptyTaskAttrs) };
   return out;
 }
+
+/** What the editor's JSON must lose before it is saved: empty task owner/due (above) and the
+ * link mark's `title`, which TipTap 3 adds (as null) but the note schema, the server and the
+ * device store do not have. Without this, any note holding a link failed to save. */
+export function savedContent(node: JSONContent): JSONContent {
+  const strip = (n: JSONContent): JSONContent => {
+    let out = n;
+    if (n.marks?.some(m => m.type === 'link' && m.attrs && 'title' in m.attrs)) {
+      out = { ...out, marks: n.marks.map(m => {
+        if (m.type !== 'link' || !m.attrs || !('title' in m.attrs)) return m;
+        const { title: _title, ...attrs } = m.attrs;
+        return { ...m, attrs };
+      }) };
+    }
+    if (n.content) out = { ...out, content: n.content.map(strip) };
+    return out;
+  };
+  return strip(withoutEmptyTaskAttrs(node));
+}

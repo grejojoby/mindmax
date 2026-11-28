@@ -88,8 +88,25 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if len(parts) == 2 {
 		action = parts[1]
 	}
-	if action != "" && action != "favorite" && action != "icon" && action != "view" && action != "move-preview" {
+	if action != "" && action != "favorite" && action != "icon" && action != "view" && action != "move-preview" && action != "backlinks" {
 		fail(w, 404, "Not found.")
+		return
+	}
+	if action == "backlinks" {
+		if r.Method != "GET" {
+			w.Header().Set("Allow", "GET")
+			fail(w, 405, "Method not allowed.")
+			return
+		}
+		if len(r.URL.Query()) != 0 {
+			fail(w, 400, "Unexpected navigation query.")
+			return
+		}
+		if h.pool == nil {
+			unavailable(w)
+			return
+		}
+		h.backlinks(w, r, p, id)
 		return
 	}
 	if action == "move-preview" {
@@ -330,6 +347,43 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 		next = &last
 	}
 	reply(w, 200, map[string]any{"items": items, "nextCursor": next})
+}
+
+// backlinks lists the caller's notes, outside Trash, whose content links to this note with
+// "#note=<id>" (UI refresh 10), most recently edited first, at most 50. Computed on request;
+// there is no stored index.
+func (h *Handler) backlinks(w http.ResponseWriter, r *http.Request, p identity.Principal, id string) {
+	ctx := r.Context()
+	if _, err := loadDetail(ctx, h.pool, p, id); errors.Is(err, pgx.ErrNoRows) {
+		fail(w, 404, "Note not found.")
+		return
+	} else if err != nil {
+		unavailable(w)
+		return
+	}
+	rows, err := h.pool.Query(ctx, `SELECT `+columns+` FROM public.mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND n.id<>$3::uuid
+		AND strpos(lower(n.content::text), '"#note='||$3||'"')>0
+		AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2)
+		ORDER BY n.updated_at DESC, n.id LIMIT 50`, p.UserID, p.WorkspaceID, id)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	defer rows.Close()
+	items := make([]Item, 0)
+	for rows.Next() {
+		item, err := scanItem(rows)
+		if err != nil {
+			unavailable(w)
+			return
+		}
+		items = append(items, item)
+	}
+	if rows.Err() != nil {
+		unavailable(w)
+		return
+	}
+	reply(w, 200, map[string]any{"items": items})
 }
 func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Principal, id, action string, in input) {
 	ctx := r.Context()

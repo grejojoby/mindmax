@@ -91,6 +91,12 @@ export async function navigationPage(query: string, cursor?: string) {
     throw new Error("Invalid navigation response");
   return result;
 }
+/** Notes that link to this one (proposal 10). */
+export async function backlinks(id: string): Promise<NavigationItem[]> {
+  const result = await request("/api/v1/navigation/" + id + "/backlinks");
+  if (!result || typeof result !== "object" || !Array.isArray(result.items) || result.items.length > 50 || !result.items.every(validItem)) throw new Error("Invalid backlinks response");
+  return result.items;
+}
 export async function navigationDetail(id: string) {
   const result = await request("/api/v1/navigation/" + id);
   if (!validDetail(result) || result.item.id !== id)

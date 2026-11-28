@@ -38,7 +38,7 @@ Principles carried from the studies, kept in Mindmax's own calm look:
 | 7 | Note icons | Built (web; server `icon` as navigation metadata, migration 0033; not yet in exports, search results or offline) |
 | 8 | Appearance and tidy Settings | Built (web; A16 fixed: button colour tokens, every visible button measured at 4.5:1 or more in both themes; Settings uses a section list rather than a phone list → detail flow) |
 | 9 | Feedback and Undo toasts | Built (web; Undo after Move to Trash restores the note and puts it back under its parent) |
-| 10 | Links between notes and backlinks | Approved |
+| 10 | Links between notes and backlinks | Built (web; backlinks computed on request, no stored index; also fixed links failing to save because TipTap 3 adds a `title` attribute the schema lacks) |
 | 11 | Editor affordances | Approved |
 | 12 | Tasks as a list | Approved |
 | 13 | Mac window and menus | Approved |

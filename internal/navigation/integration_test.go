@@ -329,6 +329,37 @@ func TestNavigationIntegration(t *testing.T) {
 			}
 		}
 	}
+	// Backlinks (UI refresh 10): own notes outside Trash that link to the note with #note=<id>.
+	linkTo := func(id, target string) {
+		t.Helper()
+		body := `{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"11111111-1111-4111-8111-111111111111"},"content":[{"type":"text","text":"see","marks":[{"type":"link","attrs":{"href":"#note=` + target + `"}}]}]}]}`
+		if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET content=$2 WHERE id=$1`, id, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linker, unrelated := "88888888-8888-4888-8888-888888888881", "88888888-8888-4888-8888-888888888882"
+	create(linker, 0, nil)
+	create(unrelated, 0, nil)
+	linkTo(linker, root)
+	linkTo(trashed, root) // in Trash: not listed
+	linkTo(foreign, root) // another account: not listed
+	linkTo(unrelated, a)  // links elsewhere
+	backlinks := func(id string, account int) []Item {
+		t.Helper()
+		w := request("GET", "/"+id+"/backlinks", "", account)
+		assert(w, 200)
+		var page struct{ Items []Item }
+		if json.Unmarshal(w.Body.Bytes(), &page) != nil {
+			t.Fatal("invalid backlinks")
+		}
+		return page.Items
+	}
+	if got := backlinks(root, 0); len(got) != 1 || got[0].ID != linker {
+		t.Fatalf("backlinks incorrect: %+v", got)
+	}
+	assert(request("GET", "/"+root+"/backlinks", "", 1), 404)
+	assert(request("POST", "/"+root+"/backlinks", "", 0), 405)
+	assert(request("GET", "/"+root+"/backlinks?x=1", "", 0), 400)
 	if _, err = pool.Exec(ctx, `DELETE FROM public.mindmax_sessions WHERE user_id='user0';DELETE FROM public.mindmax_memberships WHERE user_id='user0'`); err != nil {
 		t.Fatal(err)
 	}

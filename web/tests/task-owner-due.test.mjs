@@ -98,3 +98,21 @@ test('exports write owner and due after the task', () => {
   assert.equal(markdown(doc), '- [ ] Only owner (owner: A \\*B\\*)\n- [ ] Parent (due: 2026-12-02)\n  - [ ] Child (owner: Ravi)');
   assert.equal(plainText(doc), 'Only owner (owner: A *B*)\nParent (due: 2026-12-02)\nChild (owner: Ravi)');
 });
+
+test('saved content drops the link title TipTap adds, which the note schema does not have', async () => {
+  const { savedContent } = await import('../src/notes/schema-version.ts');
+  const { Editor } = await import('@tiptap/core');
+  const { buildExtensions } = await import('../src/notes/editor-extensions.ts');
+  const { validateRecord } = await import('../src/offline/device-store.ts');
+  const editor = new Editor({ extensions: buildExtensions(() => crypto.randomUUID()), content: { type: 'doc', content: [{ type: 'paragraph', attrs: { id: crypto.randomUUID() }, content: [{ type: 'text', text: 'Reading list', marks: [{ type: 'link', attrs: { href: '#note=f45531b1-d464-46fe-8cc5-202b9e1866cc' } }] }] }] } });
+  const raw = editor.getJSON();
+  const linkAttrs = json => JSON.stringify(json).match(/"type":"link","attrs":(\{[^}]*\})/)[1];
+  assert.match(linkAttrs(raw), /"title":null/, 'TipTap adds title');
+  const saved = savedContent(raw);
+  assert.doesNotMatch(linkAttrs(saved), /title/);
+  assert.match(linkAttrs(saved), /"href":"#note=f45531b1/);
+  const record = content => ({ note: { id: 'f45531b1-d464-46fe-8cc5-202b9e1866cd', title: 'N', revision: 1, updatedAt: '2026-11-27T00:00:00Z', schemaVersion: 1, content }, dirty: true, pending: null, conflict: null });
+  assert.throws(() => validateRecord(record(JSON.parse(JSON.stringify(raw)))), /unsupported shape/, 'the raw editor JSON is what failed before');
+  assert.doesNotThrow(() => validateRecord(record(JSON.parse(JSON.stringify(saved)))));
+  editor.destroy();
+});

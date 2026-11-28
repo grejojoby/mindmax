@@ -9,3 +9,16 @@ test('internal note links yield the note id; everything else is not one', () => 
   for (const bad of [null, undefined, '', '#note=', '#note=abc', `#note=${id}x`, `x#note=${id}`, `https://a.test/#note=${id}`, '#heading'])
     assert.equal(noteLinkTarget(bad), null, String(bad));
 });
+
+test('[[ and @ open the note link picker; emails do not', async () => {
+  const { matchLinkTrigger, noteHref, linkText } = await import('../src/notes/note-links.ts');
+  assert.deepEqual(matchLinkTrigger('See [[Laun'), { offset: 4, query: 'Laun' });
+  assert.deepEqual(matchLinkTrigger('[['), { offset: 0, query: '' });
+  assert.deepEqual(matchLinkTrigger('Ask @asha'), { offset: 4, query: 'asha' });
+  assert.deepEqual(matchLinkTrigger('@'), { offset: 0, query: '' });
+  assert.equal(matchLinkTrigger('mail me at asha@example'), null);
+  assert.equal(matchLinkTrigger('[[done]] after'), null);
+  assert.equal(matchLinkTrigger('@two words'), null);
+  assert.equal(noteHref('ABCDEF00-0000-4000-8000-000000000001'), '#note=abcdef00-0000-4000-8000-000000000001');
+  assert.equal(linkText('  '), 'Untitled');
+});
