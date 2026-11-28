@@ -162,8 +162,11 @@ just been rerun, every platform is qualified, or the app is production-ready.
   - UI refresh: an [AFFiNE and Notion pattern study](design/affine-reference-study.md), an audit of the running
     app and a ranked [storyboard](design/ui-refresh-storyboard.md) with a [mockup](design/ui-refresh.html)
     (⌘K palette, quiet note header, Home, sidebar, daily journal, shortcuts, icons, appearance) were
-    **approved on 27 November 2026** and are being built in ranked order; the storyboard's build status
-    table says which have landed.
+    **approved on 27 November 2026** and all fourteen proposals are built (web, plus the Mac window and menus);
+    the storyboard's build status table lists each with what was not verified. Server changes: migration 0033
+    (note icons), navigation `hasChildren`, `icon` and `/backlinks`, and `GET /api/v1/meetings`. Also fixed:
+    links failed to save (TipTap's link `title`), and a tab blocked by the device-writer lock now takes over
+    when the other tab closes (A18).
   - Progress is tracked in `tasks/progress-status.json` (`go run ./scripts/progress`), shown on the progress
     dashboard artifact.
 
