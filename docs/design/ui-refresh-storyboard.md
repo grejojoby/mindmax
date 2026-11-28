@@ -33,7 +33,7 @@ Principles carried from the studies, kept in Mindmax's own calm look:
 | 2 | Quiet note header | Built (web; Full width joins the ⋯ menu with 8) |
 | 3 | Home | Built (web; server `GET /api/v1/meetings` for recent meetings; Today's note joins with 5) |
 | 4 | Sidebar refresh | Built (web; server `hasChildren`; drag to nest stays a later stage; Today joins with 5) |
-| 5 | Daily journal | Approved |
+| 5 | Daily journal | Built (web; day notes have IDs derived from account, workspace and date, so two devices write the same note; an existing top-level "Journal" note is reused; the optional template is not built; a day whose note is in Trash must be restored to reuse it) |
 | 6 | Keyboard set and shortcut sheet | Approved |
 | 7 | Note icons | Approved |
 | 8 | Appearance and tidy Settings | Approved |

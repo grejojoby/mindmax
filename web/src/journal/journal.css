@@ -1,0 +1,9 @@
+.week-strip { display: flex; align-items: stretch; gap: 2px; margin: 0 0 16px; padding: 0 4px; overflow-x: auto; }
+.notes-workspace .week-strip button { min-height: 44px; margin: 0; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); font-size: 12px; line-height: 14px; }
+.notes-workspace .week-strip button:hover { background: var(--selection); color: var(--text); filter: none; }
+.notes-workspace .week-day { display: grid; justify-items: center; gap: 1px; flex: 1 0 36px; padding: 4px 2px; }
+.week-date { font-size: 14px; font-weight: 600; color: var(--text); }
+.week-dot { height: 8px; line-height: 8px; color: var(--accent); }
+.notes-workspace .week-day.is-current { background: var(--selection); }
+.week-day.is-today .week-date { color: var(--accent); }
+.notes-workspace .week-step { flex: none; width: 32px; padding: 0; }

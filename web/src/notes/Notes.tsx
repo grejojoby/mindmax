@@ -59,6 +59,9 @@ import { NoteProject } from "../projects/NoteProject";
 import "../projects/projects.css";
 import { LoadBoundary } from "./LoadBoundary";
 import { Icon } from "../ui/icons";
+import { WeekStrip } from "../journal/WeekStrip";
+import { dayId, dayKey, journalId, journalTitle, titleDay } from "../journal/journal.ts";
+import { navigationDetail } from "./navigation-api";
 import { navigationMutation, type NavigationItem } from "./navigation-api";
 import type { RowAction } from "./navigation";
 import { Home } from "../home/Home";
@@ -612,6 +615,7 @@ export function Notes({
         setStatus(profile ? (dirty.current ? "Saved on device · Unsent" : "Saved to server · On device") : dirty.current ? "Unsaved changes" : "Saved to server");
         setVersion((v) => v + 1);
         setNavigationRevision(v => v + 1);
+        if (payload.expectedRevision === 0 && dayParents.current.has(n.id)) void placeDay(n.id, dayParents.current.get(n.id)!);
         if (payload.expectedRevision === 0) {
           void recordView(n.id)
             .then(() => { if (mounted.current) setNavigationRevision(v => v + 1); })
@@ -1185,6 +1189,86 @@ export function Notes({
     pendingRow.current = { id: item.id, action };
     await open(item);
   }
+  // Daily journal (frame 5): one note per day under a Journal note, made only once you type in it.
+  const dayParents = useRef(new Map<string, string>());
+  // The Journal note: the derived one if it exists, else a top-level note already titled "Journal", else a new one.
+  async function journalParent(derived: string): Promise<string | null> {
+    try { await request("/api/v1/notes/" + derived); return derived; } catch (e: any) { if (e?.status !== 404) throw e; }
+    let cursor: string | undefined;
+    for (let pages = 0; pages < 20; pages++) {
+      const page = await navigationPage("parentId=root", cursor);
+      const found = page.items.find(item => item.title.trim() === "Journal");
+      if (found) return found.id;
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    return null;
+  }
+  async function placeDay(noteID: string, derivedParent: string) {
+    try {
+      const existing = await journalParent(derivedParent);
+      const parentID = existing ?? derivedParent;
+      if (!existing) try {
+        await request("/api/v1/notes/" + parentID, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", 'X-Mindmax-User': userId, 'X-Mindmax-Workspace': workspaceId },
+          body: JSON.stringify({ mutationId: id(), expectedRevision: 0, title: "Journal", schemaVersion: 1, content: { type: "doc", content: [{ type: "paragraph", attrs: { id: id() } }] } }),
+        });
+      } catch (e: any) { if (e?.status !== 409) return; /* 409: made meanwhile on another device */ }
+      const detail = await navigationDetail(noteID);
+      if (detail.item.parentId === parentID) return;
+      await navigationMutation(noteID, "", "PATCH", { expectedParentId: detail.item.parentId, parentId: parentID });
+      dayParents.current.delete(noteID);
+      if (mounted.current) setNavigationRevision(v => v + 1);
+    } catch { /* placement is retried the next time the day is opened online */ }
+  }
+  async function openDay(key = dayKey(new Date())) {
+    const [noteID, parentID] = await Promise.all([dayId(userId, workspaceId, key), journalId(userId, workspaceId)]);
+    setArea("notes"); setDrawer(false);
+    if (current.current?.id === noteID) { editor?.commands.focus("end"); return; }
+    if (localMode || remoteBlocked) {
+      if (device.records.some(r => r.note.id === noteID)) { focusAfterOpen.current = "body"; void openDevice(noteID); return; }
+    } else {
+      try {
+        await request("/api/v1/notes/" + noteID);
+        focusAfterOpen.current = "body";
+        await open({ id: noteID, title: "", revision: 0, updatedAt: "" });
+        void placeDay(noteID, parentID);
+        return;
+      } catch (e: any) {
+        if (e?.status === 401) { await pauseIdentity(); return; }
+        if (e?.status !== 404) { setError("Could not open today's note. Check the connection and try again."); return; }
+      }
+    }
+    // Not written yet: open an empty, unsaved day. The first edit saves it; the first save files it under Journal.
+    if (!allow()) return;
+    openGeneration.current++;
+    manualSave.current = false;
+    dayParents.current.set(noteID, parentID);
+    focusAfterOpen.current = "body";
+    install({ ...blank(), id: noteID, title: journalTitle(key) }, false, false);
+    setStatus("");
+    setError("");
+  }
+  const weekHasNotes = useCallback(async (keys: string[]) => {
+    const ids = await Promise.all(keys.map(k => dayId(userId, workspaceId, k)));
+    const found = new Set<string>();
+    const local = new Set(recordsRef.current.map(r => r.note.id));
+    await Promise.all(ids.map(async (noteID, i) => {
+      if (local.has(noteID)) { found.add(keys[i]); return; }
+      if (localMode) return;
+      try { await navigationDetail(noteID); found.add(keys[i]); } catch { /* no note that day */ }
+    }));
+    return found;
+  }, [userId, workspaceId, localMode]);
+  const [journalDay, setJournalDay] = useState<string | null>(null);
+  useEffect(() => {
+    const day = note ? titleDay(note.title) : null;
+    if (!note || !day) { setJournalDay(null); return; }
+    let live = true;
+    void dayId(userId, workspaceId, day).then(expected => { if (live) setJournalDay(expected === note.id ? day : null); });
+    return () => { live = false; };
+  }, [note?.id, note?.title, userId, workspaceId]);
   const goHome = () => {
     if (note && !allow()) return;
     if (note) { openGeneration.current++; clearNote(); }
@@ -1195,6 +1279,7 @@ export function Notes({
   const editBlocked = writerBlocked || deviceAction || pending || syncBusy || accountLocked;
   const paletteCommands: Command[] = [
     { id: "new-note", label: "New note", keywords: "create page add", disabled: editBlocked, run: () => { focusAfterOpen.current = "title"; setArea("notes"); create(); } },
+    { id: "today", label: "Today's note", keywords: "journal daily diary", disabled: editBlocked, run: () => void openDay() },
     { id: "go-home", label: "Go to Home", keywords: "start dashboard", run: goHome },
     { id: "new-meeting", label: "New meeting", keywords: "record call", disabled: localMode || meetingStarting || editBlocked, run: () => void newMeeting() },
     { id: "go-tasks", label: "Go to Tasks", keywords: "todo checklist", disabled: remoteBlocked && !deviceTasksReady, run: () => showArea("tasks") },
@@ -1204,7 +1289,7 @@ export function Notes({
     { id: "open-trash", label: "Open Trash", keywords: "deleted restore", disabled: remoteBlocked, run: () => showRecovery("trash") },
     { id: "import", label: "Import notes", keywords: "markdown notion zip", disabled: remoteBlocked, run: openImport },
   ];
-  const paletteSuggested = paletteCommands.filter(c => c.id === "new-note" || c.id === "new-meeting");
+  const paletteSuggested = paletteCommands.filter(c => c.id === "new-note" || c.id === "today" || c.id === "new-meeting");
   return (
     <div className={"notes-workspace" + (sidebarHidden ? " sidebar-hidden" : "")} onKeyDown={(event) => { if (event.key === "Escape" && drawer) { setDrawer(false); menuButton.current?.focus(); } }}>
       <aside
@@ -1223,6 +1308,7 @@ export function Notes({
         </button>
         <div className="notes-links">
           <button type="button" className="notes-link" aria-current={area === "notes" && !note ? "page" : undefined} onClick={goHome}><Icon name="home" />Home</button>
+          <button type="button" className="notes-link" aria-current={area === "notes" && !!journalDay && journalDay === dayKey(new Date()) ? "page" : undefined} disabled={editBlocked} onClick={() => void openDay()}><Icon name="today" />Today</button>
           <button type="button" className="notes-link" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}><Icon name="tasks" />Tasks</button>
           <button type="button" className="notes-link" aria-current={area === "shared" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("shared")}><Icon name="shared" />Shared with me</button>
           <button type="button" className="notes-link" aria-current={area === "agent" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("agent")}><Icon name="agent" />Agent</button>
@@ -1394,7 +1480,7 @@ export function Notes({
           {!note ? (
             <Home user={user} offline={localMode} refresh={navigationRevision} loadRecents={loadRecents} loadTasks={loadHomeTasks} toggleTask={toggleHomeTask}
               loadMeetings={localMode ? undefined : loadHomeMeetings} openNote={id => meetingHost.openNote(id)} createNote={() => { focusAfterOpen.current = "title"; create(); }}
-              importNotes={openImport} canCreate={!editBlocked} />
+              importNotes={openImport} canCreate={!editBlocked} today={{ label: "Today's note", open: () => void openDay() }} />
           ) : (
             <>
               {conflict ? (
@@ -1417,6 +1503,7 @@ export function Notes({
                 </section>
               ) : (
                 <>
+                  {journalDay && <WeekStrip day={journalDay} refresh={`${navigationRevision}:${note.revision}`} hasNote={weekHasNotes} openDay={key => void openDay(key)} />}
                   <textarea
                     ref={titleField}
                     rows={1}
