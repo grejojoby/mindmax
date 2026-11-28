@@ -64,6 +64,11 @@ import { IconPicker } from "../icons/IconPicker";
 import { Toasts } from "../ui/Toasts";
 import { NoteLinkMenu, type LinkCandidate } from "./NoteLinkMenu";
 import { Backlinks } from "./Backlinks";
+import { FormatBubble } from "../editor/FormatBubble";
+import { BlockGutter } from "../editor/BlockGutter";
+import { SubNotes } from "../editor/SubNotes";
+import { focusEnd } from "../editor/block-ops.ts";
+import "../editor/editor-ui.css";
 import { toasts } from "../ui/toast.ts";
 import { prepareRecovery, sendRecovery } from "./recovery-api";
 import { dayId, dayKey, journalId, journalTitle, titleDay } from "../journal/journal.ts";
@@ -1332,6 +1337,14 @@ export function Notes({
       return { id: data.note.id, title: data.note.title };
     } catch { setError("Could not create the note to link. Check the connection and try again."); return null; }
   };
+  const editorWrap = useRef<HTMLDivElement>(null);
+  const requestLink = () => {
+    const url = window.prompt("Link URL (http, https, mailto, tel or relative)");
+    if (!url) return null;
+    if (safeLink(url)) return url;
+    setError("Enter a safe link: http, https, mailto, tel, or a relative address.");
+    return null;
+  };
   const editBlocked = writerBlocked || deviceAction || pending || syncBusy || accountLocked;
   const paletteCommands: Command[] = [
     { id: "new-note", label: "New note", keywords: "create page add", shortcut: shortcutLabel("new-note", isMac()), disabled: editBlocked, run: () => { focusAfterOpen.current = "title"; setArea("notes"); create(); } },
@@ -1676,17 +1689,18 @@ export function Notes({
                     }}
                   />
                   {lastEditedBy && <p className="notes-edited-by">Last edited by {lastEditedBy}</p>}
-                  <EditorContent editor={editor} className="notes-editor" data-empty={editor?.isEmpty ? "true" : "false"} onClick={followNoteLink} />
+                  <div className="notes-editor-wrap" ref={editorWrap}>
+                    <EditorContent editor={editor} className="notes-editor" data-empty={editor?.isEmpty ? "true" : "false"} onClick={followNoteLink} />
+                    <BlockGutter editor={editor} wrap={editorWrap} mac={mac} />
+                  </div>
+                  <div className="notes-editor-tail" aria-hidden="true" onMouseDown={e => { if (editor?.isEditable) { e.preventDefault(); if (focusEnd(editor)) editor.commands.focus(); } }} />
+                  <FormatBubble editor={editor} requestLink={requestLink} />
                   <NoteLinkMenu editor={editor} find={findLinkTargets} createNote={localMode || remoteBlocked ? undefined : createLinkedNote} currentId={note.id} />
-                  <SlashMenu editor={editor} requestLink={() => {
-                    const url = window.prompt("Link URL (http, https, mailto, tel or relative)");
-                    if (!url) return null;
-                    if (safeLink(url)) return url;
-                    setError("Enter a safe link: http, https, mailto, tel, or a relative address.");
-                    return null;
-                  }} />
+                  <SlashMenu editor={editor} requestLink={requestLink} />
                 </>
               )}
+              {!conflict && !remoteBlocked && !serverMissing.current && note.revision > 0 && <SubNotes noteId={note.id} refresh={navigationRevision} open={item => void open(item)}
+                add={editBlocked || localMode ? undefined : () => void createChild({ id: note.id, title: note.title, revision: note.revision, updatedAt: note.updatedAt, parentId: null, favorite: false })} />}
               {!conflict && !remoteBlocked && !serverMissing.current && note.revision > 0 && <Backlinks noteId={note.id} refresh={navigationRevision} open={item => void open(item)} />}
               {!remoteBlocked && !serverMissing.current && <Attachments key={`${note.id}:${attachmentRefresh}`} noteId={note.revision > 0 ? note.id : null} onPendingChange={onAttachmentPending} />}
               {serverMissing.current && !conflict && <button disabled={device.busy || deviceAction || writerBlocked} onClick={async () => {

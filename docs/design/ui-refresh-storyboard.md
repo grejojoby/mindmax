@@ -39,7 +39,7 @@ Principles carried from the studies, kept in Mindmax's own calm look:
 | 8 | Appearance and tidy Settings | Built (web; A16 fixed: button colour tokens, every visible button measured at 4.5:1 or more in both themes; Settings uses a section list rather than a phone list → detail flow) |
 | 9 | Feedback and Undo toasts | Built (web; Undo after Move to Trash restores the note and puts it back under its parent) |
 | 10 | Links between notes and backlinks | Built (web; backlinks computed on request, no stored index; also fixed links failing to save because TipTap 3 adds a `title` attribute the schema lacks) |
-| 11 | Editor affordances | Approved |
+| 11 | Editor affordances | Built (web): selection bubble with ⌥F10 (UI1.1), block handle menu with ⌥⇧↑/↓ and no drag (UI1.2), ＋ insert that opens the slash menu (UI1.3), sub-notes at the end of the page, click below to keep typing. UI1.1–UI1.3 stay open: their Hindi IME, real phone, screen-reader and save/reload evidence is not recorded, and they are not in `tasks/todo.md`, so `tasks/progress-status.json` has no entry for them |
 | 12 | Tasks as a list | Approved |
 | 13 | Mac window and menus | Approved |
 | 14 | Phone bottom bar | Approved |
