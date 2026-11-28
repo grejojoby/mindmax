@@ -11,6 +11,7 @@ const paths: Record<string, string> = {
   sidebar: 'M2.5 3h11v10h-11zM6 3v10',
   search: 'M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM10.3 10.3 13.5 13.5',
   plus: 'M8 3v10M3 8h10',
+  page: 'M4 2.5h5.5L12 5v8.5H4zM9.5 2.5V5H12',
 };
 export function Icon({ name }: { name: keyof typeof paths | string }) {
   return <svg className="ui-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={paths[name] ?? ''} /></svg>;

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { segments } from '../search/api.ts';
 import { relativeTime } from '../notes/time.ts';
 import { flatRows, moveActive, paletteGroups, titleSegments, type Command, type PaletteNote, type Row } from './palette.ts';
+import { Icon } from '../ui/icons';
 import './palette.css';
 
 /** ⌘K palette (docs/design/ui-refresh-storyboard.md, frame 1): find a note, create one, or run a command. */
@@ -106,7 +107,7 @@ export function CommandPalette({ open, onClose, offline, loadRecents, runSearch,
             return <div key={row.key} id={`${listId}-${i}`} role="option" aria-selected={i === active} className={'palette-row' + (i === active ? ' active' : '')}
               onMouseMove={() => { if (i !== active) setActive(i); }} onMouseDown={e => e.preventDefault()} onClick={() => choose(row)}>
               {row.kind === 'note' ? <>
-                <span className="palette-icon" aria-hidden="true">{row.note.icon || '▢'}</span>
+                <span className="palette-icon" aria-hidden="true">{row.note.icon || <Icon name="page" />}</span>
                 <span className="palette-text">
                   <span className="palette-title">{titleSegments(row.note.title || 'Untitled', q).map((s, k) => s.hit ? <b key={k}>{s.text}</b> : <span key={k}>{s.text}</span>)}
                     {row.note.ownerName && <span className="palette-meta"> · shared by {row.note.ownerName}</span>}</span>

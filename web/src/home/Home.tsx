@@ -52,7 +52,7 @@ export function Home({ user, offline, loadRecents, loadTasks, toggleTask, loadMe
       <h2 id="home-continue">Continue</h2>
       <ul className="home-cards">
         {recents.map(n => <li key={n.id}><button type="button" className="home-card" onClick={() => openNote(n.id)}>
-          <span className="home-card-icon" aria-hidden="true">{n.icon || '▢'}</span>
+          {n.icon && <span className="home-card-icon" aria-hidden="true">{n.icon}</span>}
           <span className="home-card-title">{n.title || 'Untitled'}</span>
           {n.updatedAt && <span className="home-card-meta">Edited {relativeTime(n.updatedAt)}</span>}
         </button></li>)}

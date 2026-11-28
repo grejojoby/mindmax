@@ -14,7 +14,7 @@ export function SubNotes({ noteId, refresh, open, add }: { noteId: string; refre
   return <section className="sub-notes" aria-labelledby="sub-notes-title">
     <h2 id="sub-notes-title">Sub-notes{items.length ? ` · ${items.length}` : ''}</h2>
     <ul>{items.map(item => <li key={item.id}><button type="button" onClick={() => open(item)}>
-      <span className="nav-icon" aria-hidden="true">{item.icon || '▢'}</span>{item.title || 'Untitled'}
+      {item.icon && <span className="nav-icon" aria-hidden="true">{item.icon}</span>}{item.title || 'Untitled'}
     </button></li>)}</ul>
     {add && <button type="button" className="sub-notes-add" onClick={add}>＋ Add sub-note</button>}
   </section>;

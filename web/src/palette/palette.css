@@ -24,3 +24,4 @@
   .palette-row { min-height: 44px; }
   .palette-footer { display: none; }
 }
+.palette-icon .ui-icon { margin: 0 auto; }

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { menuPosition } from './slash-commands';
 import { linkText, matchLinkTrigger, noteHref } from './note-links.ts';
+import { Icon } from '../ui/icons';
 import './slash-menu.css';
 
 type Match = { from: number; to: number; query: string };
@@ -133,7 +134,7 @@ export function NoteLinkMenu({ editor, find, createNote, currentId }: {
       <div id={listId} role="listbox" aria-label="Notes to link" className="slash-menu-list">
         {options.map((option, i) => <div key={option.kind === 'note' ? option.note.id : 'create'} id={`${listId}-${i}`} role="option" aria-selected={i === selected} className="slash-menu-option"
           onPointerDown={event => event.preventDefault()} onMouseEnter={() => { index.current = i; setSelected(i); }} onClick={() => void choose(option)}>
-          <span className="slash-command-icon" aria-hidden="true">{option.kind === 'note' ? option.note.icon || '▢' : '＋'}</span>
+          <span className="slash-command-icon" aria-hidden="true">{option.kind === 'note' ? option.note.icon || <Icon name="page" /> : '＋'}</span>
           <strong>{option.kind === 'note' ? option.note.title || 'Untitled' : `New “${option.title}” note`}</strong>
         </div>)}
       </div>
