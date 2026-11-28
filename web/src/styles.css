@@ -13,6 +13,10 @@
   --divider: #dddcd6;
   --selection: #e6e5df;
   --icon-surface: #eeede7;
+  /* Filled buttons and errors (A16: labels reach 4.5:1 in both themes). */
+  --button: #41647b; --on-button: #ffffff;
+  --danger: var(--danger);
+  --note-font: inherit;
 }
 
 * { box-sizing: border-box; }
@@ -52,7 +56,7 @@ h2 { font-size: 16px; line-height: 1.5; font-weight: 600; }
 .status-symbol.ready { color: var(--accent); }
 .status-title { font-size: 14px; font-weight: 500; }
 .status-description { margin-top: 4px; max-width: 480px; font-size: 14px; color: var(--secondary); }
-button { min-height: 44px; max-width: 100%; margin-top: 24px; padding: 8px 16px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; font-size: 14px; font-weight: 500; }
+button { min-height: 44px; max-width: 100%; margin-top: 24px; padding: 8px 16px; border: 1px solid var(--button); border-radius: 6px; background: var(--button); color: var(--on-button); cursor: pointer; font-size: 14px; font-weight: 500; }
 button:hover:not([aria-disabled="true"]) { filter: brightness(0.9); }
 button[aria-disabled="true"] { cursor: wait; opacity: 0.7; }
 .next-section { padding: 32px 0 48px; }
@@ -74,8 +78,9 @@ footer { padding-bottom: 32px; color: var(--secondary); font-size: 12px; }
   .next-section { padding: 24px 0 40px; }
 }
 
+/* Dark theme: follows the device unless Settings ▸ Appearance chose Light or Dark (data-theme on <html>). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme=light]) {
     color-scheme: dark;
     color: #e8e7e1;
     background: #202222;
@@ -87,9 +92,31 @@ footer { padding-bottom: 32px; color: var(--secondary); font-size: 12px; }
     --divider: #444846;
     --selection: #363a37;
     --icon-surface: #303330;
+    --button: #3f6680; --on-button: #ffffff;
+    --danger: #ffaaaa;
   }
-  button { color: #202222; }
 }
+:root[data-theme=dark] {
+    color-scheme: dark;
+    color: #e8e7e1;
+    background: #202222;
+    --canvas: #202222;
+    --navigation: #282a29;
+    --text: #e8e7e1;
+    --secondary: #b2b5b3;
+    --accent: #8cb2cb;
+    --divider: #444846;
+    --selection: #363a37;
+    --icon-surface: #303330;
+    --button: #3f6680; --on-button: #ffffff;
+    --danger: #ffaaaa;
+}
+:root[data-theme=light] { color-scheme: light; }
+/* Note text font and size (Appearance). */
+:root[data-font=serif] { --note-font: ui-serif, "New York", Georgia, "Noto Serif Devanagari", serif; }
+:root[data-font=mono] { --note-font: ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono", monospace; }
+.notes-page .tiptap, .notes-workspace .notes-title { font-family: var(--note-font); }
+:root[data-size=small] .notes-page .tiptap { font-size: 15px; line-height: 22px; }
 form { min-width: 0; max-width: 480px; margin-top: 32px; }
 label { display: block; margin-top: 18px; font-size: 14px; font-weight: 600; }
 input { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top: 6px; padding: 10px 12px; border: 1px solid #aeb3af; border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; }
@@ -97,7 +124,7 @@ input { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top:
 .password-field input { flex: 1; }
 .show-password { flex: 0 0 auto; margin-top: 6px; background: transparent; color: var(--accent); }
 .hint { margin-top: 5px; color: var(--secondary); font-size: 13px; }
-.error { margin-top: 20px; color: #a43535; overflow-wrap: anywhere; }
+.error { margin-top: 20px; overflow-wrap: anywhere; }
 .field-error { margin-top: 8px; font-size: 14px; }
 .account-list { margin-top: 32px; max-width: 480px; }
 .account-list p { padding: 14px 0; border-bottom: 1px solid var(--divider); overflow-wrap: anywhere; }
@@ -106,7 +133,7 @@ input { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top:
 button:disabled { opacity: .65; cursor: wait; }
 footer { padding-top: 64px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-@media (prefers-color-scheme: dark) { .show-password, .secondary-button { color: var(--accent); } .error { color: #ffaaaa; } }
+.error { color: var(--danger); }
 .notes-workspace {
   display: flex;
   min-height: 100vh;
@@ -120,6 +147,11 @@ footer { padding-top: 64px; }
   cursor: pointer;
 }
 .notes-workspace input { background: var(--canvas); color: var(--text); }
+/* A16: plain buttons in the workspace are quiet and readable in both themes; filled ones use .primary. */
+/* :where keeps this at the weight of one class, so every context rule (.notes-account button, .ag-chip button…) still wins. */
+.notes-workspace :where(button:not([class])) { background: var(--canvas); border: 1px solid var(--divider); color: var(--text); }
+.notes-workspace :where(button:not([class]):hover:not(:disabled)) { background: var(--selection); filter: none; }
+.notes-workspace .full-width.notes-page { max-width: none; }
 .notes-sidebar {
   width: 270px;
   flex: none;
@@ -236,7 +268,7 @@ footer { padding-top: 64px; }
 .notes-status { color: var(--secondary); font-size: 13px; white-space: nowrap; padding: 0 4px; }
 .notes-status:empty { display: none; }
 .notes-workspace .notes-status button { min-height: 0; padding: 0 2px; border: 0; background: none; color: var(--accent); font-size: 13px; text-decoration: underline; }
-.notes-workspace .notes-status .notes-status-attention { color: #a43535; text-decoration: none; font-weight: 600; }
+.notes-workspace .notes-status .notes-status-attention { color: var(--danger); text-decoration: none; font-weight: 600; }
 .menu-extra .note-project-move { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; }
 .menu-extra .note-project-move select { flex: 1; min-width: 0; }
 .notes-workspace .navigation-dialog button { min-height: 44px; background: var(--canvas); border: 1px solid var(--divider); border-radius: 5px; padding: 8px; }

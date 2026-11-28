@@ -5,7 +5,7 @@
 .mt .mt-hint { color: var(--secondary); font-size: 14px; }
 .mt .mt-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .mt button, .mt a.mt-button { min-height: 44px; margin: 0; padding: 8px 16px; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
-.mt button.primary { background: var(--accent); border: 1px solid var(--accent); color: #fff; }
+.mt button.primary { background: var(--button); border: 1px solid var(--button); color: var(--on-button); }
 .mt button.secondary, .mt a.mt-button { background: var(--canvas); border: 1px solid var(--divider); color: var(--text); }
 .mt button:disabled { opacity: .55; cursor: not-allowed; }
 .mt label { display: block; margin: 16px 0 4px; font-size: 14px; font-weight: 500; }

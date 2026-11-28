@@ -67,6 +67,8 @@ import { navigationMutation, type NavigationItem } from "./navigation-api";
 import type { RowAction } from "./navigation";
 import { Home } from "../home/Home";
 import { StartSettings } from "../home/StartSettings";
+import { AppearanceSettings } from "../appearance/AppearanceSettings";
+import { readAppearance, readFullWidth, saveAppearance, toggleFullWidth, toggledTheme, FULL_WIDTH_KEY } from "../appearance/appearance.ts";
 import { lastNoteKey, readStartOn, startKey } from "../home/home-logic.ts";
 import { CommandPalette } from "../palette/CommandPalette";
 import { type Command, type PaletteNote } from "../palette/palette.ts";
@@ -434,6 +436,13 @@ export function Notes({
   }, [profile, device.busy, device.error]);
   const menuButton = useRef<HTMLButtonElement>(null);
   const focusAfterOpen = useRef<"title" | "body" | null>(null);
+  // Full width per note, on this device (frame 2's ⋯ menu).
+  const [fullWidth, setFullWidth] = useState<Set<string>>(() => readFullWidth());
+  const flipFullWidth = (noteID: string) => setFullWidth(old => {
+    const next = toggleFullWidth(old, noteID);
+    try { localStorage.setItem(FULL_WIDTH_KEY, JSON.stringify([...next])); } catch { /* per-device convenience */ }
+    return next;
+  });
   // ⌘[ / ⌘] move through the notes opened in this tab (frame 6).
   const history = useRef<NoteHistory>({ stack: [], index: -1 });
   const historyStep = useRef(false);
@@ -1096,9 +1105,11 @@ export function Notes({
     : savedFlash ? "Saved" : ""}</span>;
   const download = (format: ExportFormat) => { if (note) void (format === "json" ? Promise.resolve(undefined) : lookupMeetings(note)).then(meetings => downloadNote(note, format, meetings)); };
   const saved = !!note && note.revision > 0;
+  const fullOn = !!note && fullWidth.has(note.id);
   const noteMenu: MenuItem[] = [
     { label: "Add meeting", onSelect: addMeeting, disabled: localMode || !saved || remoteBlocked },
     { label: "Ask agent", onSelect: () => { if (note) { setAgentContext({ id: note.id, title: note.title }); showArea("agent"); } }, disabled: localMode || !saved || remoteBlocked },
+    { label: fullOn ? "Normal width" : "Full width", onSelect: () => { if (note) flipFullWidth(note.id); } },
     { label: "History", onSelect: () => showRecovery("history"), disabled: !saved || remoteBlocked || serverMissing.current },
     { label: "Download Markdown", onSelect: () => download("markdown"), separatorBefore: true },
     { label: "Download text", onSelect: () => download("text") },
@@ -1278,6 +1289,10 @@ export function Notes({
     { id: "today", label: "Today's note", keywords: "journal daily diary", shortcut: shortcutLabel("today", isMac()), disabled: editBlocked, run: () => void openDay() },
     { id: "go-home", label: "Go to Home", keywords: "start dashboard", shortcut: shortcutLabel("home", isMac()), run: goHome },
     { id: "toggle-sidebar", label: "Show or hide the sidebar", keywords: "panel navigation", shortcut: shortcutLabel("sidebar", isMac()), run: () => { if (narrow()) setDrawer(d => !d); else setSidebarHidden(!sidebarHidden); } },
+    { id: "theme-dark", label: "Change theme to Dark", keywords: "appearance night", run: () => setTheme("dark") },
+    { id: "theme-light", label: "Change theme to Light", keywords: "appearance day", run: () => setTheme("light") },
+    { id: "theme-system", label: "Change theme to System", keywords: "appearance auto", run: () => setTheme("system") },
+    { id: "full-width", label: note && fullWidth.has(note.id) ? "Use normal width for this note" : "Full width for this note", keywords: "wide layout", disabled: !note, run: () => { if (note) flipFullWidth(note.id); } },
     { id: "shortcuts", label: "Keyboard shortcuts", keywords: "keys help hotkeys", shortcut: shortcutLabel("shortcuts", isMac()), run: () => setSheetOpen(true) },
     { id: "new-meeting", label: "New meeting", keywords: "record call", disabled: localMode || meetingStarting || editBlocked, run: () => void newMeeting() },
     { id: "go-tasks", label: "Go to Tasks", keywords: "todo checklist", disabled: remoteBlocked && !deviceTasksReady, run: () => showArea("tasks") },
@@ -1287,6 +1302,9 @@ export function Notes({
     { id: "open-trash", label: "Open Trash", keywords: "deleted restore", disabled: remoteBlocked, run: () => showRecovery("trash") },
     { id: "import", label: "Import notes", keywords: "markdown notion zip", disabled: remoteBlocked, run: openImport },
   ];
+  const settingsSections: [string, string][] = [["settings-general", "General"], ["settings-appearance", "Appearance"], ["settings-projects", "Projects"], ["settings-ai", "AI"], ["settings-import", "Import and export"], ["settings-gitsync", "Git sync"], ...(admin ? [["settings-people", "People"] as [string, string]] : [])];
+  const flipTheme = () => saveAppearance(toggledTheme(readAppearance(), typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches));
+  const setTheme = (theme: "system" | "light" | "dark") => saveAppearance({ ...readAppearance(), theme });
   const mac = isMac();
   const [sheetOpen, setSheetOpen] = useState(false);
   const step = (delta: -1 | 1) => {
@@ -1304,6 +1322,7 @@ export function Notes({
     sidebar: () => { if (narrow()) setDrawer(d => !d); else setSidebarHidden(!sidebarHidden); },
     save: () => { if (current.current) void save(true).then(() => { if (current.current && !dirty.current && !pendingPayload.current) setSavedFlash(true); }); },
     shortcuts: () => setSheetOpen(o => !o),
+    theme: flipTheme,
     back: () => step(-1),
     forward: () => step(1),
     home: goHome,
@@ -1399,8 +1418,28 @@ export function Notes({
           <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={toggleMenu}>☰</button>
           <span>Settings</span>
         </header>
-        <main tabIndex={-1} className="notes-page meetings-page">
-          <LoadBoundary what="Settings"><Suspense fallback={<p role="status">Loading settings…</p>}><StartSettings userId={userId} workspaceId={workspaceId} /><ProjectsSettings offline={localMode} local={localMode ? localProjects : undefined} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} projects={projectChoices} onFinished={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} />{admin && <PeopleSettings offline={localMode} />}</Suspense></LoadBoundary>
+        <main tabIndex={-1} className="notes-page meetings-page settings-page">
+          <h1 className="settings-title">Settings</h1>
+          <div className="settings-layout">
+            <nav className="settings-nav" aria-label="Settings sections">
+              {settingsSections.map(([sid, label]) => <button key={sid} type="button" onClick={() => {
+                const el = document.getElementById(sid);
+                el?.scrollIntoView?.({ block: "start" });
+                el?.querySelector<HTMLElement>("h1, h2")?.focus?.({ preventScroll: true });
+              }}>{label}</button>)}
+            </nav>
+            <div className="settings-content">
+              <LoadBoundary what="Settings"><Suspense fallback={<p role="status">Loading settings…</p>}>
+                <section id="settings-general"><StartSettings userId={userId} workspaceId={workspaceId} /></section>
+                <section id="settings-appearance"><AppearanceSettings /></section>
+                <section id="settings-projects"><ProjectsSettings offline={localMode} local={localMode ? localProjects : undefined} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /></section>
+                <section id="settings-ai"><AiSettings api={settingsApi} /></section>
+                <section id="settings-import"><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} projects={projectChoices} onFinished={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><ExportSettings offline={localMode} /></section>
+                <section id="settings-gitsync"><GitSyncSettings offline={localMode} /></section>
+                {admin && <section id="settings-people"><PeopleSettings offline={localMode} /></section>}
+              </Suspense></LoadBoundary>
+            </div>
+          </div>
         </main>
       </section>}
       {tasksVisited && <section className="notes-main" hidden={area !== "tasks"} aria-label="Tasks">
@@ -1493,7 +1532,7 @@ export function Notes({
                 {projectChoices.filter(p => !p.archived).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </label></div>}
-        <main id="workspace" tabIndex={-1} className="notes-page">
+        <main id="workspace" tabIndex={-1} className={"notes-page" + (note && fullWidth.has(note.id) ? " full-width" : "")}>
           {writerBlocked && <div role="alert"><p>{writer.unsupported ? 'This browser cannot coordinate device saving. Device editing is unavailable. Download your open note.' : writer.checking ? 'Checking device writer…' : 'This workspace is open elsewhere. Close the other tab before editing device notes.'}</p><button onClick={writer.retry} disabled={writer.checking}>Retry device access</button></div>}
           {!profile && writer.unsupported && <p role="status">Device saving is unavailable in this browser. Online editing remains available.</p>}
           {(accountLocked || (sessionPaused && expired.current)) && !localMode && <button onClick={() => void reconnect()} disabled={deviceAction || syncBusy}>{accountLocked ? 'Sign in to continue' : 'Retry connection'}</button>}

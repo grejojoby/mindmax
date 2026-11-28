@@ -24,6 +24,6 @@
 .ag-history ul { list-style: none; padding: 0; }
 .ag-history li { padding: 4px 0; }
 .ag button.primary, .ag button.secondary { min-height: 40px; padding: 0 14px; border-radius: 6px; font: inherit; font-size: 14px; cursor: pointer; }
-.ag button.primary { background: var(--accent); border: 1px solid var(--accent); color: #fff; }
+.ag button.primary { background: var(--button); border: 1px solid var(--button); color: var(--on-button); }
 .ag button.secondary { background: var(--canvas); border: 1px solid var(--divider); color: var(--text); }
 .ag button:disabled { opacity: .55; cursor: default; }

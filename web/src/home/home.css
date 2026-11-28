@@ -20,13 +20,12 @@
 .home-task-text { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .notes-workspace .home-task-source { min-height: 28px; padding: 2px 6px; border: 0; background: none; color: var(--secondary); font-size: 13px; }
 .notes-workspace .home-task-source:hover { color: var(--text); background: var(--selection); filter: none; }
-.home-overdue { color: #a43535; font-size: 12px; font-weight: 600; }
-.home-error { color: #a43535; font-size: 13px; margin-top: 8px; }
+.home-overdue { color: var(--danger); font-size: 12px; font-weight: 600; }
+.home-error { color: var(--danger); font-size: 13px; margin-top: 8px; }
 .notes-workspace .home-list button { display: grid; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
 .notes-workspace .home-list button:hover { background: var(--selection); filter: none; }
 @media (max-width: 700px) { .home-cards li { max-width: none; flex-basis: 100%; } .home-card { min-height: 0; } }
 @media (pointer: coarse) { .home-tasks li { min-height: 44px; } .home-tasks label, .home-tasks input[type=checkbox] { width: 22px; height: 22px; } }
-@media (prefers-color-scheme: dark) { .home-overdue, .home-error { color: #ffaaaa; } }
 .notes-workspace .notes-brand { display: flex; align-items: center; gap: 4px; width: max-content; min-height: 32px; padding: 2px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 18px; line-height: 24px; font-weight: 600; text-align: left; }
 .notes-workspace .notes-brand:hover { background: var(--selection); filter: none; }
 .settings-section { margin: 0 0 40px; }
@@ -34,3 +33,26 @@
 .settings-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; font-weight: 400; }
 .settings-field select { min-height: 36px; padding: 4px 8px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; }
 .settings-hint { color: var(--secondary); font-size: 13px; margin-top: 4px; }
+.settings-choice { margin: 12px 0 0; padding: 0; border: 0; }
+.settings-choice legend { padding: 0; margin-bottom: 4px; font-size: 14px; font-weight: 600; }
+.settings-segments { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--divider); border-radius: 8px; }
+.settings-segments label { display: flex; align-items: center; min-height: 32px; margin: 0; padding: 4px 12px; border-radius: 6px; font-size: 14px; font-weight: 400; cursor: pointer; }
+.settings-segments label.is-on { background: var(--selection); font-weight: 600; }
+.settings-segments label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.settings-segments input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; margin: 0; }
+/* Settings layout (frame 7): a section list beside one scale of headings. */
+.settings-layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 32px; align-items: start; }
+.settings-nav { position: sticky; top: 16px; display: grid; gap: 1px; }
+.notes-workspace .settings-nav button { min-height: 30px; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 14px; font-weight: 400; text-align: left; }
+.notes-workspace .settings-nav button:hover, .notes-workspace .settings-nav button[aria-current=true] { background: var(--selection); filter: none; }
+.settings-title { margin: 0 0 24px; font-size: 32px; line-height: 40px; }
+.settings-content h1, .settings-content h2 { font-size: 18px; line-height: 26px; margin-top: 0; }
+.settings-content h3 { font-size: 15px; line-height: 22px; }
+.settings-content > section { scroll-margin-top: 16px; padding-bottom: 32px; margin-bottom: 32px; border-bottom: 1px solid var(--divider); }
+.settings-content > section:last-child { border-bottom: 0; }
+@media (max-width: 900px) {
+  .settings-layout { grid-template-columns: 1fr; gap: 16px; }
+  .settings-nav { position: static; display: flex; flex-wrap: wrap; gap: 4px; }
+  .notes-workspace .settings-nav button { border: 1px solid var(--divider); min-height: 36px; }
+}
+.notes-workspace .settings-page.notes-page { max-width: 1040px; }

@@ -36,7 +36,7 @@ Principles carried from the studies, kept in Mindmax's own calm look:
 | 5 | Daily journal | Built (web; day notes have IDs derived from account, workspace and date, so two devices write the same note; an existing top-level "Journal" note is reused; the optional template is not built; a day whose note is in Trash must be restored to reuse it) |
 | 6 | Keyboard set and shortcut sheet | Built (web; browsers keep ⌘N for a new window, so ⌥⌘N is the browser key and ⌘N works in the Mac app; ⌘⇧L arrives with 8; ⌘/ also opens the sheet) |
 | 7 | Note icons | Built (web; server `icon` as navigation metadata, migration 0033; not yet in exports, search results or offline) |
-| 8 | Appearance and tidy Settings | Approved |
+| 8 | Appearance and tidy Settings | Built (web; A16 fixed: button colour tokens, every visible button measured at 4.5:1 or more in both themes; Settings uses a section list rather than a phone list → detail flow) |
 | 9 | Feedback and Undo toasts | Approved |
 | 10 | Links between notes and backlinks | Approved |
 | 11 | Editor affordances | Approved |
@@ -70,7 +70,7 @@ Mac app itself (read from source).
 | A13 | Settings | One 5,968px scroll with no section navigation; heading sizes jump (Projects 18px, AI settings 32px, Import 24px). No Appearance section: theme follows the system only. | Hard to find things; no light/dark choice. |
 | A14 | Share dialog | Clear copy and preview of what is visible. The sub-notes checkbox sat 13px low (also AI settings, Git sync). **Fixed in `6d46322`.** | — |
 | A15 | Mobile drawer | Disclosure buttons are 44px, leaving a wide gap before each title; the search field still says ⌘K. | Wasted width at 320px. |
-| A16 | Dark theme | Follows `prefers-color-scheme`; first-run and setup pages read well. Primary buttons are pale blue with low-contrast labels in dark mode (e.g. "Retry device access"). | Contrast check needed. |
+| A16 | Dark theme | Follows `prefers-color-scheme`; first-run and setup pages read well. Primary buttons are pale blue with low-contrast labels in dark mode (e.g. "Retry device access"). **Fixed with UI refresh 8.** | Contrast check needed. |
 | A17 | Mac app | A standard titled window (title bar + toolbar with only Reload) above the web app's own top bar; no File/View/Go menu commands; ⌘N/⌘\\ do nothing native. | Two layers of chrome; doesn't feel like a Mac app. |
 | A18 | Writer lock (test artefact) | In the in-app browser pane the device-writer lock (`mindmax-device-writer-v1`) stayed held by a closed tab and the app showed "This workspace is open elsewhere" until a new origin was used. Not reproduced elsewhere; worth a follow-up check that a closed tab always releases the lock. | Could block editing after a crash. |
 

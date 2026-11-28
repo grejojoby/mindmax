@@ -52,7 +52,7 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
     return () => controller.abort();
   }, [api, attempt]);
 
-  if (!settings || !form) return <div className="mt"><h1>AI settings</h1>{error ? <><p role="alert" className="mt-alert">{error}</p><div className="mt-actions"><button className="secondary" onClick={() => setAttempt(a => a + 1)}>Retry</button></div></> : <p role="status">Loading AI settings…</p>}</div>;
+  if (!settings || !form) return <div className="mt"><h2>AI settings</h2>{error ? <><p role="alert" className="mt-alert">{error}</p><div className="mt-actions"><button className="secondary" onClick={() => setAttempt(a => a + 1)}>Retry</button></div></> : <p role="status">Loading AI settings…</p>}</div>;
 
   const showKeyInput = !settings.keyConfigured || replacing;
   const showSarvamInput = !settings.sarvamKeyConfigured || replacingSarvam;
@@ -73,7 +73,7 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
   const set = <K extends keyof Form>(name: K, value: Form[K]) => setForm(f => f && { ...f, [name]: value });
 
   return <div className="mt">
-    <h1>AI settings</h1>
+    <h2>AI settings</h2>
     <p className="mt-hint">Meeting transcripts and minutes are made by a provider you configure. Nothing is sent until you turn on the matching permission below.</p>
     {!settings.audioToolAvailable && <p role="alert" className="mt-alert">This server cannot decode audio (ffmpeg was not found), so transcripts cannot be prepared here. Recordings are still saved.</p>}
     <form onSubmit={e => { e.preventDefault(); void save({ ...(showKeyInput && key ? { apiKey: key } : {}), ...(showSarvamInput && sarvamKey ? { sarvamApiKey: sarvamKey } : {}), ...(showClaudeInput && claudeKey ? { anthropicApiKey: claudeKey } : {}) }); }}>
