@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paletteGroups, flatRows, moveActive, matchesCommand, rankNotes, titleSegments, paletteShortcut } from '../src/palette/palette.ts';
+import { paletteGroups, flatRows, moveActive, matchesCommand, rankNotes, titleSegments } from '../src/palette/palette.ts';
 import { relativeTime } from '../src/notes/time.ts';
 
 const cmd = (id, label, extra = {}) => ({ id, label, run: () => {}, ...extra });
@@ -52,16 +52,6 @@ test('active row wraps at both ends', () => {
 test('title segments mark every typed word, case-insensitively', () => {
   assert.deepEqual(titleSegments('Launch Plan', 'laun pl'), [{ text: 'Laun', hit: true }, { text: 'ch ', hit: false }, { text: 'Pl', hit: true }, { text: 'an', hit: false }]);
   assert.deepEqual(titleSegments('Plain', ''), [{ text: 'Plain', hit: false }]);
-});
-
-test('⌘K / Ctrl+K opens the palette, except with editor text selected or during composition', () => {
-  const k = { key: 'k', metaKey: true, ctrlKey: false, altKey: false, shiftKey: false };
-  assert.ok(paletteShortcut(k, false));
-  assert.ok(paletteShortcut({ ...k, metaKey: false, ctrlKey: true }, false));
-  assert.ok(!paletteShortcut(k, true));
-  assert.ok(!paletteShortcut({ ...k, isComposing: true }, false));
-  assert.ok(!paletteShortcut({ ...k, shiftKey: true }, false));
-  assert.ok(!paletteShortcut({ ...k, metaKey: false }, false));
 });
 
 test('relative times read like people talk', () => {

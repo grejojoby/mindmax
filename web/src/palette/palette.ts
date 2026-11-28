@@ -88,10 +88,3 @@ export function titleSegments(title: string, query: string): { text: string; hit
   }
   return out;
 }
-
-/** ⌘K stays free while text is selected in the editor (a later "add link" command). */
-export function paletteShortcut(event: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; isComposing?: boolean }, editorSelection: boolean): boolean {
-  if (event.isComposing || event.altKey || event.shiftKey) return false;
-  if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return false;
-  return !editorSelection;
-}

@@ -68,7 +68,9 @@ import { Home } from "../home/Home";
 import { StartSettings } from "../home/StartSettings";
 import { lastNoteKey, readStartOn, startKey } from "../home/home-logic.ts";
 import { CommandPalette } from "../palette/CommandPalette";
-import { paletteShortcut, type Command, type PaletteNote } from "../palette/palette.ts";
+import { type Command, type PaletteNote } from "../palette/palette.ts";
+import { isMac, matchShortcut, pushHistory, shortcutLabel, stepHistory, type NoteHistory } from "../keys/keymap.ts";
+import { ShortcutSheet } from "../keys/ShortcutSheet";
 import { navigationPage } from "./navigation-api";
 const id = () => crypto.randomUUID();
 const attachmentWarning = 'Retry or discard the pending attachment before leaving this note.';
@@ -221,24 +223,6 @@ export function Notes({
   const setSidebarHidden = (hidden: boolean) => { setSidebarHiddenState(hidden); try { if (hidden) localStorage.setItem(sidebarKey, "1"); else localStorage.removeItem(sidebarKey); } catch { /* per-device convenience */ } };
   const narrow = () => typeof window.matchMedia === "function" && window.matchMedia("(max-width: 700px)").matches;
   const toggleMenu = () => { if (narrow()) setDrawer(d => !d); else setSidebarHidden(!sidebarHidden); };
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.isComposing || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key !== "\\") return;
-      e.preventDefault();
-      if (narrow()) setDrawer(d => !d); else setSidebarHiddenState(h => { const next = !h; try { if (next) localStorage.setItem(sidebarKey, "1"); else localStorage.removeItem(sidebarKey); } catch { /* */ } return next; });
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [sidebarKey]);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const selection = window.getSelection();
-      const inEditor = !!selection && !selection.isCollapsed && !!(selection.anchorNode instanceof Element ? selection.anchorNode : selection.anchorNode?.parentElement)?.closest?.(".tiptap");
-      if (paletteShortcut(e, inEditor)) { e.preventDefault(); setPaletteOpen(open => !open); }
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
   const openResult = (r: SearchResult) => {
     if (r.shareId) { setSharedTarget({ shareId: r.shareId, noteId: r.noteId, ownerName: r.ownerName ?? "", at: Date.now() }); showArea("shared"); return; }
     if (localMode) { setArea("notes"); void openDevice(r.noteId); return; }
@@ -449,6 +433,9 @@ export function Notes({
   }, [profile, device.busy, device.error]);
   const menuButton = useRef<HTMLButtonElement>(null);
   const focusAfterOpen = useRef<"title" | "body" | null>(null);
+  // ⌘[ / ⌘] move through the notes opened in this tab (frame 6).
+  const history = useRef<NoteHistory>({ stack: [], index: -1 });
+  const historyStep = useRef(false);
   // "Saving…" appears only once saving has taken a second; ⌘S saves now and briefly says "Saved".
   const [savingShown, setSavingShown] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -517,6 +504,8 @@ export function Notes({
       }
       editor?.commands.setContent(n.content, { emitUpdate: false });
       setVersion((v) => v + 1);
+      if (!historyStep.current) history.current = pushHistory(history.current, n.id);
+      historyStep.current = false;
       if (n.revision > 0) { try { localStorage.setItem(lastNoteKey(userId, workspaceId), n.id); } catch { /* per-device convenience */ } }
       const row = pendingRow.current;
       pendingRow.current = null;
@@ -1094,18 +1083,6 @@ export function Notes({
     const timer = setTimeout(() => setSavedFlash(false), 1500);
     return () => clearTimeout(timer);
   }, [savedFlash]);
-  const saveRef = useRef(save);
-  saveRef.current = save;
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.key.toLowerCase() !== "s") return;
-      e.preventDefault();
-      if (!current.current) return;
-      void saveRef.current(true).then(() => { if (current.current && !dirty.current && !pendingPayload.current) setSavedFlash(true); });
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
   const retainedIds = retainedDraftIds(missingIDs.current, remoteMarkers, device.records);
   // Header status (frame 2): nothing when saved and online; "Saving…" only after a second; attention states always.
   const saveFailed = status === "Failed to save" && !!note;
@@ -1278,9 +1255,11 @@ export function Notes({
     (localMode ? searchCached(device.records, q) : await search(q, signal, fetch, searchProject)).map(toPalette), [localMode, device.records, searchProject]);
   const editBlocked = writerBlocked || deviceAction || pending || syncBusy || accountLocked;
   const paletteCommands: Command[] = [
-    { id: "new-note", label: "New note", keywords: "create page add", disabled: editBlocked, run: () => { focusAfterOpen.current = "title"; setArea("notes"); create(); } },
-    { id: "today", label: "Today's note", keywords: "journal daily diary", disabled: editBlocked, run: () => void openDay() },
-    { id: "go-home", label: "Go to Home", keywords: "start dashboard", run: goHome },
+    { id: "new-note", label: "New note", keywords: "create page add", shortcut: shortcutLabel("new-note", isMac()), disabled: editBlocked, run: () => { focusAfterOpen.current = "title"; setArea("notes"); create(); } },
+    { id: "today", label: "Today's note", keywords: "journal daily diary", shortcut: shortcutLabel("today", isMac()), disabled: editBlocked, run: () => void openDay() },
+    { id: "go-home", label: "Go to Home", keywords: "start dashboard", shortcut: shortcutLabel("home", isMac()), run: goHome },
+    { id: "toggle-sidebar", label: "Show or hide the sidebar", keywords: "panel navigation", shortcut: shortcutLabel("sidebar", isMac()), run: () => { if (narrow()) setDrawer(d => !d); else setSidebarHidden(!sidebarHidden); } },
+    { id: "shortcuts", label: "Keyboard shortcuts", keywords: "keys help hotkeys", shortcut: shortcutLabel("shortcuts", isMac()), run: () => setSheetOpen(true) },
     { id: "new-meeting", label: "New meeting", keywords: "record call", disabled: localMode || meetingStarting || editBlocked, run: () => void newMeeting() },
     { id: "go-tasks", label: "Go to Tasks", keywords: "todo checklist", disabled: remoteBlocked && !deviceTasksReady, run: () => showArea("tasks") },
     { id: "go-shared", label: "Go to Shared with me", keywords: "sharing", disabled: remoteBlocked, run: () => showArea("shared") },
@@ -1289,6 +1268,47 @@ export function Notes({
     { id: "open-trash", label: "Open Trash", keywords: "deleted restore", disabled: remoteBlocked, run: () => showRecovery("trash") },
     { id: "import", label: "Import notes", keywords: "markdown notion zip", disabled: remoteBlocked, run: openImport },
   ];
+  const mac = isMac();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const step = (delta: -1 | 1) => {
+    const next = stepHistory(history.current, delta);
+    if (!next || !allow()) return;
+    history.current = next.history;
+    historyStep.current = true;
+    setArea("notes");
+    if (localMode) void openDevice(next.id); else void open({ id: next.id, title: "", revision: 0, updatedAt: "" });
+  };
+  const shortcutActions: Record<string, (() => void) | undefined> = {
+    palette: () => setPaletteOpen(o => !o),
+    "new-note": editBlocked ? undefined : () => { focusAfterOpen.current = "title"; setArea("notes"); create(); },
+    today: editBlocked ? undefined : () => void openDay(),
+    sidebar: () => { if (narrow()) setDrawer(d => !d); else setSidebarHidden(!sidebarHidden); },
+    save: () => { if (current.current) void save(true).then(() => { if (current.current && !dirty.current && !pendingPayload.current) setSavedFlash(true); }); },
+    shortcuts: () => setSheetOpen(o => !o),
+    back: () => step(-1),
+    forward: () => step(1),
+    home: goHome,
+  };
+  const shortcutRef = useRef(shortcutActions);
+  shortcutRef.current = shortcutActions;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const idFor = matchShortcut(e, isMac());
+      if (!idFor) return;
+      // ⌘K with text selected in the editor is left free (a later "add link" command).
+      if (idFor === "palette") {
+        const selection = window.getSelection();
+        const node = selection?.anchorNode;
+        if (selection && !selection.isCollapsed && (node instanceof Element ? node : node?.parentElement)?.closest?.(".tiptap")) return;
+      }
+      const run = shortcutRef.current[idFor];
+      if (!run) return;
+      e.preventDefault();
+      run();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   const paletteSuggested = paletteCommands.filter(c => c.id === "new-note" || c.id === "today" || c.id === "new-meeting");
   return (
     <div className={"notes-workspace" + (sidebarHidden ? " sidebar-hidden" : "")} onKeyDown={(event) => { if (event.key === "Escape" && drawer) { setDrawer(false); menuButton.current?.focus(); } }}>
@@ -1565,6 +1585,7 @@ export function Notes({
           )}
         </main>
       </section>
+      <ShortcutSheet open={sheetOpen} onClose={() => setSheetOpen(false)} mac={mac} available={idFor => !!shortcutActions[idFor] || idFor === "new-note" || idFor === "today"} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} offline={localMode} loadRecents={loadRecents} runSearch={runPaletteSearch}
         commands={paletteCommands} suggested={paletteSuggested} canCreate={!editBlocked}
         openNote={n => { focusAfterOpen.current = "body"; openResult({ noteId: n.id, title: n.title, snippet: "", updatedAt: "", shareId: n.shareId, ownerName: n.ownerName }); }}
