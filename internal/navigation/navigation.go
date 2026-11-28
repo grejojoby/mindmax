@@ -29,6 +29,8 @@ type Item struct {
 	ParentID  *string   `json:"parentId"`
 	Favorite  bool      `json:"favorite"`
 	ProjectID *string   `json:"projectId"`
+	// HasChildren is set by list views (UI refresh 4): whether the note has sub-notes outside Trash.
+	HasChildren *bool `json:"hasChildren,omitempty"`
 }
 type detail struct {
 	Item      Item   `json:"item"`
@@ -298,7 +300,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 			where += ` AND n.project_id='` + query.Project + `'::uuid` // validated UUID
 		}
 	}
-	rows, err := h.pool.Query(ctx, `SELECT `+columns+` FROM public.mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND `+where+` AND ($4::uuid IS NULL OR n.id>$4::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY `+order+` LIMIT $5`, p.UserID, p.WorkspaceID, query.ParentID, query.Cursor, limit)
+	rows, err := h.pool.Query(ctx, `SELECT `+columns+`,EXISTS(SELECT 1 FROM public.mindmax_notes c WHERE c.owner_id=n.owner_id AND c.workspace_id=n.workspace_id AND c.parent_id=n.id AND c.deleted_at IS NULL) FROM public.mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND `+where+` AND ($4::uuid IS NULL OR n.id>$4::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY `+order+` LIMIT $5`, p.UserID, p.WorkspaceID, query.ParentID, query.Cursor, limit)
 	if err != nil {
 		unavailable(w)
 		return
@@ -306,11 +308,13 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 	defer rows.Close()
 	items := make([]Item, 0, 50)
 	for rows.Next() {
-		item, err := scanItem(rows)
+		var children bool
+		item, err := scanItem(rows, &children)
 		if err != nil {
 			unavailable(w)
 			return
 		}
+		item.HasChildren = &children
 		items = append(items, item)
 	}
 	if rows.Err() != nil {

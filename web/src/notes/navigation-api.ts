@@ -16,7 +16,18 @@ export type NavigationItem = Summary & {
   parentId: string | null;
   favorite: boolean;
   projectId?: string | null;
+  /** List views only (UI refresh 4); undefined means unknown, so a disclosure is still offered. */
+  hasChildren?: boolean;
 };
+/** The disclosure shows only for notes that have (or may have) sub-notes. */
+export const showDisclosure = (item: Pick<NavigationItem, "hasChildren">) => item.hasChildren !== false;
+/** Sidebar sections the person collapsed, remembered on this device. */
+export function readCollapsed(storage: Pick<Storage, "getItem"> | undefined, key: string): Set<string> {
+  try {
+    const value: unknown = JSON.parse(storage?.getItem(key) ?? "[]");
+    return new Set(Array.isArray(value) ? value.filter((v): v is string => typeof v === "string").slice(0, 20) : []);
+  } catch { return new Set(); }
+}
 /** A long path keeps its first and last parent and collapses the middle to "…". */
 export function collapsePath<T>(ancestors: T[]): (T | "…")[] {
   return ancestors.length <= 3 ? ancestors : [ancestors[0], "…", ancestors[ancestors.length - 1]];
@@ -30,7 +41,8 @@ export function validItem(value: unknown): value is NavigationItem {
   const item = value as unknown as Record<string, unknown>;
   return (
     (item.parentId === null || validID(item.parentId)) &&
-    typeof item.favorite === "boolean"
+    typeof item.favorite === "boolean" &&
+    (item.hasChildren === undefined || typeof item.hasChildren === "boolean")
   );
 }
 export function validPage(

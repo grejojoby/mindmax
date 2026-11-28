@@ -213,6 +213,21 @@ func TestNavigationIntegration(t *testing.T) {
 	if len(d.Ancestors) != 1 || d.Ancestors[0].ID != a {
 		t.Fatal("move ancestors incorrect")
 	}
+	// List rows say whether a note has sub-notes (UI refresh 4); detail responses leave it out.
+	hasChildren := map[string]bool{}
+	items, _ = readItems(request("GET", "?parentId=root", "", 0))
+	for _, item := range items {
+		if item.HasChildren == nil {
+			t.Fatalf("list row without hasChildren: %+v", item)
+		}
+		hasChildren[item.ID] = *item.HasChildren
+	}
+	if !hasChildren[a] || hasChildren[b] {
+		t.Fatalf("hasChildren incorrect: %v", hasChildren)
+	}
+	if d.Item.HasChildren != nil {
+		t.Fatal("detail must not carry hasChildren")
+	}
 	assert(move(root, nil, ptr(a)), 200) // Exact destination is idempotent despite old expected parent.
 	assert(move(root, nil, ptr(b)), 409)
 	assert(move(a, nil, ptr(root)), 422)

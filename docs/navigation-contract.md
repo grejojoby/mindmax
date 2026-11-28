@@ -11,6 +11,9 @@ existing session/Host/Origin/JSON boundary and server-derived owner/workspace.
 Other-account IDs and destinations return 404 without identifying the note.
 
 NavigationItem is `{id,title,revision,updatedAt,parentId:null|UUID,favorite:boolean,projectId:null|UUID}`.
+List responses (`GET /api/v1/navigation?…`) also carry `hasChildren:boolean`: whether the note has sub-notes
+outside Trash (UI refresh 4, 27 November 2026), so the sidebar shows a disclosure only where there is something
+to open. Detail and mutation responses omit it; clients must treat a missing field as unknown.
 
 - `GET /api/v1/navigation?parentId=root|UUID&cursor=UUID` lists direct children
   (default root), at most 50, UUID ascending, `{items,nextCursor}`. At the top level, `project=UUID|none`

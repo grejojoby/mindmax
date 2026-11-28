@@ -58,6 +58,9 @@ import type { LocalProjects } from "../projects/ProjectsSettings";
 import { NoteProject } from "../projects/NoteProject";
 import "../projects/projects.css";
 import { LoadBoundary } from "./LoadBoundary";
+import { Icon } from "../ui/icons";
+import { navigationMutation, type NavigationItem } from "./navigation-api";
+import type { RowAction } from "./navigation";
 import { Home } from "../home/Home";
 import { StartSettings } from "../home/StartSettings";
 import { lastNoteKey, readStartOn, startKey } from "../home/home-logic.ts";
@@ -209,6 +212,21 @@ export function Notes({
   }, [query, area, localMode, device.records, searchProject]);
   // ⌘K palette (ui-refresh storyboard, frame 1). ⌘K with text selected in the editor is left free.
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // ⌘\ hides the sidebar on wide screens (remembered on this device); ☰ brings it back.
+  const sidebarKey = `mindmax.sidebarHidden.${userId}.${workspaceId}`;
+  const [sidebarHidden, setSidebarHiddenState] = useState(() => { try { return localStorage.getItem(sidebarKey) === "1"; } catch { return false; } });
+  const setSidebarHidden = (hidden: boolean) => { setSidebarHiddenState(hidden); try { if (hidden) localStorage.setItem(sidebarKey, "1"); else localStorage.removeItem(sidebarKey); } catch { /* per-device convenience */ } };
+  const narrow = () => typeof window.matchMedia === "function" && window.matchMedia("(max-width: 700px)").matches;
+  const toggleMenu = () => { if (narrow()) setDrawer(d => !d); else setSidebarHidden(!sidebarHidden); };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.isComposing || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key !== "\\") return;
+      e.preventDefault();
+      if (narrow()) setDrawer(d => !d); else setSidebarHiddenState(h => { const next = !h; try { if (next) localStorage.setItem(sidebarKey, "1"); else localStorage.removeItem(sidebarKey); } catch { /* */ } return next; });
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [sidebarKey]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const selection = window.getSelection();
@@ -497,10 +515,25 @@ export function Notes({
       editor?.commands.setContent(n.content, { emitUpdate: false });
       setVersion((v) => v + 1);
       if (n.revision > 0) { try { localStorage.setItem(lastNoteKey(userId, workspaceId), n.id); } catch { /* per-device convenience */ } }
+      const row = pendingRow.current;
+      pendingRow.current = null;
+      if (row?.id === n.id) setTimeout(() => runRowAction(row.action), 0);
       // Opened from the palette: put the caret in the note (the title when it is new and empty).
       const focusTarget = focusAfterOpen.current;
       focusAfterOpen.current = null;
-      if (focusTarget) setTimeout(() => { if (focusTarget === "title" && !n.title) titleField.current?.focus(); else editor?.commands.focus("start"); }, 0);
+      if (focusTarget) {
+        // The title field renders with the note; wait for it (a few frames at most) before moving the caret.
+        let tries = 0;
+        const place = () => {
+          if (current.current?.id !== n.id) return;
+          const field = titleField.current;
+          if (focusTarget === "title" && !n.title) {
+            if (field && field.isConnected) field.focus();
+            else if (++tries < 20) setTimeout(place, 25);
+          } else editor?.commands.focus("start");
+        };
+        setTimeout(place, 0);
+      }
     },
     [editor, profile, device.schedule, userId, workspaceId],
   );
@@ -1107,6 +1140,51 @@ export function Notes({
     return true;
   }, [localMode]);
   const loadHomeMeetings = useCallback(() => settingsApi.recent(3), []);
+  // Sidebar rows (frame 4): ＋ makes a sub-note at once; ⋯ acts on the row's note, opening it first where needed.
+  const pendingRow = useRef<{ id: string; action: RowAction } | null>(null);
+  const [moveRequest, setMoveRequest] = useState<string | null>(null);
+  async function createChild(parent: NavigationItem) {
+    if (localMode || remoteBlocked || !allow()) return;
+    const noteID = id();
+    const content = { type: "doc", content: [{ type: "paragraph", attrs: { id: id() } }] };
+    try {
+      const data = await request("/api/v1/notes/" + noteID, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", 'X-Mindmax-User': userId, 'X-Mindmax-Workspace': workspaceId },
+        body: JSON.stringify({ mutationId: id(), expectedRevision: 0, title: "", schemaVersion: 1, content }),
+      });
+      if (!validNote(data.note) || data.note.id !== noteID) throw new Error("Invalid note");
+      await navigationMutation(noteID, "", "PATCH", { expectedParentId: null, parentId: parent.id });
+      setNavigationRevision(v => v + 1);
+      setArea("notes");
+      focusAfterOpen.current = "title";
+      await open(data.note);
+    } catch (e: any) {
+      if (e?.status === 401) await pauseIdentity();
+      setError("Could not add a sub-note. Check the connection and try again.");
+      setNavigationRevision(v => v + 1);
+    }
+  }
+  function runRowAction(action: RowAction) {
+    if (action === "rename") titleField.current?.focus();
+    else if (action === "move" && current.current) setMoveRequest(current.current.id);
+    else if (action === "trash") showRecovery("trash-note");
+  }
+  async function rowAction(item: NavigationItem, action: RowAction) {
+    if (action === "favorite") {
+      try { await navigationMutation(item.id, "/favorite", "PUT", { favorite: !item.favorite }); setNavigationRevision(v => v + 1); }
+      catch { setError("Could not update favorite."); }
+      return;
+    }
+    if (action === "copy-link") {
+      try { await navigator.clipboard.writeText(`${location.origin}/#note=${item.id}`); } catch { setError("Could not copy the link."); }
+      return;
+    }
+    setArea("notes"); setDrawer(false);
+    if (current.current?.id === item.id) { runRowAction(action); return; }
+    pendingRow.current = { id: item.id, action };
+    await open(item);
+  }
   const goHome = () => {
     if (note && !allow()) return;
     if (note) { openGeneration.current++; clearNote(); }
@@ -1128,25 +1206,28 @@ export function Notes({
   ];
   const paletteSuggested = paletteCommands.filter(c => c.id === "new-note" || c.id === "new-meeting");
   return (
-    <div className="notes-workspace" onKeyDown={(event) => { if (event.key === "Escape" && drawer) { setDrawer(false); menuButton.current?.focus(); } }}>
+    <div className={"notes-workspace" + (sidebarHidden ? " sidebar-hidden" : "")} onKeyDown={(event) => { if (event.key === "Escape" && drawer) { setDrawer(false); menuButton.current?.focus(); } }}>
       <aside
         id="notes-sidebar"
         className={"notes-sidebar " + (drawer ? "open" : "")}
       >
-        <button type="button" className="notes-brand" onClick={goHome} aria-label="Home">
-          <span aria-hidden="true">m</span> Mindmax
-        </button>
+        <div className="notes-brand-row">
+          <button type="button" className="notes-brand" onClick={goHome} aria-label="Mindmax, Home">
+            <span aria-hidden="true">m</span> Mindmax
+          </button>
+          <button type="button" className="notes-icon-button" aria-label="New note" title="New note" disabled={editBlocked} onClick={() => { focusAfterOpen.current = "title"; setArea("notes"); create(); }}><Icon name="edit" /></button>
+          <button type="button" className="notes-icon-button notes-hide-sidebar" aria-label="Hide sidebar" title={"Hide sidebar (⌘\\)"} onClick={() => setSidebarHidden(true)}><Icon name="sidebar" /></button>
+        </div>
         <button type="button" className="notes-search-button" aria-haspopup="dialog" onClick={() => { setDrawer(false); setPaletteOpen(true); }}>
           <span>Search</span><kbd aria-hidden="true">⌘K</kbd>
         </button>
-        <button className="notes-new" onClick={() => { setArea("notes"); create(); }} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>
-          ＋ New note
-        </button>
-        <button className="notes-new notes-new-meeting" onClick={() => void newMeeting()} disabled={localMode || meetingStarting || writerBlocked || deviceAction || pending || syncBusy || accountLocked}
-          title={localMode ? "Meetings need a connection to the server." : undefined}>
-          {meetingStarting ? "Starting meeting…" : "＋ New meeting"}
-        </button>
-        <label className="notes-project">
+        <div className="notes-links">
+          <button type="button" className="notes-link" aria-current={area === "notes" && !note ? "page" : undefined} onClick={goHome}><Icon name="home" />Home</button>
+          <button type="button" className="notes-link" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}><Icon name="tasks" />Tasks</button>
+          <button type="button" className="notes-link" aria-current={area === "shared" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("shared")}><Icon name="shared" />Shared with me</button>
+          <button type="button" className="notes-link" aria-current={area === "agent" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("agent")}><Icon name="agent" />Agent</button>
+        </div>
+        {(projectChoices.some(p => !p.archived) || projectFilter) && <label className="notes-project">
           <span>Project</span>
           <select value={projectFilter} disabled={syncBusy || (remoteBlocked && !projectCache?.projects.length)} onChange={e => {
             if (e.target.value === "manage") { openProjects(); return; }
@@ -1157,18 +1238,17 @@ export function Notes({
             {projectChoices.filter(p => !p.archived).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             {(!remoteBlocked || localProjects) && <option value="manage">Manage projects…</option>}
           </select>
-        </label>
+        </label>}
         <fieldset disabled={syncBusy} onClickCapture={() => setArea("notes")} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision}
             localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} project={localMode ? "" : projectFilter}
-            localFilter={projectFilter ? noteId => inProjectFilter(projectFilter, localProjectOf(noteId)) : undefined} />
+            localFilter={projectFilter ? noteId => inProjectFilter(projectFilter, localProjectOf(noteId)) : undefined}
+            collapsedKey={`mindmax.sidebar.${userId}.${workspaceId}`} createTop={editBlocked ? undefined : () => { focusAfterOpen.current = "title"; create(); }}
+            createChild={parent => void createChild(parent)} rowAction={(item, action) => void rowAction(item, action)} />
         </fieldset>
         <div className="notes-sidebar-footer">
-          <button type="button" className="recovery-sidebar" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}>Tasks</button>
-          <button type="button" className="recovery-sidebar" aria-current={area === "agent" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("agent")}>Agent</button>
-          <button type="button" className="recovery-sidebar" aria-current={area === "shared" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("shared")}>Shared with me</button>
-          <button type="button" className="recovery-sidebar" aria-current={area === "settings" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("settings")}>Settings{recordingMeeting ? " · ● Recording" : ""}</button>
-          {!remoteBlocked && <button type="button" className="recovery-sidebar" onClick={() => showRecovery('trash')}>Trash</button>}
+          <button type="button" className="notes-link" aria-current={area === "settings" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("settings")}><Icon name="settings" />Settings{recordingMeeting ? " · ● Recording" : ""}</button>
+          {!remoteBlocked && <button type="button" className="notes-link" onClick={() => showRecovery('trash')}><Icon name="trash" />Trash</button>}
           <div className="notes-account">
           <strong>{workspace}</strong>
           <span>{user}</span>
@@ -1191,7 +1271,7 @@ export function Notes({
       </aside>
       {settingsVisited && <section className="notes-main" hidden={area !== "settings"} aria-label="Settings">
         <header className="notes-top">
-          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={() => setDrawer(!drawer)}>☰</button>
+          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={toggleMenu}>☰</button>
           <span>Settings</span>
         </header>
         <main tabIndex={-1} className="notes-page meetings-page">
@@ -1200,7 +1280,7 @@ export function Notes({
       </section>}
       {tasksVisited && <section className="notes-main" hidden={area !== "tasks"} aria-label="Tasks">
         <header className="notes-top">
-          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={() => setDrawer(!drawer)}>☰</button>
+          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={toggleMenu}>☰</button>
           <span>Tasks</span>
         </header>
         <main tabIndex={-1} className="notes-page">
@@ -1209,7 +1289,7 @@ export function Notes({
       </section>}
       {agentVisited && <section className="notes-main" hidden={area !== "agent"} aria-label="Agent">
         <header className="notes-top">
-          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={() => setDrawer(!drawer)}>☰</button>
+          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={toggleMenu}>☰</button>
           <span>Agent</span>
         </header>
         <main tabIndex={-1} className="notes-page">
@@ -1219,7 +1299,7 @@ export function Notes({
       </section>}
       {area === "search" && <section className="notes-main" aria-label="Search results">
         <header className="notes-top">
-          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={() => setDrawer(!drawer)}>☰</button>
+          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={toggleMenu}>☰</button>
           <span>Search</span>
         </header>
         <main tabIndex={-1} className="notes-page">
@@ -1238,7 +1318,7 @@ export function Notes({
       </section>}
       {sharedVisited && <section className="notes-main" hidden={area !== "shared"} aria-label="Shared with me">
         <header className="notes-top">
-          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={() => setDrawer(!drawer)}>☰</button>
+          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={toggleMenu}>☰</button>
           <span>Shared with me</span>
         </header>
         <main tabIndex={-1} className="notes-page">
@@ -1254,7 +1334,7 @@ export function Notes({
             aria-label="Toggle notes list"
             aria-expanded={drawer}
             aria-controls="notes-sidebar"
-            onClick={() => setDrawer(!drawer)}
+            onClick={toggleMenu}
           >
             ☰
           </button>
@@ -1262,6 +1342,7 @@ export function Notes({
             onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}
             disabled={!!profile && (device.busy || device.uncommitted() || syncBusy || dirty.current || flight.current || !!pendingPayload.current || !!conflict)}
             status={headerStatus} onShare={!remoteBlocked && !serverMissing.current && note.revision > 0 ? () => setShareOpen(true) : undefined}
+            moveRequest={moveRequest === note.id} onMoveRequestHandled={() => setMoveRequest(null)}
             menuItems={noteMenu} menuExtra={note.revision > 0 && !localMode && !remoteBlocked && projects ? <NoteProject noteId={note.id} projects={projects} refresh={navigationRevision} disabled={remoteBlocked || syncBusy}
               onChanged={() => setNavigationRevision(v => v + 1)} onError={setError} /> : undefined} />
             : <><span>Notes</span><div className="notes-actions">{headerStatus}</div></>}

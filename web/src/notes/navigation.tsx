@@ -6,6 +6,8 @@ import {
   navigationDetail,
   navigationMutation,
   showLocalRecord,
+  showDisclosure,
+  readCollapsed,
   type NavigationItem,
   type NavigationDetail,
 } from "./navigation-api";
@@ -14,17 +16,44 @@ import { collapsePath, movePreview, previewLines } from "./navigation-api";
 
 type Page = { items: NavigationItem[]; nextCursor: string | null };
 type Open = (item: NavigationItem) => void;
+export type RowAction = "rename" | "favorite" | "move" | "copy-link" | "trash";
+type RowProps = {
+  open: Open;
+  selected: string | null;
+  /** ＋ on a row: a new sub-note, opened at once. Omitted where it cannot work (offline). */
+  createChild?: (parent: NavigationItem) => void;
+  rowAction?: (item: NavigationItem, action: RowAction) => void;
+};
+/** One sidebar row: disclosure (only with sub-notes), title, and ＋ / ⋯ on hover or focus. */
+function Row({ item, depth, expanded, toggle, open, selected, createChild, rowAction }: RowProps & {
+  item: NavigationItem; depth: number; expanded?: boolean; toggle?: () => void;
+}) {
+  const title = item.title || "Untitled";
+  return <div className={"navigation-row" + (selected === item.id ? " is-selected" : "")} style={{ paddingLeft: Math.min(depth, 6) * 12 }}>
+    {toggle && showDisclosure(item)
+      ? <button className="navigation-disclosure" aria-label={`${expanded ? "Collapse" : "Expand"} ${title}`} aria-expanded={!!expanded} onClick={toggle}>{expanded ? "▾" : "▸"}</button>
+      : <span className="navigation-disclosure-space" aria-hidden="true" />}
+    <button data-note-entry className={selected === item.id ? "selected" : ""} aria-current={selected === item.id ? "page" : undefined} onClick={() => open(item)}>{title}</button>
+    {(createChild || rowAction) && <span className="navigation-row-tools">
+      {createChild && <button className="navigation-row-tool" aria-label={`New sub-note in ${title}`} title="New sub-note" onClick={() => createChild(item)}>＋</button>}
+      {rowAction && <MenuButton label={`Actions for ${title}`} className="navigation-row-menu" items={[
+        { label: "Rename", onSelect: () => rowAction(item, "rename") },
+        { label: item.favorite ? "Remove from favorites" : "Add to favorites", onSelect: () => rowAction(item, "favorite") },
+        { label: "Move to…", onSelect: () => rowAction(item, "move") },
+        { label: "Copy link", onSelect: () => rowAction(item, "copy-link") },
+        { label: "Move to Trash", onSelect: () => rowAction(item, "trash"), danger: true, separatorBefore: true },
+      ]} />}
+    </span>}
+  </div>;
+}
 function TreeLevel({
   parent,
-  open,
-  selected,
   refresh,
   depth = 0,
   project = "",
-}: {
+  ...rows
+}: RowProps & {
   parent: string | null;
-  open: Open;
-  selected: string | null;
   refresh: number;
   depth?: number;
   // Only the top level is filtered by project (P7.1); sub-notes follow their parent.
@@ -38,19 +67,9 @@ function TreeLevel({
   async function load(cursor?: string) {
     const token = ++generation.current;
     try {
-      const result = await navigationPage(
-        "parentId=" + (parent || "root") + scope,
-        cursor,
-      );
+      const result = await navigationPage("parentId=" + (parent || "root") + scope, cursor);
       if (token !== generation.current) return;
-      setPage((old) =>
-        cursor && old
-          ? {
-              items: [...old.items, ...result.items],
-              nextCursor: result.nextCursor,
-            }
-          : result,
-      );
+      setPage((old) => cursor && old ? { items: [...old.items, ...result.items], nextCursor: result.nextCursor } : result);
       setError(false);
     } catch {
       if (token === generation.current) setError(true);
@@ -60,76 +79,42 @@ function TreeLevel({
     const token = ++generation.current;
     let active = true;
     navigationPage("parentId=" + (parent || "root") + scope)
-      .then((result) => {
-        if (active && token === generation.current) {
-          setPage(result);
-          setError(false);
-        }
-      })
-      .catch(() => {
-        if (active && token === generation.current) setError(true);
-      });
-    return () => {
-      active = false;
-      generation.current++;
-    };
+      .then((result) => { if (active && token === generation.current) { setPage(result); setError(false); } })
+      .catch(() => { if (active && token === generation.current) setError(true); });
+    return () => { active = false; generation.current++; };
   }, [parent, refresh, scope]);
   return (
     <div className="navigation-level">
       {page?.items.map((item) => (
         <div key={item.id}>
-          <div
-            className="navigation-row"
-            style={{ paddingLeft: Math.min(depth, 6) * 12 }}
-          >
-            <button
-              aria-label={`${expanded.has(item.id) ? "Collapse" : "Expand"} ${item.title || "Untitled"}`}
-              aria-expanded={expanded.has(item.id)}
-              onClick={() =>
-                setExpanded((old) => {
-                  const next = new Set(old);
-                  next.has(item.id) ? next.delete(item.id) : next.add(item.id);
-                  return next;
-                })
-              }
-            >
-              {expanded.has(item.id) ? "▾" : "▸"}
-            </button>
-            <button
-              data-note-entry
-              className={selected === item.id ? "selected" : ""}
-              onClick={() => open(item)}
-            >
-              {item.title || "Untitled"}
-            </button>
-          </div>
-          {expanded.has(item.id) && (
-            <TreeLevel
-              parent={item.id}
-              open={open}
-              selected={selected}
-              refresh={refresh}
-              depth={depth + 1}
-            />
-          )}
+          <Row item={item} depth={depth} expanded={expanded.has(item.id)} {...rows}
+            toggle={() => setExpanded((old) => { const next = new Set(old); next.has(item.id) ? next.delete(item.id) : next.add(item.id); return next; })} />
+          {expanded.has(item.id) && <TreeLevel parent={item.id} refresh={refresh} depth={depth + 1} {...rows} />}
         </div>
       ))}
-      {!parent && project && page && !page.items.length && (
-        <p className="navigation-hint">{project === "none" ? "Every note is in a project." : "No notes in this project yet."}</p>
+      {!parent && page && !page.items.length && (
+        <p className="navigation-hint">{project === "none" ? "Every note is in a project." : project ? "No notes in this project yet." : "No notes yet."}</p>
       )}
-      {error && (
-        <button onClick={() => void load()}>Retry loading notes</button>
-      )}
-      {page?.nextCursor && (
-        <button onClick={() => void load(page.nextCursor!)}>Load more</button>
-      )}
+      {error && <button className="navigation-more" onClick={() => void load()}>Retry loading notes</button>}
+      {page?.nextCursor && <button className="navigation-more" onClick={() => void load(page.nextCursor!)}>Load more</button>}
     </div>
   );
+}
+/** A titled sidebar section that collapses; the choice is remembered on this device. */
+function Section({ id, title, collapsed, toggle, action, children }: { id: string; title: string; collapsed: boolean; toggle: () => void; action?: ReactNode; children: ReactNode }) {
+  return <section className="navigation-section" aria-labelledby={`nav-section-${id}`}>
+    <div className="navigation-section-head">
+      <button id={`nav-section-${id}`} className="navigation-section-title" aria-expanded={!collapsed} onClick={toggle}>{title}</button>
+      {action}
+    </div>
+    {!collapsed && children}
+  </section>;
 }
 export function SidebarNavigation({
   open,
   selected,
   refresh, localRecords = [], localOnly = false, openLocal, busy = false, retainedIds = new Set<string>(), project = "", localFilter,
+  createChild, createTop, rowAction, collapsedKey,
 }: {
   project?: string;
   // Offline, the project filter applies to saved notes through this (P7.5).
@@ -142,138 +127,55 @@ export function SidebarNavigation({
   openLocal?: (id: string) => void;
   busy?: boolean;
   retainedIds?: ReadonlySet<string>;
+  createChild?: (parent: NavigationItem) => void;
+  createTop?: () => void;
+  rowAction?: (item: NavigationItem, action: RowAction) => void;
+  /** localStorage key for collapsed sections. */
+  collapsedKey: string;
 }) {
-  const [mode, setMode] = useState<"all" | "favorites" | "recent">("all"),
-    [page, setPage] = useState<Page | null>(null),
-    [error, setError] = useState(false);
-  const generation = useRef(0);
+  const [favorites, setFavorites] = useState<NavigationItem[]>([]);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => readCollapsed(globalThis.localStorage, collapsedKey));
+  const toggle = (id: string) => setCollapsed(old => {
+    const next = new Set(old);
+    next.has(id) ? next.delete(id) : next.add(id);
+    try { localStorage.setItem(collapsedKey, JSON.stringify([...next])); } catch { /* per-device convenience */ }
+    return next;
+  });
   useEffect(() => {
-    const token = ++generation.current;
-    if (mode === "all" || localOnly) return;
+    if (localOnly) { setFavorites([]); return; }
     let active = true;
-    navigationPage("view=" + mode)
-      .then((data) => {
-        if (active && token === generation.current) {
-          setPage(data);
-          setError(false);
-        }
-      })
-      .catch(() => {
-        if (active && token === generation.current) setError(true);
-      });
-    return () => {
-      active = false;
-      generation.current++;
-    };
-  }, [mode, refresh, localOnly]);
-  useEffect(() => { if (localOnly) { setMode('all'); setPage(null); } }, [localOnly]);
-  async function load(cursor?: string) {
-    if (localOnly || busy) return;
-    const token = ++generation.current;
-    try {
-      const data = await navigationPage("view=" + mode, cursor);
-      if (token !== generation.current) return;
-      setPage((old) =>
-        cursor && old
-          ? {
-              items: [...old.items, ...data.items],
-              nextCursor: data.nextCursor,
-            }
-          : data,
-      );
-      setError(false);
-    } catch {
-      if (token === generation.current) setError(true);
-    }
-  }
+    navigationPage("view=favorites").then(data => { if (active) setFavorites(data.items); }).catch(() => { /* keep the last list */ });
+    return () => { active = false; };
+  }, [refresh, localOnly]);
+  const rows: RowProps = { open, selected, createChild: localOnly || busy ? undefined : createChild, rowAction: localOnly || busy ? undefined : rowAction };
+  const local = localRecords.filter(record => showLocalRecord(record, localOnly, retainedIds) && (!localFilter || localFilter(record.note.id)));
   return (
     <nav
       aria-label="Notes navigation"
       onKeyDown={(event) => {
-        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key))
-          return;
-        const entries = Array.from(
-          event.currentTarget.querySelectorAll<HTMLButtonElement>(
-            "[data-note-entry]",
-          ),
-        );
-        const index = entries.indexOf(
-          document.activeElement as HTMLButtonElement,
-        );
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+        const entries = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-note-entry]"));
+        const index = entries.indexOf(document.activeElement as HTMLButtonElement);
         if (index < 0 || !entries.length) return;
         event.preventDefault();
-        const next =
-          event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? entries.length - 1
-              : event.key === "ArrowDown"
-                ? Math.min(index + 1, entries.length - 1)
-                : Math.max(index - 1, 0);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? entries.length - 1 : event.key === "ArrowDown" ? Math.min(index + 1, entries.length - 1) : Math.max(index - 1, 0);
         entries[next].focus();
       }}
     >
-      <div className="navigation-modes">
-        {(["all", "favorites", "recent"] as const).map((value) => (
-          <button
-            key={value}
-            aria-pressed={mode === value}
-            disabled={busy || (localOnly && value !== 'all')}
-            onClick={() => {
-              if (value === mode) return;
-              generation.current++;
-              setMode(value);
-              setPage(null);
-              setError(false);
-            }}
-          >
-            {value === "all"
-              ? "All notes"
-              : value === "favorites"
-                ? "Favorites"
-                : "Recent"}
+      {favorites.length > 0 && <Section id="favorites" title="Favorites" collapsed={collapsed.has("favorites")} toggle={() => toggle("favorites")}>
+        {favorites.map(item => <Row key={item.id} item={item} depth={0} {...rows} createChild={undefined} />)}
+      </Section>}
+      <Section id="notes" title="Notes" collapsed={collapsed.has("notes")} toggle={() => toggle("notes")}
+        action={createTop && <button className="navigation-row-tool navigation-section-add" aria-label="New note" title="New note" disabled={busy} onClick={createTop}>＋</button>}>
+        {local.map(record => <div className="navigation-row" key={record.note.id}>
+          <span className="navigation-disclosure-space" aria-hidden="true" />
+          <button data-note-entry className={selected === record.note.id ? "selected" : ""} disabled={busy} onClick={() => openLocal?.(record.note.id)}>
+            {record.note.title || "Untitled"}{retainedIds.has(record.note.id) ? " · Needs attention" : record.conflict ? " · Conflict" : record.dirty || record.pending ? " · Pending" : ""}
           </button>
-        ))}
-      </div>
-      {(localOnly || mode === 'all') && localRecords.filter(record => showLocalRecord(record, localOnly, retainedIds) && (!localFilter || localFilter(record.note.id))).map(record => <div className="navigation-row" key={record.note.id}>
-        <button data-note-entry className={selected === record.note.id ? 'selected' : ''} disabled={busy} onClick={() => openLocal?.(record.note.id)}>
-          {record.note.title || 'Untitled'}{retainedIds.has(record.note.id) ? ' · Needs attention' : record.conflict ? ' · Conflict' : record.dirty || record.pending ? ' · Pending' : ''}
-        </button>
-      </div>)}
-      {localOnly ? (!localRecords.length && <p className="navigation-hint">No saved notes are available yet.</p>) : mode === "all" ? (
-        <TreeLevel
-          parent={null}
-          open={open}
-          selected={selected}
-          refresh={refresh}
-          project={project}
-        />
-      ) : (
-        <>
-          {page?.items.map((item) => (
-            <div className="navigation-row" key={item.id}>
-              <button
-                data-note-entry
-                className={selected === item.id ? "selected" : ""}
-                onClick={() => open(item)}
-              >
-                {item.title || "Untitled"}
-              </button>
-            </div>
-          ))}
-          {page && !page.items.length && (
-            <p className="navigation-hint">No {mode} notes yet.</p>
-          )}
-          {error && (
-            <button onClick={() => void load()}>Retry loading notes</button>
-          )}
-          {page?.nextCursor && (
-            <button onClick={() => void load(page.nextCursor!)}>
-              Load more
-            </button>
-          )}
-        </>
-      )}
+        </div>)}
+        {localOnly ? (!localRecords.length && <p className="navigation-hint">No saved notes are available yet.</p>)
+          : <TreeLevel parent={null} refresh={refresh} project={project} {...rows} />}
+      </Section>
     </nav>
   );
 }
@@ -290,6 +192,8 @@ export function NoteNavigationActions({
   menuItems,
   menuExtra,
   disabled = false,
+  moveRequest = false,
+  onMoveRequestHandled,
 }: {
   id: string | null;
   title: string;
@@ -303,6 +207,9 @@ export function NoteNavigationActions({
   menuExtra?: ReactNode;
   /** Favorite and Move wait while the note has edits that are not saved yet. */
   disabled?: boolean;
+  /** The sidebar's ⋯ ▸ Move to… asked for the Move dialog of this note. */
+  moveRequest?: boolean;
+  onMoveRequestHandled?: () => void;
 }) {
   const [detail, setDetail] = useState<NavigationDetail | null>(null),
     [error, setError] = useState(""),
@@ -449,6 +356,11 @@ export function NoteNavigationActions({
     }
   };
   const ready = !!id && !!detail && !busy && !disabled;
+  useEffect(() => {
+    if (!moveRequest || !id || !detail || busy) return;
+    onMoveRequestHandled?.();
+    void openMove();
+  }, [moveRequest, id, detail, busy]);
   const items: MenuItem[] = [...menuItems];
   if (id) items.splice(Math.min(2, items.length), 0, { label: "Move to…", onSelect: () => void openMove(), disabled: !ready });
   if (onShare) items.unshift({ label: "Share", onSelect: onShare, narrowOnly: true });
