@@ -58,6 +58,9 @@ import type { LocalProjects } from "../projects/ProjectsSettings";
 import { NoteProject } from "../projects/NoteProject";
 import "../projects/projects.css";
 import { LoadBoundary } from "./LoadBoundary";
+import { Home } from "../home/Home";
+import { StartSettings } from "../home/StartSettings";
+import { lastNoteKey, readStartOn, startKey } from "../home/home-logic.ts";
 import { CommandPalette } from "../palette/CommandPalette";
 import { paletteShortcut, type Command, type PaletteNote } from "../palette/palette.ts";
 import { navigationPage } from "./navigation-api";
@@ -493,12 +496,13 @@ export function Notes({
       }
       editor?.commands.setContent(n.content, { emitUpdate: false });
       setVersion((v) => v + 1);
+      if (n.revision > 0) { try { localStorage.setItem(lastNoteKey(userId, workspaceId), n.id); } catch { /* per-device convenience */ } }
       // Opened from the palette: put the caret in the note (the title when it is new and empty).
       const focusTarget = focusAfterOpen.current;
       focusAfterOpen.current = null;
       if (focusTarget) setTimeout(() => { if (focusTarget === "title" && !n.title) titleField.current?.focus(); else editor?.commands.focus("start"); }, 0);
     },
-    [editor, profile, device.schedule],
+    [editor, profile, device.schedule, userId, workspaceId],
   );
   useEffect(() => {
     mounted.current = true;
@@ -1011,6 +1015,18 @@ export function Notes({
     try { await device.discardPending(); await onSignOut(true); }
     finally { if (mounted.current) setDeviceAction(false); }
   }
+  // "Open Mindmax on: the last note" (Settings ▸ General), once per sign-in.
+  const startedOn = useRef(false);
+  useEffect(() => {
+    if (startedOn.current || !editor || (profile && !writer.ready)) return;
+    if (!localMode && remoteBlocked) return;
+    startedOn.current = true;
+    if (readStartOn(globalThis.localStorage, startKey(userId, workspaceId)) !== "last") return;
+    let last: string | null = null;
+    try { last = localStorage.getItem(lastNoteKey(userId, workspaceId)); } catch { /* none */ }
+    if (!last || current.current) return;
+    if (localMode) void openDevice(last); else void open({ id: last, title: "", revision: 0, updatedAt: "" });
+  });
   meetingHost.savedNoteId = () => { const n = current.current; return n && n.revision > 0 && !remoteBlocked ? n.id : null; };
   meetingHost.online = () => !localMode;
   meetingHost.openNote = noteID => { setArea("notes"); void open({ id: noteID, title: "", revision: 0, updatedAt: "" }); };
@@ -1076,15 +1092,32 @@ export function Notes({
   ];
   const toPalette = (r: SearchResult): PaletteNote => ({ id: r.noteId, title: r.title, snippet: r.snippet, updatedAt: r.updatedAt, shareId: r.shareId, ownerName: r.ownerName, file: r.file });
   const loadRecents = useCallback(async (): Promise<PaletteNote[]> => {
-    if (localMode) return [...device.records].filter(r => r.note.revision > 0 || r.dirty).sort((a, b) => (b.note.updatedAt > a.note.updatedAt ? 1 : -1)).slice(0, 6).map(r => ({ id: r.note.id, title: r.note.title, updatedAt: r.note.updatedAt }));
+    if (localMode) return [...recordsRef.current].filter(r => r.note.revision > 0 || r.dirty).sort((a, b) => (b.note.updatedAt > a.note.updatedAt ? 1 : -1)).slice(0, 6).map(r => ({ id: r.note.id, title: r.note.title, updatedAt: r.note.updatedAt }));
     const page = await navigationPage("view=recent");
     return page.items.slice(0, 6).map(item => ({ id: item.id, title: item.title, updatedAt: item.updatedAt }));
-  }, [localMode, device.records]);
+  }, [localMode]);
+  // Home (frame 3): stable loaders, so Home reloads only when navigation changes.
+  const deviceTasksRef = useRef(deviceTasks);
+  deviceTasksRef.current = deviceTasks;
+  const loadHomeTasks = useCallback(async () => localMode ? tasksFromRecords(recordsRef.current, null) : (await taskApi.list()).tasks, [localMode]);
+  const toggleHomeTask = useCallback(async (t: Parameters<typeof taskApi.update>[0]) => {
+    if (localMode) return deviceTasksRef.current.change(t, { checked: !t.checked });
+    await taskApi.update(t, { checked: !t.checked });
+    setTasksReload(n => n + 1);
+    return true;
+  }, [localMode]);
+  const loadHomeMeetings = useCallback(() => settingsApi.recent(3), []);
+  const goHome = () => {
+    if (note && !allow()) return;
+    if (note) { openGeneration.current++; clearNote(); }
+    setError(""); setArea("notes"); setDrawer(false);
+  };
   const runPaletteSearch = useCallback(async (q: string, signal: AbortSignal): Promise<PaletteNote[]> =>
     (localMode ? searchCached(device.records, q) : await search(q, signal, fetch, searchProject)).map(toPalette), [localMode, device.records, searchProject]);
   const editBlocked = writerBlocked || deviceAction || pending || syncBusy || accountLocked;
   const paletteCommands: Command[] = [
     { id: "new-note", label: "New note", keywords: "create page add", disabled: editBlocked, run: () => { focusAfterOpen.current = "title"; setArea("notes"); create(); } },
+    { id: "go-home", label: "Go to Home", keywords: "start dashboard", run: goHome },
     { id: "new-meeting", label: "New meeting", keywords: "record call", disabled: localMode || meetingStarting || editBlocked, run: () => void newMeeting() },
     { id: "go-tasks", label: "Go to Tasks", keywords: "todo checklist", disabled: remoteBlocked && !deviceTasksReady, run: () => showArea("tasks") },
     { id: "go-shared", label: "Go to Shared with me", keywords: "sharing", disabled: remoteBlocked, run: () => showArea("shared") },
@@ -1100,9 +1133,9 @@ export function Notes({
         id="notes-sidebar"
         className={"notes-sidebar " + (drawer ? "open" : "")}
       >
-        <div className="notes-brand">
-          <span>m</span> Mindmax
-        </div>
+        <button type="button" className="notes-brand" onClick={goHome} aria-label="Home">
+          <span aria-hidden="true">m</span> Mindmax
+        </button>
         <button type="button" className="notes-search-button" aria-haspopup="dialog" onClick={() => { setDrawer(false); setPaletteOpen(true); }}>
           <span>Search</span><kbd aria-hidden="true">⌘K</kbd>
         </button>
@@ -1162,7 +1195,7 @@ export function Notes({
           <span>Settings</span>
         </header>
         <main tabIndex={-1} className="notes-page meetings-page">
-          <LoadBoundary what="Settings"><Suspense fallback={<p role="status">Loading settings…</p>}><ProjectsSettings offline={localMode} local={localMode ? localProjects : undefined} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} projects={projectChoices} onFinished={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} />{admin && <PeopleSettings offline={localMode} />}</Suspense></LoadBoundary>
+          <LoadBoundary what="Settings"><Suspense fallback={<p role="status">Loading settings…</p>}><StartSettings userId={userId} workspaceId={workspaceId} /><ProjectsSettings offline={localMode} local={localMode ? localProjects : undefined} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><AiSettings api={settingsApi} /><ImportSettings offline={localMode} openNote={id => meetingHost.openNote(id)} projects={projectChoices} onFinished={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /><ExportSettings offline={localMode} /><GitSyncSettings offline={localMode} />{admin && <PeopleSettings offline={localMode} />}</Suspense></LoadBoundary>
         </main>
       </section>}
       {tasksVisited && <section className="notes-main" hidden={area !== "tasks"} aria-label="Tasks">
@@ -1278,13 +1311,9 @@ export function Notes({
             </p>
           )}
           {!note ? (
-            <div className="notes-empty">
-              <p className="notes-label">YOUR WORKSPACE</p>
-              <h1>Choose a note.</h1>
-              <p>Open a note from the sidebar or create a new one.</p>
-              <button onClick={() => create()} disabled={writerBlocked || deviceAction || pending || syncBusy || accountLocked}>New note</button>
-              <button type="button" onClick={openImport} disabled={remoteBlocked}>Import notes</button>
-            </div>
+            <Home user={user} offline={localMode} refresh={navigationRevision} loadRecents={loadRecents} loadTasks={loadHomeTasks} toggleTask={toggleHomeTask}
+              loadMeetings={localMode ? undefined : loadHomeMeetings} openNote={id => meetingHost.openNote(id)} createNote={() => { focusAfterOpen.current = "title"; create(); }}
+              importNotes={openImport} canCreate={!editBlocked} />
           ) : (
             <>
               {conflict ? (

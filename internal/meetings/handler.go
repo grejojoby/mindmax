@@ -65,6 +65,7 @@ func (h *Handler) Routes(session, fileSession func(http.Handler) http.Handler) h
 	mux.Handle("GET /api/v1/meetings/settings", session(principal(h.getSettings)))
 	mux.Handle("PUT /api/v1/meetings/settings", session(principal(h.putSettings)))
 	mux.Handle("POST /api/v1/meetings", session(principal(h.create)))
+	mux.Handle("GET /api/v1/meetings", session(principal(h.recent)))
 	mux.Handle("POST /api/v1/meetings/{id}/results", session(principal(h.results)))
 	mux.Handle("GET /api/v1/meetings/{id}", session(principal(h.get)))
 	mux.Handle("GET /api/v1/meetings/{id}/chunks", session(principal(h.chunks)))
@@ -289,6 +290,56 @@ func (h *Handler) meetingOr(w http.ResponseWriter, r *http.Request, p identity.P
 }
 
 // ---- Routes ----
+
+// recent lists the caller's latest meetings whose note is not in Trash, newest first (Home, UI refresh 3).
+func (h *Handler) recent(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	limit := 3
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 20 {
+			fail(w, 400, "invalid_limit", "limit must be 1 to 20.")
+			return
+		}
+		limit = n
+	}
+	rows, err := h.pool.Query(r.Context(), `SELECT m.id::text FROM public.mindmax_meetings m
+		WHERE m.owner_id=$1 AND m.workspace_id=$2
+		AND EXISTS(SELECT 1 FROM public.mindmax_memberships s WHERE s.user_id=m.owner_id AND s.workspace_id=m.workspace_id)
+		AND (m.note_id IS NULL OR EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.id=m.note_id AND n.owner_id=m.owner_id AND n.workspace_id=m.workspace_id AND n.deleted_at IS NULL))
+		ORDER BY m.created_at DESC, m.id LIMIT $3`, p.UserID, p.WorkspaceID, limit)
+	if err != nil {
+		fail(w, 503, "unavailable", "")
+		return
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			fail(w, 503, "unavailable", "")
+			return
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if rows.Err() != nil {
+		fail(w, 503, "unavailable", "")
+		return
+	}
+	out := make([]MeetingView, 0, len(ids))
+	for _, id := range ids {
+		m, _, err := h.loadMeeting(r.Context(), p, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			fail(w, 503, "unavailable", "")
+			return
+		}
+		out = append(out, m.MeetingView)
+	}
+	reply(w, 200, map[string]any{"meetings": out})
+}
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var in struct {

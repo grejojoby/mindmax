@@ -1,0 +1,36 @@
+/* Home (ui-refresh storyboard, frame 3). */
+.home { padding-bottom: 64px; }
+.home-greeting { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 700; }
+.home-intro { color: var(--secondary); margin-bottom: 8px; }
+.home-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }
+.notes-workspace .home-actions button { min-height: 36px; padding: 6px 12px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font-size: 14px; }
+.notes-workspace .home-actions button:hover:not(:disabled) { background: var(--selection); filter: none; }
+.home-section { margin-top: 32px; }
+.home-section h2 { margin: 0 0 10px; color: var(--secondary); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.home-cards { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; padding: 0; margin: 0; }
+.home-cards li { flex: 1 1 200px; max-width: 240px; min-width: 0; }
+.notes-workspace .home-card { display: grid; gap: 4px; width: 100%; min-height: 96px; padding: 12px; border: 1px solid var(--divider); border-radius: 8px; background: var(--canvas); color: var(--text); text-align: left; align-content: start; }
+.notes-workspace .home-card:hover { background: var(--navigation); filter: none; }
+.home-card-icon { font-size: 18px; color: var(--secondary); }
+.home-card-title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-card-meta { color: var(--secondary); font-size: 12px; }
+.home-tasks, .home-list { list-style: none; padding: 0; margin: 0; }
+.home-tasks li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; border-bottom: 1px solid var(--divider); font-size: 14px; }
+.home-tasks input[type=checkbox] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; }
+.home-task-text { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.notes-workspace .home-task-source { min-height: 28px; padding: 2px 6px; border: 0; background: none; color: var(--secondary); font-size: 13px; }
+.notes-workspace .home-task-source:hover { color: var(--text); background: var(--selection); filter: none; }
+.home-overdue { color: #a43535; font-size: 12px; font-weight: 600; }
+.home-error { color: #a43535; font-size: 13px; margin-top: 8px; }
+.notes-workspace .home-list button { display: grid; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
+.notes-workspace .home-list button:hover { background: var(--selection); filter: none; }
+@media (max-width: 700px) { .home-cards li { max-width: none; flex-basis: 100%; } .home-card { min-height: 0; } }
+@media (pointer: coarse) { .home-tasks li { min-height: 44px; } .home-tasks label, .home-tasks input[type=checkbox] { width: 22px; height: 22px; } }
+@media (prefers-color-scheme: dark) { .home-overdue, .home-error { color: #ffaaaa; } }
+.notes-workspace .notes-brand { display: flex; align-items: center; gap: 4px; width: max-content; min-height: 32px; padding: 2px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 18px; line-height: 24px; font-weight: 600; text-align: left; }
+.notes-workspace .notes-brand:hover { background: var(--selection); filter: none; }
+.settings-section { margin: 0 0 40px; }
+.settings-section h2 { font-size: 18px; line-height: 26px; margin-bottom: 8px; }
+.settings-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; font-weight: 400; }
+.settings-field select { min-height: 36px; padding: 4px 8px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; }
+.settings-hint { color: var(--secondary); font-size: 13px; margin-top: 4px; }

@@ -31,7 +31,7 @@ Principles carried from the studies, kept in Mindmax's own calm look:
 | --- | --- | --- |
 | 1 | ⌘K palette | Built (web; the Mac app gets it through the web view, its menu item comes with 13) |
 | 2 | Quiet note header | Built (web; Full width joins the ⋯ menu with 8) |
-| 3 | Home | Approved |
+| 3 | Home | Built (web; server `GET /api/v1/meetings` for recent meetings; Today's note joins with 5) |
 | 4 | Sidebar refresh | Approved |
 | 5 | Daily journal | Approved |
 | 6 | Keyboard set and shortcut sheet | Approved |

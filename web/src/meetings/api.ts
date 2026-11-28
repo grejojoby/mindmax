@@ -175,6 +175,12 @@ export const meetingsApi = (fetcher: typeof fetch = fetch) => ({
   async reserve(id: string, usage: { audioSeconds: number; textRequests: number }): Promise<void> {
     await call(`${base}/${id}/reserve`, json('POST', usage), fetcher);
   },
+  /** The latest meetings whose note is not in Trash, newest first (Home). */
+  async recent(limit = 3, signal?: AbortSignal): Promise<Meeting[]> {
+    const body = await call(`${base}?limit=${limit}`, { headers: { Accept: 'application/json' } }, fetcher, signal);
+    if (!object(body) || !Array.isArray(body.meetings) || !body.meetings.every(validMeeting)) throw bad();
+    return body.meetings as Meeting[];
+  },
   async get(id: string, signal?: AbortSignal): Promise<Meeting> {
     return meetingOf(await call(`${base}/${id}`, { headers: { Accept: 'application/json' } }, fetcher, signal));
   },

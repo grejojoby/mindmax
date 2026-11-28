@@ -227,7 +227,37 @@ func TestMeetingsIntegration(t *testing.T) {
 	expect(do("PUT", "/"+id+"/chunks/0/0", "application/octet-stream", []byte("OggS1"), 1), 404)
 	expect(js("POST", "/"+id+"/finalize", `{"parts":[{"part":0,"chunks":1}]}`, 1), 404)
 	expect(js("POST", "/"+id+"/process", `{}`, 1), 404)
-	expect(js("GET", "", "", 0), 405) // there is no list of meetings
+	// Recent meetings (Home): own meetings only, newest first, none whose note is in Trash.
+	recentList := func(account int, query string) []MeetingView {
+		t.Helper()
+		w := js("GET", query, "", account)
+		expect(w, 200)
+		var body struct {
+			Meetings []MeetingView `json:"meetings"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.Meetings
+	}
+	if list := recentList(0, ""); len(list) != 1 || list[0].ID != id || list[0].Status != "recording" {
+		t.Fatalf("recent meetings: %+v", list)
+	}
+	if list := recentList(1, ""); len(list) != 0 {
+		t.Fatalf("another account's meetings leaked: %+v", list)
+	}
+	expect(js("GET", "?limit=0", "", 0), 400)
+	expect(js("GET", "?limit=21", "", 0), 400)
+	expect(js("GET", "", "", -1), 401)
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=CURRENT_TIMESTAMP WHERE id=$1`, noteA); err != nil {
+		t.Fatal(err)
+	}
+	if list := recentList(0, "?limit=5"); len(list) != 0 {
+		t.Fatalf("a meeting in a trashed note is listed: %+v", list)
+	}
+	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=NULL WHERE id=$1`, noteA); err != nil {
+		t.Fatal(err)
+	}
 
 	// Chunk upload: checksums, replay, conflict, resume, limits.
 	chunk0, chunk1 := []byte("OggS-first-chunk"), []byte("-second-chunk")

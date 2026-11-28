@@ -219,7 +219,10 @@ Clarifications the web implementation had to fix; none changes what the native a
 
 - `POST /api/v1/meetings` takes `{id, title, source: recording|upload|native, noteId, timezone}`. `noteId` is a
   saved note of the caller (the one holding the block), `timezone` an IANA name used for the "local" times
-  in the minutes note. An empty title becomes `Meeting <yyyy-mm-dd hh:mm>` in that zone. There is no list of meetings.
+  in the minutes note. An empty title becomes `Meeting <yyyy-mm-dd hh:mm>` in that zone.
+- `GET /api/v1/meetings?limit=N` (UI refresh 3, 27 November 2026) lists the caller's own latest meetings for Home:
+  `{meetings: [meeting…]}`, newest `createdAt` first, `limit` 1–20 (default 3, otherwise `400 invalid_limit`).
+  Meetings whose host note is in Trash are left out. Each entry is the same object `GET /api/v1/meetings/{id}` returns.
 - Native meetings (`source: native`) are the only ones that accept `/results`; other sources answer 409. The meeting
   record keeps `transcript`, `minutes` and the note links; no audio is stored.
 - `/results` is idempotent for an identical payload (200, nothing changes). A different payload replaces the results
