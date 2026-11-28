@@ -50,3 +50,12 @@ test('the client sends the note revision and maps failures', async () => {
   const garbled = tasksApi(async () => ({ ok: true, json: async () => ({ tasks: [{ nope: 1 }] }) }));
   await assert.rejects(garbled.list(), e => e.code === 'bad_response');
 });
+
+test('due chips read as words near today and flag overdue dates', async () => {
+  const { dueLabel } = await import('../src/tasks/logic.ts');
+  assert.deepEqual(dueLabel('2026-11-28', '2026-11-28'), { text: 'Today', overdue: false });
+  assert.deepEqual(dueLabel('2026-11-29', '2026-11-28'), { text: 'Tomorrow', overdue: false });
+  assert.deepEqual(dueLabel('2026-11-27', '2026-11-28'), { text: 'Overdue · Yesterday', overdue: true });
+  assert.deepEqual(dueLabel('2026-11-20', '2026-11-28'), { text: 'Overdue · 20 Nov', overdue: true });
+  assert.deepEqual(dueLabel('2027-01-05', '2026-11-28'), { text: '5 Jan 2027', overdue: false });
+});

@@ -15,7 +15,7 @@
   --icon-surface: #eeede7;
   /* Filled buttons and errors (A16: labels reach 4.5:1 in both themes). */
   --button: #41647b; --on-button: #ffffff;
-  --danger: var(--danger);
+  --danger: #a43535;
   --note-font: inherit;
 }
 

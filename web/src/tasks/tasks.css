@@ -22,3 +22,21 @@
 .tk .tk-owner { width: 120px; flex: none; }
 .tk .tk-due { width: 150px; flex: none; }
 .tk .tk-controls label { white-space: nowrap; }
+/* Tasks as a list (UI refresh 12): the add row leads the list; owner and due are chips, shown when set or on hover. */
+.tk .tk-add { align-items: center; gap: 8px; margin: 8px 0 8px; padding: 0 4px; border-bottom: 1px solid var(--divider); flex-wrap: nowrap; }
+.tk .tk-add-mark { color: var(--secondary); width: 20px; text-align: center; flex: none; }
+.tk .tk-add input { border: 0; background: transparent; padding-left: 0; }
+.tk .tk-add input:focus-visible { outline: none; }
+.tk .tk-add select { border: 0; background: transparent; color: var(--secondary); font-size: 14px; }
+.tk .tk-add button[type=submit] { min-height: 32px; padding: 4px 12px; }
+.tk .tk-add button[type=submit]:disabled { visibility: hidden; }
+.tk .tk-list li { border-top: 0; border-bottom: 1px solid var(--divider); padding: 4px; }
+.tk .tk-chips { display: inline-flex; gap: 4px; flex: none; margin-left: auto; }
+.notes-workspace .tk .tk-chip { min-height: 26px; margin: 0; padding: 1px 8px; border: 1px solid var(--divider); border-radius: 999px; background: var(--canvas); color: var(--secondary); font-size: 12px; font-weight: 500; }
+.notes-workspace .tk .tk-chip:hover:not(:disabled) { background: var(--selection); color: var(--text); filter: none; }
+.notes-workspace .tk .tk-chip-overdue { border-color: var(--danger); color: var(--danger); }
+.notes-workspace .tk .tk-chip-empty { border-style: dashed; opacity: 0; }
+.tk .tk-list li:hover .tk-chip-empty, .tk .tk-list li:focus-within .tk-chip-empty { opacity: 1; }
+@media (hover: none) { .notes-workspace .tk .tk-chip-empty { opacity: .7; } }
+@media (pointer: coarse) { .notes-workspace .tk .tk-chip { min-height: 44px; } }
+.tk .tk-owner, .tk .tk-due { min-height: 28px; padding: 2px 6px; font-size: 13px; }

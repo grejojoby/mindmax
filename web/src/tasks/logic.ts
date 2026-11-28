@@ -38,3 +38,13 @@ export const dueOk = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isN
 
 export const errorText = (status: number, code: string, message: string): string =>
   code === 'conflict' ? 'This note changed. Review it, then try again.' : code === 'not_found' ? 'This task is gone. The list has been refreshed.' : status === 0 ? 'Tasks need a connection. Try again when you are online.' : message;
+
+/** How a due date reads on its chip (UI refresh 12): Today, Tomorrow, Yesterday, a short date, and whether it is overdue. */
+export function dueLabel(due: string, today: string): { text: string; overdue: boolean } {
+  const day = (s: string) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86_400_000; };
+  const diff = day(due) - day(today);
+  const [y, m, d] = due.split('-').map(Number);
+  const short = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC', ...(due.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}) });
+  const text = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff === -1 ? 'Yesterday' : short;
+  return { text: diff < 0 ? `Overdue · ${text}` : text, overdue: diff < 0 };
+}

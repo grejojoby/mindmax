@@ -41,3 +41,10 @@ test('filled buttons have at least 4.5:1 contrast in light and dark themes', () 
   assert.ok(tokens.length >= 2, 'light and dark button tokens');
   for (const [bg, fg] of tokens) assert.ok(ratio(bg, fg) >= 4.5, `${fg} on ${bg}: ${ratio(bg, fg).toFixed(2)}`);
 });
+
+test('the danger colour is a real colour in both themes, not a reference to itself', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const values = [...css.matchAll(/--danger: ([^;]+);/g)].map(m => m[1]);
+  assert.ok(values.length >= 3);
+  for (const v of values) assert.match(v, /^#[0-9a-f]{6}$/);
+});

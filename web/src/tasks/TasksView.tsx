@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TaskError, tasksApi, type Change, type Destination, type Task, type TasksApi } from './api.ts';
-import { applyResult, dueOk, errorText, groupTasks, localDate, ownerOk, type GroupBy } from './logic.ts';
+import { applyResult, dueLabel, dueOk, errorText, groupTasks, localDate, ownerOk, type GroupBy } from './logic.ts';
 import type { QueuedTask } from '../offline/device-store.ts';
 import './tasks.css';
 
@@ -26,6 +26,8 @@ export function TasksView({ api: given, active, offline = false, device, reloadK
   const [showClosed, setShowClosed] = useState(store.get('tasks.showClosed', 'no') === 'yes');
   const [by, setBy] = useState<GroupBy>(store.get('tasks.groupBy', 'source') === 'due' ? 'due' : 'source');
   const [busy, setBusy] = useState(false);
+  // Owner and due are chips (UI refresh 12); one of them is edited at a time.
+  const [editing, setEditing] = useState<{ key: string; field: 'owner' | 'due' } | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -91,8 +93,9 @@ export function TasksView({ api: given, active, offline = false, device, reloadK
       {offline && !local && <p role="status">Tasks need a connection. Reconnect to see and change them.</p>}
       {local && <p role="status">Showing this device's copy. Changes and new tasks sync when you are back online.</p>}
       <form className="tk-add" onSubmit={e => void add(e)}>
+        <span className="tk-add-mark" aria-hidden="true">＋</span>
         <label className="tk-sr" htmlFor="tk-new">Add a task</label>
-        <input id="tk-new" value={text} maxLength={500} placeholder="Add a task" disabled={disabled} onChange={e => setText(e.target.value)} />
+        <input id="tk-new" value={text} maxLength={500} placeholder="Add a task, then press Enter" disabled={disabled} onChange={e => setText(e.target.value)} />
         <label className="tk-sr" htmlFor="tk-dest">Add to</label>
         <select id="tk-dest" value={destination} disabled={disabled} onChange={e => { const v = e.target.value === 'today' ? 'today' : 'shared'; setDestination(v); store.set('tasks.destination', v); }}>
           <option value="shared">Tasks</option>
@@ -125,14 +128,27 @@ export function TasksView({ api: given, active, offline = false, device, reloadK
                   onChange={e => change(t, { checked: e.target.checked }, e.target.checked ? 'Marked done' : 'Marked open')} />
                 <span className="tk-text">{t.text}</span>
                 {by === 'due' && <button type="button" className="tk-link tk-source" onClick={() => openNote(t.noteId)}>{t.noteTitle || 'Untitled'}</button>}
-                <input className="tk-owner" aria-label={`Owner of ${t.text}`} placeholder="Owner" maxLength={100} defaultValue={t.owner ?? ''} key={`o${t.owner ?? ''}`} disabled={disabled}
-                  onBlur={e => {
-                    const v = e.target.value.trim();
-                    if (v === (t.owner ?? '')) return;
-                    if (v === '') change(t, { owner: null }); else if (ownerOk(v)) change(t, { owner: v }); else { setError('That owner is not valid.'); e.target.value = t.owner ?? ''; }
-                  }} />
-                <input className="tk-due" type="date" aria-label={`Due date of ${t.text}`} defaultValue={t.due ?? ''} key={`d${t.due ?? ''}`} disabled={disabled}
-                  onChange={e => { const v = e.target.value; if (v === '') change(t, { due: null }); else if (dueOk(v)) change(t, { due: v }); }} />
+                {(() => {
+                  const key = t.noteId + t.itemId;
+                  const edit = editing?.key === key ? editing.field : null;
+                  const due = t.due ? dueLabel(t.due, localDate()) : null;
+                  return <span className="tk-chips">
+                    {edit === 'owner' ? <input className="tk-owner" autoFocus aria-label={`Owner of ${t.text}`} placeholder="Owner" maxLength={100} defaultValue={t.owner ?? ''} disabled={disabled}
+                      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { (e.target as HTMLInputElement).value = t.owner ?? ''; setEditing(null); } }}
+                      onBlur={e => {
+                        setEditing(null);
+                        const v = e.target.value.trim();
+                        if (v === (t.owner ?? '')) return;
+                        if (v === '') change(t, { owner: null }, 'Owner removed'); else if (ownerOk(v)) change(t, { owner: v }, `Owner set to ${v}`); else setError('That owner is not valid.');
+                      }} />
+                      : <button type="button" className={'tk-chip' + (t.owner ? '' : ' tk-chip-empty')} disabled={disabled} aria-label={t.owner ? `Owner ${t.owner}, change` : `Add an owner to ${t.text}`} onClick={() => setEditing({ key, field: 'owner' })}>{t.owner ? `@${t.owner}` : '＋ Owner'}</button>}
+                    {edit === 'due' ? <input className="tk-due" type="date" autoFocus aria-label={`Due date of ${t.text}`} defaultValue={t.due ?? ''} disabled={disabled}
+                      onKeyDown={e => { if (e.key === 'Escape' || e.key === 'Enter') setEditing(null); }}
+                      onBlur={() => setEditing(null)}
+                      onChange={e => { const v = e.target.value; if (v === '') change(t, { due: null }, 'Due date removed'); else if (dueOk(v)) change(t, { due: v }, `Due ${dueLabel(v, localDate()).text}`); }} />
+                      : <button type="button" className={'tk-chip' + (due ? (due.overdue && !t.checked ? ' tk-chip-overdue' : '') : ' tk-chip-empty')} disabled={disabled} aria-label={due ? `Due ${due.text}, change` : `Add a due date to ${t.text}`} onClick={() => setEditing({ key, field: 'due' })}>{due ? due.text : '＋ Due'}</button>}
+                  </span>;
+                })()}
               </li>
             ))}
           </ul>
