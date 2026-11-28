@@ -10,31 +10,29 @@ import WebKit
 struct WebWorkspaceView: View {
     @Bindable var model: AppModel
     @State private var state = WebState.loading
-    @State private var reload = 0
 
     var body: some View {
         if let origin = model.serverURL {
             ZStack {
-                WebView(origin: origin, reloadToken: reload, bridge: model.bridge) { state = $0 }
+                WebView(origin: origin, reloadToken: model.reloadToken, bridge: model.bridge) { state = $0 }
+                // The hidden title bar's drag strip: the page leaves this band empty (data-native-chrome).
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: NativeChrome.barHeight).contentShape(Rectangle()).gesture(WindowDragGesture())
+                    Spacer(minLength: 0).allowsHitTesting(false)
+                }
                 if case .failed(let message) = state {
                     ContentUnavailableView {
                         Label("Can't reach your Mindmax server", systemImage: "wifi.exclamationmark")
                     } description: {
                         Text("\(message)\n\(origin.absoluteString)")
                     } actions: {
-                        Button("Try again") { reload += 1 }
+                        Button("Try again") { model.reloadToken += 1 }
                         Button("Change server") { model.serverURL = nil }
                     }
                     .background(.background)
                 }
             }
-            .toolbar {
-                ToolbarItemGroup {
-                    if state == .loading { ProgressView().controlSize(.small) }
-                    Button { reload += 1 } label: { Label("Reload", systemImage: "arrow.clockwise") }
-                        .keyboardShortcut("r", modifiers: .command)
-                }
-            }
+            .ignoresSafeArea(.container, edges: .top)
         } else {
             ServerForm(model: model)
         }
@@ -87,6 +85,7 @@ struct WebView: NSViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default() // persistent cookies, IndexedDB and local storage
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: NativeBridge.name)
+        config.userContentController.addUserScript(WKUserScript(source: NativeChrome.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator

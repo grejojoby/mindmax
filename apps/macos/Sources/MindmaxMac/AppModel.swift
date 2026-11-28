@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import MindmaxCore
 import Observation
@@ -11,6 +12,15 @@ final class AppModel {
         didSet { UserDefaults.standard.set(serverURL?.absoluteString, forKey: "mindmax.serverURL") }
     }
     @ObservationIgnored lazy var bridge = NativeBridge(model: self)
+    /// Bumped by View ▸ Reload Page (the hidden title bar has no toolbar).
+    var reloadToken = 0
+
+    /// Runs a web app command from a native menu or the Dock (UI refresh 13), bringing the window forward.
+    func run(_ command: MenuCommand) {
+        NSApp.activate()
+        NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+        bridge.webView?.evaluateJavaScript(command.script)
+    }
 
     /// The workspace's audio retention as the page last reported it (P4.8 parity): days after the transcript, or
     /// "forever". Absent until a page tells the app, and then nothing expires.

@@ -82,7 +82,7 @@ import { readAppearance, readFullWidth, saveAppearance, toggleFullWidth, toggled
 import { lastNoteKey, readStartOn, startKey } from "../home/home-logic.ts";
 import { CommandPalette } from "../palette/CommandPalette";
 import { type Command, type PaletteNote } from "../palette/palette.ts";
-import { isMac, matchShortcut, pushHistory, shortcutLabel, stepHistory, type NoteHistory } from "../keys/keymap.ts";
+import { isMac, matchShortcut, pushHistory, shortcutLabel, stepHistory, NATIVE_COMMANDS, type NativeCommand, type NoteHistory } from "../keys/keymap.ts";
 import { ShortcutSheet } from "../keys/ShortcutSheet";
 import { navigationPage } from "./navigation-api";
 const id = () => crypto.randomUUID();
@@ -1391,6 +1391,28 @@ export function Notes({
   };
   const shortcutRef = useRef(shortcutActions);
   shortcutRef.current = shortcutActions;
+  // The Mac app's menus and Dock run these (UI refresh 13); they never reach the page from anywhere else.
+  const nativeActions: Record<NativeCommand, (() => void) | undefined> = {
+    palette: shortcutActions.palette, "new-note": shortcutActions["new-note"], today: shortcutActions.today, sidebar: shortcutActions.sidebar,
+    back: shortcutActions.back, forward: shortcutActions.forward, home: shortcutActions.home, shortcuts: shortcutActions.shortcuts,
+    "theme-light": () => setTheme("light"), "theme-dark": () => setTheme("dark"), "theme-system": () => setTheme("system"),
+    "go-tasks": remoteBlocked && !deviceTasksReady ? undefined : () => showArea("tasks"),
+    "go-settings": remoteBlocked ? undefined : () => showArea("settings"),
+    "new-meeting": localMode || meetingStarting || editBlocked ? undefined : () => void newMeeting(),
+  };
+  const nativeRef = useRef(nativeActions);
+  nativeRef.current = nativeActions;
+  useEffect(() => {
+    const w = window as unknown as { mindmaxCommand?: (id: string) => boolean };
+    w.mindmaxCommand = (cmd: string) => {
+      if (!(NATIVE_COMMANDS as readonly string[]).includes(cmd)) return false;
+      const run = nativeRef.current[cmd as NativeCommand];
+      if (!run) return false;
+      run();
+      return true;
+    };
+    return () => { delete w.mindmaxCommand; };
+  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const idFor = matchShortcut(e, isMac());

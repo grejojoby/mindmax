@@ -50,3 +50,15 @@ test('note history moves back and forward and drops the forward branch on a new 
   assert.equal(stepHistory(h, 1), null);
   assert.equal(stepHistory({ stack: ['a'], index: 0 }, -1), null);
 });
+
+test('the Mac menus name exactly the commands the page runs', async () => {
+  const { NATIVE_COMMANDS } = await import('../src/keys/keymap.ts');
+  const { readFileSync } = await import('node:fs');
+  const swift = readFileSync(new URL('../../apps/macos/Sources/MindmaxCore/MenuCommand.swift', import.meta.url), 'utf8');
+  const body = swift.slice(swift.indexOf('enum MenuCommand'), swift.indexOf('public var script'));
+  const ids = [...body.matchAll(/case ([^\n]+)/g)].flatMap(m => m[1].split(',').map(part => {
+    const explicit = /"([^"]+)"/.exec(part);
+    return explicit ? explicit[1] : part.trim();
+  }));
+  assert.deepEqual([...ids].sort(), [...NATIVE_COMMANDS].sort());
+});

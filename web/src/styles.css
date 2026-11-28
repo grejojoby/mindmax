@@ -339,3 +339,8 @@ footer { padding-top: 64px; }
 .notes-workspace .backlinks button { display: flex; align-items: center; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 14px; text-align: left; }
 .notes-workspace .backlinks button:hover { background: var(--selection); filter: none; }
 .notes-page .tiptap a[href^="#note="] { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); cursor: pointer; }
+/* Mac app with a hidden title bar (UI refresh 13): a 28px band for the traffic lights and window dragging. */
+/* Each column keeps its own colour under the band, so the sidebar runs up beside the traffic lights. */
+:root[data-native-chrome=mac] .app-shell { padding-top: 28px; }
+:root[data-native-chrome=mac] .notes-sidebar { padding-top: 44px; }
+:root[data-native-chrome=mac] .notes-main { padding-top: 28px; }

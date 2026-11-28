@@ -41,7 +41,7 @@ Principles carried from the studies, kept in Mindmax's own calm look:
 | 10 | Links between notes and backlinks | Built (web; backlinks computed on request, no stored index; also fixed links failing to save because TipTap 3 adds a `title` attribute the schema lacks) |
 | 11 | Editor affordances | Built (web): selection bubble with ⌥F10 (UI1.1), block handle menu with ⌥⇧↑/↓ and no drag (UI1.2), ＋ insert that opens the slash menu (UI1.3), sub-notes at the end of the page, click below to keep typing. UI1.1–UI1.3 stay open: their Hindi IME, real phone, screen-reader and save/reload evidence is not recorded, and they are not in `tasks/todo.md`, so `tasks/progress-status.json` has no entry for them |
 | 12 | Tasks as a list | Built (web; tasks contract unchanged) |
-| 13 | Mac window and menus | Approved |
+| 13 | Mac window and menus | Built (Mac + web; `swift test` and `build-app.sh` pass; the app was not launched, so the menus, Dock menu and window chrome are unverified by hand) |
 | 14 | Phone bottom bar | Approved |
 
 ## 1. Audit of Mindmax as it is
