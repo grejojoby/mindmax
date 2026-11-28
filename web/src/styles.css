@@ -344,3 +344,13 @@ footer { padding-top: 64px; }
 :root[data-native-chrome=mac] .app-shell { padding-top: 28px; }
 :root[data-native-chrome=mac] .notes-sidebar { padding-top: 44px; }
 :root[data-native-chrome=mac] .notes-main { padding-top: 28px; }
+/* Phone bottom bar (UI refresh 14). */
+.phone-bar { display: none; }
+@media (max-width: 700px) {
+  .phone-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9; display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-top: 1px solid var(--divider); background: var(--navigation); }
+  .notes-workspace .phone-bar button { display: grid; justify-items: center; gap: 2px; min-height: 52px; padding: 6px 2px; border: 0; border-radius: 8px; background: transparent; color: var(--secondary); font-size: 11px; line-height: 14px; font-weight: 500; }
+  .notes-workspace .phone-bar button[aria-current=page] { color: var(--text); background: var(--selection); }
+  .phone-bar .ui-icon { width: 20px; height: 20px; }
+  .notes-main { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .notes-sidebar { bottom: calc(61px + env(safe-area-inset-bottom)) !important; }
+}

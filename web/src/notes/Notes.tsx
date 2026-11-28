@@ -1734,6 +1734,13 @@ export function Notes({
           )}
         </main>
       </section>
+      {/* Phone bottom bar (UI refresh 14): one thumb reaches Home, Search, New and Tasks; ☰ keeps the tree. */}
+      <nav className="phone-bar" aria-label="Quick actions">
+        <button type="button" aria-current={area === "notes" && !note ? "page" : undefined} onClick={goHome}><Icon name="home" /><span>Home</span></button>
+        <button type="button" aria-haspopup="dialog" onClick={() => { setDrawer(false); setPaletteOpen(true); }}><Icon name="search" /><span>Search</span></button>
+        <button type="button" disabled={editBlocked} onClick={() => { focusAfterOpen.current = "title"; setArea("notes"); setDrawer(false); create(); }}><Icon name="plus" /><span>New</span></button>
+        <button type="button" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}><Icon name="tasks" /><span>Tasks</span></button>
+      </nav>
       <Toasts />
       <IconPicker open={iconPicker} current={shownIcon} recentKey={`mindmax.recentIcons.${userId}.${workspaceId}`} onPick={icon => void setIcon(icon)} onClose={() => setIconPicker(false)} />
       <ShortcutSheet open={sheetOpen} onClose={() => setSheetOpen(false)} mac={mac} available={idFor => !!shortcutActions[idFor] || idFor === "new-note" || idFor === "today"} />

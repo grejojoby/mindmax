@@ -9,6 +9,8 @@ const paths: Record<string, string> = {
   trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5',
   edit: 'M10.5 2.8l2.7 2.7L6 12.7l-3.2.5.5-3.2Z',
   sidebar: 'M2.5 3h11v10h-11zM6 3v10',
+  search: 'M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM10.3 10.3 13.5 13.5',
+  plus: 'M8 3v10M3 8h10',
 };
 export function Icon({ name }: { name: keyof typeof paths | string }) {
   return <svg className="ui-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={paths[name] ?? ''} /></svg>;
