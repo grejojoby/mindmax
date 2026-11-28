@@ -16,6 +16,8 @@ export type NavigationItem = Summary & {
   parentId: string | null;
   favorite: boolean;
   projectId?: string | null;
+  /** The note's emoji (UI refresh 7), or null. */
+  icon?: string | null;
   /** List views only (UI refresh 4); undefined means unknown, so a disclosure is still offered. */
   hasChildren?: boolean;
 };
@@ -42,7 +44,8 @@ export function validItem(value: unknown): value is NavigationItem {
   return (
     (item.parentId === null || validID(item.parentId)) &&
     typeof item.favorite === "boolean" &&
-    (item.hasChildren === undefined || typeof item.hasChildren === "boolean")
+    (item.hasChildren === undefined || typeof item.hasChildren === "boolean") &&
+    (item.icon === undefined || item.icon === null || (typeof item.icon === "string" && item.icon.length > 0 && item.icon.length <= 64))
   );
 }
 export function validPage(

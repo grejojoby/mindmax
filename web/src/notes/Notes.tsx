@@ -60,6 +60,7 @@ import "../projects/projects.css";
 import { LoadBoundary } from "./LoadBoundary";
 import { Icon } from "../ui/icons";
 import { WeekStrip } from "../journal/WeekStrip";
+import { IconPicker } from "../icons/IconPicker";
 import { dayId, dayKey, journalId, journalTitle, titleDay } from "../journal/journal.ts";
 import { navigationDetail } from "./navigation-api";
 import { navigationMutation, type NavigationItem } from "./navigation-api";
@@ -1108,7 +1109,7 @@ export function Notes({
   const loadRecents = useCallback(async (): Promise<PaletteNote[]> => {
     if (localMode) return [...recordsRef.current].filter(r => r.note.revision > 0 || r.dirty).sort((a, b) => (b.note.updatedAt > a.note.updatedAt ? 1 : -1)).slice(0, 6).map(r => ({ id: r.note.id, title: r.note.title, updatedAt: r.note.updatedAt }));
     const page = await navigationPage("view=recent");
-    return page.items.slice(0, 6).map(item => ({ id: item.id, title: item.title, updatedAt: item.updatedAt }));
+    return page.items.slice(0, 6).map(item => ({ id: item.id, title: item.title, updatedAt: item.updatedAt, icon: item.icon ?? undefined }));
   }, [localMode]);
   // Home (frame 3): stable loaders, so Home reloads only when navigation changes.
   const deviceTasksRef = useRef(deviceTasks);
@@ -1239,6 +1240,24 @@ export function Notes({
     return found;
   }, [userId, workspaceId, localMode]);
   const [journalDay, setJournalDay] = useState<string | null>(null);
+  // Note icons (frame 2): read from the note's navigation detail, set with PUT …/icon.
+  const [noteIcon, setNoteIcon] = useState<{ id: string; icon: string | null } | null>(null);
+  const [iconPicker, setIconPicker] = useState(false);
+  const shownIcon = note && noteIcon?.id === note.id ? noteIcon.icon : null;
+  async function setIcon(icon: string | null) {
+    const target = current.current;
+    setIconPicker(false);
+    if (!target || target.revision === 0 || remoteBlocked) return;
+    try {
+      await navigationMutation(target.id, "/icon", "PUT", { icon });
+      setNoteIcon({ id: target.id, icon });
+      setNavigationRevision(v => v + 1);
+    } catch { setError("Could not change the icon. Check the connection and try again."); }
+  }
+  useEffect(() => {
+    const base = area === "notes" && note ? `${shownIcon ? shownIcon + " " : ""}${note.title || "Untitled"} · Mindmax` : "Mindmax · Workspace";
+    document.title = base;
+  }, [area, note?.id, note?.title, shownIcon]);
   useEffect(() => {
     const day = note ? titleDay(note.title) : null;
     if (!note || !day) { setJournalDay(null); return; }
@@ -1448,6 +1467,7 @@ export function Notes({
             onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}
             disabled={!!profile && (device.busy || device.uncommitted() || syncBusy || dirty.current || flight.current || !!pendingPayload.current || !!conflict)}
             status={headerStatus} onShare={!remoteBlocked && !serverMissing.current && note.revision > 0 ? () => setShareOpen(true) : undefined}
+            onIcon={icon => setNoteIcon({ id: note.id, icon })}
             moveRequest={moveRequest === note.id} onMoveRequestHandled={() => setMoveRequest(null)}
             menuItems={noteMenu} menuExtra={note.revision > 0 && !localMode && !remoteBlocked && projects ? <NoteProject noteId={note.id} projects={projects} refresh={navigationRevision} disabled={remoteBlocked || syncBusy}
               onChanged={() => setNavigationRevision(v => v + 1)} onError={setError} /> : undefined} />
@@ -1523,6 +1543,9 @@ export function Notes({
                 </section>
               ) : (
                 <>
+                  {note.revision > 0 && !remoteBlocked && !serverMissing.current && (shownIcon
+                    ? <button type="button" className="note-icon" aria-label={`Change icon (${shownIcon})`} onClick={() => setIconPicker(true)}>{shownIcon}</button>
+                    : <div className="note-icon-row"><button type="button" className="note-add-icon" onClick={() => setIconPicker(true)}>☺ Add icon</button></div>)}
                   {journalDay && <WeekStrip day={journalDay} refresh={`${navigationRevision}:${note.revision}`} hasNote={weekHasNotes} openDay={key => void openDay(key)} />}
                   <textarea
                     ref={titleField}
@@ -1585,6 +1608,7 @@ export function Notes({
           )}
         </main>
       </section>
+      <IconPicker open={iconPicker} current={shownIcon} recentKey={`mindmax.recentIcons.${userId}.${workspaceId}`} onPick={icon => void setIcon(icon)} onClose={() => setIconPicker(false)} />
       <ShortcutSheet open={sheetOpen} onClose={() => setSheetOpen(false)} mac={mac} available={idFor => !!shortcutActions[idFor] || idFor === "new-note" || idFor === "today"} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} offline={localMode} loadRecents={loadRecents} runSearch={runPaletteSearch}
         commands={paletteCommands} suggested={paletteSuggested} canCreate={!editBlocked}

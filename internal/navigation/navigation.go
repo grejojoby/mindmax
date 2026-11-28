@@ -29,6 +29,8 @@ type Item struct {
 	ParentID  *string   `json:"parentId"`
 	Favorite  bool      `json:"favorite"`
 	ProjectID *string   `json:"projectId"`
+	// Icon is an optional emoji chosen for the note (UI refresh 7); null when none.
+	Icon *string `json:"icon"`
 	// HasChildren is set by list views (UI refresh 4): whether the note has sub-notes outside Trash.
 	HasChildren *bool `json:"hasChildren,omitempty"`
 }
@@ -86,7 +88,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if len(parts) == 2 {
 		action = parts[1]
 	}
-	if action != "" && action != "favorite" && action != "view" && action != "move-preview" {
+	if action != "" && action != "favorite" && action != "icon" && action != "view" && action != "move-preview" {
 		fail(w, 404, "Not found.")
 		return
 	}
@@ -130,7 +132,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	method := "PATCH"
-	if action == "favorite" {
+	if action == "favorite" || action == "icon" {
 		method = "PUT"
 	}
 	if action == "view" {
@@ -217,7 +219,7 @@ func parseQuery(r *http.Request) (listQuery, error) {
 	return query, nil
 }
 
-const columns = `n.id::text,n.title,n.revision,n.updated_at,n.parent_id::text,n.favorite,n.project_id::text`
+const columns = `n.id::text,n.title,n.revision,n.updated_at,n.parent_id::text,n.favorite,n.project_id::text,n.icon`
 
 type querier interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
@@ -225,7 +227,7 @@ type querier interface {
 
 func scanItem(rows pgx.Rows, tail ...any) (Item, error) {
 	var item Item
-	args := []any{&item.ID, &item.Title, &item.Revision, &item.UpdatedAt, &item.ParentID, &item.Favorite, &item.ProjectID}
+	args := []any{&item.ID, &item.Title, &item.Revision, &item.UpdatedAt, &item.ParentID, &item.Favorite, &item.ProjectID, &item.Icon}
 	args = append(args, tail...)
 	err := rows.Scan(args...)
 	item.UpdatedAt = item.UpdatedAt.UTC()
@@ -233,9 +235,9 @@ func scanItem(rows pgx.Rows, tail ...any) (Item, error) {
 }
 func loadDetail(ctx context.Context, q querier, p identity.Principal, id string) (detail, error) {
 	rows, err := q.Query(ctx, `WITH RECURSIVE chain AS (
- SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,0 AS depth FROM public.mindmax_notes n
+ SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,n.icon,0 AS depth FROM public.mindmax_notes n
  WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)
- UNION ALL SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,c.depth+1 FROM public.mindmax_notes n JOIN chain c ON n.id=c.parent_id
+ UNION ALL SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,n.icon,c.depth+1 FROM public.mindmax_notes n JOIN chain c ON n.id=c.parent_id
  WHERE n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND c.depth<32
  ) SELECT `+columns+`,n.depth FROM chain n ORDER BY n.depth DESC`, id, p.UserID, p.WorkspaceID)
 	if err != nil {
@@ -406,6 +408,8 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		if err == nil {
 			err = notes.FollowParentProject(ctx, tx, p.UserID, p.WorkspaceID, id)
 		}
+	case "icon":
+		_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET icon=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Icon)
 	case "favorite":
 		_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET favorite=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Favorite)
 	case "view":

@@ -192,6 +192,21 @@ func TestNavigationIntegration(t *testing.T) {
 	if len(items) != 0 {
 		t.Fatal("favorite changed recent")
 	}
+	// Icons (UI refresh 7): personal metadata; set, shown in lists and detail, cleared with null.
+	d = readDetail(request("PUT", "/"+root+"/icon", `{"icon":"📓"}`, 0))
+	if d.Item.Icon == nil || *d.Item.Icon != "📓" {
+		t.Fatalf("icon not set: %+v", d.Item)
+	}
+	assert(request("PUT", "/"+root+"/icon", `{"icon":"a b"}`, 0), 422)
+	assert(request("PUT", "/"+root+"/icon", `{"icon":"📓"}`, 1), 404)
+	assert(request("PATCH", "/"+root+"/icon", `{"icon":"📓"}`, 0), 405)
+	items, _ = readItems(request("GET", "?view=favorites", "", 0))
+	if len(items) != 1 || items[0].Icon == nil || *items[0].Icon != "📓" {
+		t.Fatal("icon missing from list")
+	}
+	if d = readDetail(request("PUT", "/"+root+"/icon", `{"icon":null}`, 0)); d.Item.Icon != nil {
+		t.Fatal("icon not cleared")
+	}
 	assert(request("POST", "/"+root+"/view", `{"extra":true}`, 0), 422)
 	assert(request("POST", "/"+root+"/view", `{}`, 0), 200)
 	items, _ = readItems(request("GET", "?view=recent", "", 0))

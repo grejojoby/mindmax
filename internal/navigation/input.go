@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -22,6 +23,21 @@ type input struct {
 	ExpectedParentID *string
 	ParentID         *string
 	Favorite         bool
+	Icon             *string
+}
+
+// validIcon accepts one short emoji-like symbol: 1–16 code points, at most 64 bytes,
+// no spaces or control characters (UI refresh 7).
+func validIcon(s string) bool {
+	if s == "" || len(s) > 64 || utf8.RuneCountInString(s) > 16 {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || r == utf8.RuneError {
+			return false
+		}
+	}
+	return true
 }
 
 func parseInput(raw []byte, action string) (input, error) {
@@ -66,6 +82,18 @@ func parseInput(raw []byte, action string) (input, error) {
 		v, ok := fields["favorite"]
 		if len(fields) != 1 || !ok || string(v) == "null" || json.Unmarshal(v, &in.Favorite) != nil {
 			return in, invalid
+		}
+	case "icon":
+		v, ok := fields["icon"]
+		if len(fields) != 1 || !ok {
+			return in, invalid
+		}
+		if string(v) != "null" {
+			var icon string
+			if json.Unmarshal(v, &icon) != nil || !validIcon(icon) {
+				return in, invalid
+			}
+			in.Icon = &icon
 		}
 	case "view":
 		if len(fields) != 0 {

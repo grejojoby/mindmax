@@ -1,0 +1,24 @@
+.icon-picker { width: min(340px, calc(100% - 24px)); max-height: min(480px, 80vh); padding: 12px; border: 1px solid var(--divider); border-radius: 10px; background: var(--canvas); color: var(--text); box-shadow: 0 16px 48px #0003; }
+.icon-picker[open] { display: flex; flex-direction: column; }
+.icon-picker::backdrop { background: #0004; }
+.icon-picker-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.icon-picker-head h2 { font-size: 15px; }
+.notes-workspace .icon-remove { min-height: 28px; padding: 2px 8px; border: 0; background: transparent; color: var(--secondary); font-size: 13px; }
+.notes-workspace .icon-remove:hover { background: var(--selection); filter: none; }
+.icon-search { width: 100%; min-height: 36px; margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; font-size: 14px; }
+.icon-scroll { overflow-y: auto; }
+.icon-scroll h3 { margin: 8px 2px 4px; color: var(--secondary); font-size: 12px; font-weight: 600; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 2px; }
+.notes-workspace .icon-cell { min-height: 36px; padding: 0; border: 0; border-radius: 6px; background: transparent; font-size: 20px; line-height: 36px; }
+.notes-workspace .icon-cell:hover, .notes-workspace .icon-cell.is-current { background: var(--selection); filter: none; }
+.icon-empty { color: var(--secondary); font-size: 13px; padding: 8px 2px; }
+.note-icon-row { min-height: 28px; padding: 0 8px; }
+.notes-workspace .note-add-icon { min-height: 28px; padding: 2px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--secondary); font-size: 13px; opacity: 0; }
+.notes-page:hover .note-add-icon, .notes-workspace .note-add-icon:focus-visible { opacity: 1; }
+.notes-workspace .note-add-icon:hover { background: var(--selection); filter: none; }
+@media (hover: none) { .notes-workspace .note-add-icon { opacity: 1; } }
+.notes-workspace .note-icon { display: block; min-height: 0; margin: 0 0 4px 4px; padding: 0 4px; border: 0; border-radius: 8px; background: transparent; font-size: 56px; line-height: 72px; }
+.notes-workspace .note-icon:hover { background: var(--selection); filter: none; }
+.nav-icon { flex: none; width: 18px; margin-right: 6px; text-align: center; font-size: 14px; }
+.navigation-current .nav-icon, .navigation-crumb .nav-icon { margin-right: 4px; }
+@media (max-width: 700px) { .notes-workspace .note-icon { font-size: 44px; line-height: 56px; } }

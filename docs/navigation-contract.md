@@ -10,7 +10,11 @@ Navigation metadata is separate from content revisions. All requests use the
 existing session/Host/Origin/JSON boundary and server-derived owner/workspace.
 Other-account IDs and destinations return 404 without identifying the note.
 
-NavigationItem is `{id,title,revision,updatedAt,parentId:null|UUID,favorite:boolean,projectId:null|UUID}`.
+NavigationItem is `{id,title,revision,updatedAt,parentId:null|UUID,favorite:boolean,projectId:null|UUID,icon:null|string}`.
+`icon` (UI refresh 7, migration 0033) is an optional emoji the owner chose for the note: 1–16 code points, at
+most 64 bytes, no spaces or control characters. Like `favorite` it is personal metadata: setting it never changes
+the note's revision, content, latest receipt or change feed, it is not in exports or the device store, and offline
+clients show no icon.
 List responses (`GET /api/v1/navigation?…`) also carry `hasChildren:boolean`: whether the note has sub-notes
 outside Trash (UI refresh 4, 27 November 2026), so the sidebar shows a disclosure only where there is something
 to open. Detail and mutation responses omit it; clients must treat a missing field as unknown.
@@ -35,6 +39,8 @@ to open. Detail and mutation responses omit it; clients must treat a missing fie
   destination succeeds without another change.
 - `PUT /api/v1/navigation/{UUID}/favorite` with `{favorite:boolean}` sets favorite
   idempotently and returns `{item,ancestors}`.
+- `PUT /api/v1/navigation/{UUID}/icon` with `{icon:string|null}` sets or clears the icon idempotently and
+  returns `{item,ancestors}`; an invalid icon is 422.
 - `POST /api/v1/navigation/{UUID}/view` with `{}` records opened time and returns
   `{ok:true}`. Merely listing a note does not change recent history.
 

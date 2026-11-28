@@ -33,7 +33,7 @@ function Row({ item, depth, expanded, toggle, open, selected, createChild, rowAc
     {toggle && showDisclosure(item)
       ? <button className="navigation-disclosure" aria-label={`${expanded ? "Collapse" : "Expand"} ${title}`} aria-expanded={!!expanded} onClick={toggle}>{expanded ? "▾" : "▸"}</button>
       : <span className="navigation-disclosure-space" aria-hidden="true" />}
-    <button data-note-entry className={selected === item.id ? "selected" : ""} aria-current={selected === item.id ? "page" : undefined} onClick={() => open(item)}>{title}</button>
+    <button data-note-entry className={selected === item.id ? "selected" : ""} aria-current={selected === item.id ? "page" : undefined} onClick={() => open(item)}>{item.icon && <span className="nav-icon" aria-hidden="true">{item.icon}</span>}{title}</button>
     {(createChild || rowAction) && <span className="navigation-row-tools">
       {createChild && <button className="navigation-row-tool" aria-label={`New sub-note in ${title}`} title="New sub-note" onClick={() => createChild(item)}>＋</button>}
       {rowAction && <MenuButton label={`Actions for ${title}`} className="navigation-row-menu" items={[
@@ -194,6 +194,7 @@ export function NoteNavigationActions({
   disabled = false,
   moveRequest = false,
   onMoveRequestHandled,
+  onIcon,
 }: {
   id: string | null;
   title: string;
@@ -210,6 +211,8 @@ export function NoteNavigationActions({
   /** The sidebar's ⋯ ▸ Move to… asked for the Move dialog of this note. */
   moveRequest?: boolean;
   onMoveRequestHandled?: () => void;
+  /** Reports the note's icon whenever its navigation detail loads (UI refresh 7). */
+  onIcon?: (icon: string | null) => void;
 }) {
   const [detail, setDetail] = useState<NavigationDetail | null>(null),
     [error, setError] = useState(""),
@@ -356,6 +359,7 @@ export function NoteNavigationActions({
     }
   };
   const ready = !!id && !!detail && !busy && !disabled;
+  useEffect(() => { if (detail && detail.item.id === id) onIcon?.(detail.item.icon ?? null); }, [detail, id]);
   useEffect(() => {
     if (!moveRequest || !id || !detail || busy) return;
     onMoveRequestHandled?.();
@@ -371,9 +375,9 @@ export function NoteNavigationActions({
         {path.map((item, index) => item === "…"
           ? <span key={"gap" + index} className="navigation-crumb-gap">… / </span>
           : <span key={item.id} className="navigation-crumb">
-            <button onClick={() => onOpen(item)}>{item.title || "Untitled"}</button> /{" "}
+            <button onClick={() => onOpen(item)}>{item.icon && <span className="nav-icon" aria-hidden="true">{item.icon}</span>}{item.title || "Untitled"}</button> /{" "}
           </span>)}
-        <span className="navigation-current" aria-current="page">{title || "Untitled"}</span>
+        <span className="navigation-current" aria-current="page">{detail?.item.icon && <span className="nav-icon" aria-hidden="true">{detail.item.icon}</span>}{title || "Untitled"}</span>
       </nav>
       <div className="navigation-actions">
         {status}
