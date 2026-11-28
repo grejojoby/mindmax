@@ -35,12 +35,12 @@ function harness(source, invalid = '', badType = false, badBody = false, oversiz
       const url = new URL(request.url ?? request, 'https://example.test'); fetched.push(url.pathname);
       const type = url.pathname.endsWith('.html') || url.pathname === '/' ? 'text/html' : url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
       if (oversizedStream && url.pathname === '/assets/main-abcdef.js') return new Response(oversizedStream, { headers: { 'content-type': type } });
-      const bodies = { '/index.html': '<script src="/assets/main-abcdef.js"></script>', '/assets/main-abcdef.js': 'main', '/assets/Notes-abcdef.js': 'lazy', '/assets/main-abcdef.css': 'body{}' };
+      const bodies = { '/': '<p>new build</p>', '/index.html': '<script src="/assets/main-abcdef.js"></script>', '/assets/main-abcdef.js': 'main', '/assets/Notes-abcdef.js': 'lazy', '/assets/main-abcdef.css': 'body{}' };
       return new Response(badBody && url.pathname === '/assets/main-abcdef.js' ? 'tampered' : bodies[url.pathname], { status: url.pathname === invalid ? 404 : 200, headers: { 'content-type': badType && url.pathname === '/assets/main-abcdef.js' ? 'text/html' : type } });
-    }, URL, Request, Response, Headers, console, Set, Map, Promise, Uint8Array, crypto: webcrypto
+    }, URL, Request, Response, Headers, console, Set, Map, Promise, Uint8Array, crypto: webcrypto, AbortController, setTimeout, clearTimeout
   };
   vm.runInNewContext(source, context);
-  return { listeners, stores, fetched };
+  return { listeners, stores, fetched, context };
 }
 
 async function install(h) {
@@ -133,5 +133,27 @@ test('worker policy changes use a distinct cache even when assets are unchanged'
     assert.equal(canceled, true);
     assert.equal(pulls, 1);
     assert.equal(h.stores.size, 0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('the page loads from the network while online and from the shell offline', async () => {
+  const { dir, source } = await workerFixture();
+  try {
+    const h = harness(source); await install(h);
+    const navigate = async () => {
+      let pending;
+      const request = new Request('https://example.test/');
+      Object.defineProperty(request, 'mode', { value: 'navigate' });
+      h.listeners.get('fetch')({ request, respondWith(value) { pending = value; } });
+      return (await pending).text();
+    };
+    h.fetched.length = 0;
+    assert.equal(await navigate(), '<p>new build</p>', 'the server\'s newest page');
+    assert.deepEqual(h.fetched, ['/'], 'asked the network first');
+    // Offline: the network fails, so the cached shell answers.
+    const ctxFetch = h.context.fetch;
+    h.context.fetch = async () => { throw new TypeError('offline'); };
+    assert.equal(await navigate(), '<script src="/assets/main-abcdef.js"></script>');
+    h.context.fetch = ctxFetch;
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

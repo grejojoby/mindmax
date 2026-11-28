@@ -182,6 +182,12 @@ intercept/cache APIs, session/health endpoints, uploads or arbitrary destination
 
 Serve /sw.js no-store with worker-src self CSP. Do not skipWaiting, clients.claim,
 force reload or interrupt an open editor. Activation follows the natural lifecycle.
+The root page is network-first while online (28 November 2026): the worker fetches
+/ with no-store and uses the cached shell only when that fails, is not HTML, is not
+OK or stalls for 5 s. A launch or reload therefore always gets the newest build even
+while an older worker still controls the page (the Mac app's single web view never
+closed its tab, so it kept showing an old build); its new hashed assets are not in
+the old manifest and come from the network.
 Old mindmax-shell-* caches are intentionally retained without an automatic bound
 so old tabs can load their own assets. Operator cleanup: close all Mindmax tabs,
 remove only those Cache Storage entries in developer tools, reopen online. Never

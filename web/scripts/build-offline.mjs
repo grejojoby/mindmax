@@ -60,7 +60,23 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.search) return;
   const key = request.mode === 'navigate' && url.pathname === '/' ? '/index.html' : url.pathname;
   if (!allowed.has(key) || (key === '/index.html' && request.mode !== 'navigate')) return;
-  event.respondWith((async () => (await (await caches.open(CACHE)).match(new URL(key, self.location.origin).href)) || fetch(request))());
+  const cached = async () => (await caches.open(CACHE)).match(new URL(key, self.location.origin).href);
+  if (key === '/index.html') {
+    // The page itself comes from the network while online, so a launch or reload always gets the newest build
+    // (its hashed assets are fetched from the server when this worker does not list them); offline, or on a
+    // server error or a 5 s stall, the cached shell is used. No skipWaiting or forced reload.
+    event.respondWith((async () => {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), 5000);
+      try {
+        const response = await fetch(new Request(url.href, { cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal: stop.signal }));
+        if (response.ok && (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() === 'text/html') return response;
+      } catch {} finally { clearTimeout(timer); }
+      return (await cached()) || fetch(request);
+    })());
+    return;
+  }
+  event.respondWith((async () => (await cached()) || fetch(request))());
 });
 self.addEventListener('message', event => {
   if (event.data !== 'mindmax-shell-ready' || !event.ports[0]) return;

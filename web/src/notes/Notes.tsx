@@ -50,7 +50,7 @@ const GitSyncSettings = lazy(() => import("../gitsync/GitSyncSettings").then(m =
 const ExportSettings = lazy(() => import("../exports/ExportSettings").then(m => ({ default: m.ExportSettings })));
 const ImportSettings = lazy(() => import("../imports/ImportSettings").then(m => ({ default: m.ImportSettings })));
 const ProjectsSettings = lazy(() => import("../projects/ProjectsSettings").then(m => ({ default: m.ProjectsSettings })));
-import { filterKey, inProjectFilter, listProjects, newNoteProject, projectNoteMap, resolveFilter, type Project, type ProjectFilter } from "../projects/api";
+import { listProjects, newNoteProject, projectNoteMap, resolveFilter, type Project, type ProjectFilter } from "../projects/api";
 import { readProjectCache, settleIntents, updateProjectCache, type ProjectCache, type ProjectOp } from "../offline/device-store";
 import { applyOp, applyQueue, baseRevision, flush } from "../projects/offline-queue";
 import { accessText, assignPreview, assignProject, createProject, projectError, updateProject } from "../projects/api";
@@ -166,16 +166,12 @@ export function Notes({
     setTimeout(focus, 0);
   };
   const settingsApi = useRef(meetingsApi()).current;
-  // Projects (P7.1, docs/design/projects-storyboard.md): the sidebar filter is remembered on this device.
+  // Projects are sidebar sections now (UI refresh, 28 November 2026). projectFilter only scopes the Search page,
+  // set by a section's ⋯ ▸ Search in this project; it is not remembered, so a search never stays narrowed unseen.
   const [projects, setProjects] = useState<Project[] | null>(null),
     [projectsRevision, setProjectsRevision] = useState(0),
-    [projectFilter, setProjectFilterState] = useState<ProjectFilter>(() => {
-      try { return resolveFilter(localStorage.getItem(filterKey(userId, workspaceId)), null); } catch { return ""; }
-    });
-  const setProjectFilter = (next: ProjectFilter) => {
-    setProjectFilterState(next);
-    try { if (next) localStorage.setItem(filterKey(userId, workspaceId), next); else localStorage.removeItem(filterKey(userId, workspaceId)); } catch { /* per-device convenience only */ }
-  };
+    [projectFilter, setProjectFilterState] = useState<ProjectFilter>("");
+  const setProjectFilter = (next: ProjectFilter) => setProjectFilterState(next);
   const openProjects = () => {
     showArea("settings");
     let tries = 0;
@@ -766,12 +762,13 @@ export function Notes({
   }
   // New notes started from the sidebar while a project is selected start in it (sent with their first save).
   const startProjects = useRef(new Map<string, string>());
-  function create(title = "") {
+  /** A new note starts in `projectId` only when it is made from that project's section (UI refresh). */
+  function create(title = "", projectId?: string) {
     if (!allow()) return;
     openGeneration.current++;
     manualSave.current = false;
     const fresh = { ...blank(), title: Array.from(title.replace(/[\r\n]+/g, " ")).slice(0, 300).join("") };
-    const project = newNoteProject(projectFilter, projectChoices);
+    const project = projectId ? newNoteProject(projectId, projectChoices) : undefined;
     if (project) {
       startProjects.current.set(fresh.id, project);
       // Kept on the device so the first save carries it even after a reload or from the background outbox.
@@ -794,7 +791,7 @@ export function Notes({
       const data = await request("/api/v1/notes/" + noteID, {
         method: "PUT",
         headers: { "Content-Type": "application/json", 'X-Mindmax-User': userId, 'X-Mindmax-Workspace': workspaceId },
-        body: JSON.stringify({ mutationId: id(), expectedRevision: 0, title: defaultMeetingTitle(), schemaVersion: schemaVersionFor(content), content, projectId: newNoteProject(projectFilter, projects) }),
+        body: JSON.stringify({ mutationId: id(), expectedRevision: 0, title: defaultMeetingTitle(), schemaVersion: schemaVersionFor(content), content }),
       });
       if (!validNote(data.note) || data.note.id !== noteID) throw new Error("Invalid note");
       setNavigationRevision(v => v + 1);
@@ -1316,7 +1313,7 @@ export function Notes({
     setError(""); setArea("notes"); setDrawer(false);
   };
   const runPaletteSearch = useCallback(async (q: string, signal: AbortSignal): Promise<PaletteNote[]> =>
-    (localMode ? searchCached(device.records, q) : await search(q, signal, fetch, searchProject)).map(toPalette), [localMode, device.records, searchProject]);
+    (localMode ? searchCached(device.records, q) : await search(q, signal, fetch)).map(toPalette), [localMode, device.records]);
   // [[ / @ links (proposal 10): recent notes before typing, then search; a new note is saved before it is linked.
   const findLinkTargets = useCallback(async (q: string, signal: AbortSignal): Promise<LinkCandidate[]> => {
     if (!q.trim()) return (await loadRecents()).map(n => ({ id: n.id, title: n.title, icon: n.icon }));
@@ -1455,31 +1452,21 @@ export function Notes({
           <button type="button" className="notes-link" aria-current={area === "shared" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("shared")}><Icon name="shared" />Shared with me</button>
           <button type="button" className="notes-link" aria-current={area === "agent" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("agent")}><Icon name="agent" />Agent</button>
         </div>
-        {(projectChoices.some(p => !p.archived) || projectFilter) && <label className="notes-project">
-          <span>Project</span>
-          <select value={projectFilter} disabled={syncBusy || (remoteBlocked && !projectCache?.projects.length)} onChange={e => {
-            if (e.target.value === "manage") { openProjects(); return; }
-            setProjectFilter(e.target.value); setArea("notes");
-          }}>
-            <option value="">All notes</option>
-            <option value="none">No project</option>
-            {projectChoices.filter(p => !p.archived).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            {(!remoteBlocked || localProjects) && <option value="manage">Manage projects…</option>}
-          </select>
-        </label>}
         <fieldset disabled={syncBusy} onClickCapture={() => setArea("notes")} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <SidebarNavigation open={item => void open(item)} selected={note?.id || null} refresh={navigationRevision}
-            localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} project={localMode ? "" : projectFilter}
-            localFilter={projectFilter ? noteId => inProjectFilter(projectFilter, localProjectOf(noteId)) : undefined}
+            localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} project=""
             collapsedKey={`mindmax.sidebar.${userId}.${workspaceId}`} createTop={editBlocked ? undefined : () => { focusAfterOpen.current = "title"; create(); }}
-            createChild={parent => void createChild(parent)} rowAction={(item, action) => void rowAction(item, action)} />
+            createChild={parent => void createChild(parent)} rowAction={(item, action) => void rowAction(item, action)}
+            projects={projectChoices.filter(p => !p.archived).map(p => ({ id: p.id, name: p.name }))}
+            createInProject={editBlocked ? undefined : projectId => { focusAfterOpen.current = "title"; setArea("notes"); create("", projectId); }}
+            searchProject={remoteBlocked ? undefined : projectId => { setProjectFilter(projectId); setSearchEverywhere(false); showArea("search"); setTimeout(() => searchInput.current?.focus(), 0); }}
+            manageProjects={remoteBlocked && !localProjects ? undefined : openProjects} />
         </fieldset>
         <div className="notes-sidebar-footer">
           <button type="button" className="notes-link" aria-current={area === "settings" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("settings")}><Icon name="settings" />Settings{recordingMeeting ? " · ● Recording" : ""}</button>
           {!remoteBlocked && <button type="button" className="notes-link" onClick={() => showRecovery('trash')}><Icon name="trash" />Trash</button>}
           <div className="notes-account">
-          <strong>{workspace}</strong>
-          <span>{user}</span>
+          <span className="notes-account-name"><strong>{workspace}</strong><span>{user}</span></span>
           <button
             disabled={pending || remoteBlocked || device.busy || deviceAction || syncBusy || recordingMeeting}
             onClick={() => {
@@ -1594,7 +1581,7 @@ export function Notes({
             moveRequest={moveRequest === note.id} onMoveRequestHandled={() => setMoveRequest(null)}
             menuItems={noteMenu} menuExtra={note.revision > 0 && !localMode && !remoteBlocked && projects ? <NoteProject noteId={note.id} projects={projects} refresh={navigationRevision} disabled={remoteBlocked || syncBusy}
               onChanged={() => setNavigationRevision(v => v + 1)} onError={setError} /> : undefined} />
-            : <><span>Notes</span><div className="notes-actions">{headerStatus}</div></>}
+            : <><span>Home</span><div className="notes-actions">{headerStatus}</div></>}
         </header>
         {note && localMode && localProjects && <div className="notes-navigation-slot"><label className="note-project-move">
               <span>Project</span>

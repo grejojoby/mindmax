@@ -354,3 +354,34 @@ footer { padding-top: 64px; }
   .notes-main { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .notes-sidebar { bottom: calc(61px + env(safe-area-inset-bottom)) !important; }
 }
+/* Project sections (28 November 2026): ＋ and ⋯ beside the section title on hover or focus. */
+.navigation-section-tools { display: flex; align-items: center; opacity: 0; }
+.navigation-section-head:hover .navigation-section-tools, .navigation-section-head:focus-within .navigation-section-tools, .navigation-section-tools:has([aria-expanded=true]) { opacity: 1; }
+@media (hover: none) { .navigation-section-tools { opacity: 1; } }
+/* Spacing pass (28 November 2026): one 8px inset and a 4px rhythm through the sidebar. */
+.notes-sidebar { padding: 12px 10px; }
+.notes-brand-row { min-height: 36px; padding: 0 0 0 2px; }
+.notes-workspace .notes-search-button { margin: 8px 0 10px; }
+.notes-links { gap: 0; margin-bottom: 14px; }
+.navigation-section { margin-bottom: 14px; }
+.navigation-section-head { min-height: 28px; padding-right: 2px; }
+.notes-workspace .notes-sidebar nav .navigation-section-title { padding: 4px 8px; letter-spacing: .01em; }
+.notes-sidebar .navigation-row { min-height: 30px; }
+.notes-workspace .notes-sidebar nav .navigation-row button[data-note-entry] { padding: 5px 6px 5px 2px; }
+.notes-sidebar .navigation-hint { padding: 4px 8px 4px 28px; font-size: 13px; line-height: 20px; }
+.notes-sidebar-footer { padding-top: 16px; border-top: 1px solid var(--divider); margin-top: auto; }
+.notes-sidebar-footer .notes-account { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 6px 8px 0; }
+.notes-account-name { display: grid; min-width: 0; line-height: 18px; }
+.notes-account-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-account-name strong { color: var(--text); font-size: 13px; font-weight: 600; }
+.notes-workspace .notes-account button { flex: none; min-height: 28px; padding: 2px 8px; border-radius: 6px; color: var(--secondary); font-size: 13px; }
+.notes-workspace .notes-account button:hover { background: var(--selection); color: var(--text); filter: none; }
+.notes-account [role=alert] { flex-basis: 100%; }
+.notes-sidebar-footer .notes-account:has([role=alert]), .notes-sidebar-footer .notes-account:has(button + button) { flex-wrap: wrap; }
+.notes-workspace .notes-page { margin-top: 48px; }
+.notes-top { min-height: 44px; padding: 4px 16px 4px 24px; }
+@media (max-width: 700px) {
+  .notes-sidebar { padding: 12px 12px; }
+  .notes-workspace .notes-page { margin-top: 24px; }
+  .notes-top { padding: 4px 8px; }
+}

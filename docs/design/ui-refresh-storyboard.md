@@ -43,6 +43,7 @@ Principles carried from the studies, kept in Mindmax's own calm look:
 | 12 | Tasks as a list | Built (web; tasks contract unchanged) |
 | 13 | Mac window and menus | Built (Mac + web; `swift test` and `build-app.sh` pass; the app was not launched, so the menus, Dock menu and window chrome are unverified by hand) |
 | 14 | Phone bottom bar | Built (web; checked at 320×640 in the browser pane, not on a real phone) |
+| — | Follow-up, 28 November 2026 | Projects became collapsible sidebar sections (as in Notion and AFFiNE) instead of the Project selector; new notes start in a project only from its section; Search in this project is in the section's ⋯. Spacing pass on the sidebar and page. |
 
 ## 1. Audit of Mindmax as it is
 

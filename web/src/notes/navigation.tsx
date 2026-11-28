@@ -94,7 +94,7 @@ function TreeLevel({
         </div>
       ))}
       {!parent && page && !page.items.length && (
-        <p className="navigation-hint">{project === "none" ? "Every note is in a project." : project ? "No notes in this project yet." : "No notes yet."}</p>
+        <p className="navigation-hint">{project === "none" ? "Notes outside a project appear here." : project ? "No notes in this project yet." : "No notes yet."}</p>
       )}
       {error && <button className="navigation-more" onClick={() => void load()}>Retry loading notes</button>}
       {page?.nextCursor && <button className="navigation-more" onClick={() => void load(page.nextCursor!)}>Load more</button>}
@@ -115,7 +115,7 @@ export function SidebarNavigation({
   open,
   selected,
   refresh, localRecords = [], localOnly = false, openLocal, busy = false, retainedIds = new Set<string>(), project = "", localFilter,
-  createChild, createTop, rowAction, collapsedKey,
+  createChild, createTop, rowAction, collapsedKey, projects = [], createInProject, searchProject, manageProjects,
 }: {
   project?: string;
   // Offline, the project filter applies to saved notes through this (P7.5).
@@ -133,6 +133,11 @@ export function SidebarNavigation({
   rowAction?: (item: NavigationItem, action: RowAction) => void;
   /** localStorage key for collapsed sections. */
   collapsedKey: string;
+  /** Active projects, each shown as its own collapsible section (like Notion's teamspaces). */
+  projects?: { id: string; name: string }[];
+  createInProject?: (projectId: string) => void;
+  searchProject?: (projectId: string) => void;
+  manageProjects?: () => void;
 }) {
   const [favorites, setFavorites] = useState<NavigationItem[]>([]);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => readCollapsed(globalThis.localStorage, collapsedKey));
@@ -166,7 +171,18 @@ export function SidebarNavigation({
       {favorites.length > 0 && <Section id="favorites" title="Favorites" collapsed={collapsed.has("favorites")} toggle={() => toggle("favorites")}>
         {favorites.map(item => <Row key={item.id} item={item} depth={0} {...rows} createChild={undefined} />)}
       </Section>}
-      <Section id="notes" title="Notes" collapsed={collapsed.has("notes")} toggle={() => toggle("notes")}
+      {!localOnly && projects.map(p => <Section key={p.id} id={"project-" + p.id} title={p.name} collapsed={collapsed.has("project:" + p.id)} toggle={() => toggle("project:" + p.id)}
+        action={<span className="navigation-section-tools">
+          {createInProject && <button className="navigation-row-tool navigation-section-add" aria-label={`New note in ${p.name}`} title={`New note in ${p.name}`} disabled={busy} onClick={() => createInProject(p.id)}>＋</button>}
+          <MenuButton label={`Actions for ${p.name}`} className="navigation-row-menu" items={[
+            ...(createInProject ? [{ label: "New note", onSelect: () => createInProject(p.id) }] : []),
+            ...(searchProject ? [{ label: "Search in this project", onSelect: () => searchProject(p.id) }] : []),
+            ...(manageProjects ? [{ label: "Manage projects…", onSelect: manageProjects, separatorBefore: true }] : []),
+          ]} />
+        </span>}>
+        <TreeLevel parent={null} refresh={refresh} project={p.id} {...rows} />
+      </Section>)}
+      <Section id="notes" title={!localOnly && projects.length ? "Other notes" : "Notes"} collapsed={collapsed.has("notes")} toggle={() => toggle("notes")}
         action={createTop && <button className="navigation-row-tool navigation-section-add" aria-label="New note" title="New note" disabled={busy} onClick={createTop}>＋</button>}>
         {local.map(record => <div className="navigation-row" key={record.note.id}>
           <span className="navigation-disclosure-space" aria-hidden="true" />
@@ -175,7 +191,7 @@ export function SidebarNavigation({
           </button>
         </div>)}
         {localOnly ? (!localRecords.length && <p className="navigation-hint">No saved notes are available yet.</p>)
-          : <TreeLevel parent={null} refresh={refresh} project={project} {...rows} />}
+          : <TreeLevel parent={null} refresh={refresh} project={projects.length ? "none" : project} {...rows} />}
       </Section>
     </nav>
   );
