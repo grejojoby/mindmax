@@ -72,7 +72,7 @@ Mac app itself (read from source).
 | A15 | Mobile drawer | Disclosure buttons are 44px, leaving a wide gap before each title; the search field still says ⌘K. | Wasted width at 320px. |
 | A16 | Dark theme | Follows `prefers-color-scheme`; first-run and setup pages read well. Primary buttons are pale blue with low-contrast labels in dark mode (e.g. "Retry device access"). **Fixed with UI refresh 8.** | Contrast check needed. |
 | A17 | Mac app | A standard titled window (title bar + toolbar with only Reload) above the web app's own top bar; no File/View/Go menu commands; ⌘N/⌘\\ do nothing native. | Two layers of chrome; doesn't feel like a Mac app. |
-| A18 | Writer lock (test artefact) | In the in-app browser pane the device-writer lock (`mindmax-device-writer-v1`) stayed held by a closed tab and the app showed "This workspace is open elsewhere" until a new origin was used. Not reproduced elsewhere; worth a follow-up check that a closed tab always releases the lock. | Could block editing after a crash. |
+| A18 | Writer lock | In the in-app browser pane the device-writer lock (`mindmax-device-writer-v1`) stayed held by a closed tab and the app showed "This workspace is open elsewhere" until a new origin was used. Reproduced on 28 November 2026: the browser does release a closed tab's lock, but the remaining tab never asked again and stayed blocked until Retry. **Fixed: a blocked tab now queues for the lock and takes over when the other tab closes.** | Could block editing after a crash. |
 
 ## 2. Ranked improvements
 

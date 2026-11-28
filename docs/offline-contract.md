@@ -74,7 +74,9 @@ shows pending status and keeps the unload warning. Storage/quota/transaction fai
 blocks upload of that intent and retains latest memory/export.
 
 One origin-wide Web Lock coordinates the writer. Another tab cannot edit/transmit
-local mutations; show a useful retry action. Missing Web Locks/IndexedDB cannot
+local mutations; show a useful retry action. A blocked tab also queues for the lock
+(never stealing it), so it becomes the writer by itself once the other tab closes
+(A18, 27 November 2026). Missing Web Locks/IndexedDB cannot
 silently pretend device saving works. Existing online-only fallback requires an
 explicit acknowledgement that browser saving is unavailable.
 

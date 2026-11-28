@@ -1617,7 +1617,7 @@ export function Notes({
               </select>
             </label></div>}
         <main id="workspace" tabIndex={-1} className={"notes-page" + (note && fullWidth.has(note.id) ? " full-width" : "")}>
-          {writerBlocked && <div role="alert"><p>{writer.unsupported ? 'This browser cannot coordinate device saving. Device editing is unavailable. Download your open note.' : writer.checking ? 'Checking device writer…' : 'This workspace is open elsewhere. Close the other tab before editing device notes.'}</p><button onClick={writer.retry} disabled={writer.checking}>Retry device access</button></div>}
+          {writerBlocked && <div role="alert"><p>{writer.unsupported ? 'This browser cannot coordinate device saving. Device editing is unavailable. Download your open note.' : writer.checking ? 'Checking device writer…' : 'This workspace is open in another tab. Editing continues here as soon as that tab closes.'}</p><button onClick={writer.retry} disabled={writer.checking}>Retry device access</button></div>}
           {!profile && writer.unsupported && <p role="status">Device saving is unavailable in this browser. Online editing remains available.</p>}
           {(accountLocked || (sessionPaused && expired.current)) && !localMode && <button onClick={() => void reconnect()} disabled={deviceAction || syncBusy}>{accountLocked ? 'Sign in to continue' : 'Retry connection'}</button>}
           {device.error && <p role="alert">{device.error}</p>}
