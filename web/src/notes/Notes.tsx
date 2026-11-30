@@ -50,7 +50,7 @@ const GitSyncSettings = lazy(() => import("../gitsync/GitSyncSettings").then(m =
 const ExportSettings = lazy(() => import("../exports/ExportSettings").then(m => ({ default: m.ExportSettings })));
 const ImportSettings = lazy(() => import("../imports/ImportSettings").then(m => ({ default: m.ImportSettings })));
 const ProjectsSettings = lazy(() => import("../projects/ProjectsSettings").then(m => ({ default: m.ProjectsSettings })));
-import { listProjects, newNoteProject, projectNoteMap, resolveFilter, type Project, type ProjectFilter } from "../projects/api";
+import { listProjects, newNoteProject, projectNoteMap, projectQuery, resolveFilter, type Project, type ProjectFilter } from "../projects/api";
 import { readProjectCache, settleIntents, updateProjectCache, type ProjectCache, type ProjectOp } from "../offline/device-store";
 import { applyOp, applyQueue, baseRevision, flush } from "../projects/offline-queue";
 import { accessText, assignPreview, assignProject, createProject, orderProjects, projectError, updateProject } from "../projects/api";
@@ -75,6 +75,7 @@ import { dayId, dayKey, journalId, journalTitle, titleDay } from "../journal/jou
 import { navigationDetail } from "./navigation-api";
 import { navigationMutation, type NavigationItem } from "./navigation-api";
 import type { RowAction } from "./navigation";
+import { ProjectHome } from "../home/ProjectHome";
 import { Home } from "../home/Home";
 import { StartSettings } from "../home/StartSettings";
 import { AppearanceSettings } from "../appearance/AppearanceSettings";
@@ -781,7 +782,7 @@ export function Notes({
   // New meeting (storyboard §10): a note holding an empty meeting block, saved on the server first so the block can
   // record at once. Recording still starts only when Record is pressed.
   const [meetingStarting, setMeetingStarting] = useState(false);
-  async function newMeeting() {
+  async function newMeeting(projectId?: string) {
     if (localMode || remoteBlocked || meetingStarting || !allow()) return;
     setMeetingStarting(true);
     setError("");
@@ -791,7 +792,7 @@ export function Notes({
       const data = await request("/api/v1/notes/" + noteID, {
         method: "PUT",
         headers: { "Content-Type": "application/json", 'X-Mindmax-User': userId, 'X-Mindmax-Workspace': workspaceId },
-        body: JSON.stringify({ mutationId: id(), expectedRevision: 0, title: defaultMeetingTitle(), schemaVersion: schemaVersionFor(content), content }),
+        body: JSON.stringify({ mutationId: id(), expectedRevision: 0, title: defaultMeetingTitle(), schemaVersion: schemaVersionFor(content), content, ...(projectId ? { projectId } : {}) }),
       });
       if (!validNote(data.note) || data.note.id !== noteID) throw new Error("Invalid note");
       setNavigationRevision(v => v + 1);
@@ -1331,8 +1332,29 @@ export function Notes({
   const goHome = () => {
     if (note && !allow()) return;
     if (note) { openGeneration.current++; clearNote(); }
+    setProjectHome(null);
     setError(""); setArea("notes"); setDrawer(false);
   };
+  // A project's own page (review, 30 November 2026), shown where Home is while no note is open.
+  const [projectHome, setProjectHome] = useState<string | null>(null);
+  const openProject = (projectId: string) => {
+    if (note && !allow()) return;
+    if (note) { openGeneration.current++; clearNote(); }
+    setProjectHome(projectId);
+    setError(""); setArea("notes"); setDrawer(false);
+  };
+  const loadProjectNotes = useCallback(async () => {
+    if (!projectHome) return [];
+    const out: NavigationItem[] = [];
+    let cursor: string | undefined;
+    for (let pages = 0; pages < 10; pages++) {
+      const page = await navigationPage("parentId=root" + projectQuery(projectHome), cursor);
+      out.push(...page.items);
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    return out;
+  }, [projectHome]);
   const runPaletteSearch = useCallback(async (q: string, signal: AbortSignal): Promise<PaletteNote[]> =>
     (localMode ? searchCached(device.records, q) : await search(q, signal, fetch)).map(toPalette), [localMode, device.records]);
   // [[ / @ links (proposal 10): recent notes before typing, then search; a new note is saved before it is linked.
@@ -1467,7 +1489,7 @@ export function Notes({
           <span>Search</span><kbd aria-hidden="true">⌘K</kbd>
         </button>
         <div className="notes-links">
-          <button type="button" className="notes-link" aria-current={area === "notes" && !note ? "page" : undefined} onClick={goHome}><Icon name="home" />Home</button>
+          <button type="button" className="notes-link" aria-current={area === "notes" && !note && !projectHome ? "page" : undefined} onClick={goHome}><Icon name="home" />Home</button>
           <button type="button" className="notes-link" aria-current={area === "notes" && !!journalDay && journalDay === dayKey(new Date()) ? "page" : undefined} disabled={editBlocked} onClick={() => void openDay()}><Icon name="today" />Today</button>
           <button type="button" className="notes-link" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}><Icon name="tasks" />Tasks</button>
           <button type="button" className="notes-link" aria-current={area === "shared" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("shared")}><Icon name="shared" />Shared with me</button>
@@ -1480,6 +1502,7 @@ export function Notes({
             createChild={parent => void createChild(parent)} rowAction={(item, action) => void rowAction(item, action)}
             projects={projectChoices.filter(p => !p.archived).map(p => ({ id: p.id, name: p.name }))}
             moveToProject={remoteBlocked || editBlocked ? undefined : (noteId, projectId) => void dropOnProject(noteId, projectId)}
+            openProject={remoteBlocked ? undefined : openProject}
             reorderProjects={remoteBlocked ? undefined : ids => void orderProjects(ids).then(() => setProjectsRevision(v => v + 1), e => setError(projectError(e, "Could not reorder projects. Try again.")))}
             favoriteNote={remoteBlocked ? undefined : noteId => void navigationMutation(noteId, "/favorite", "PUT", { favorite: true }).then(() => {
               setNavigationRevision(v => v + 1);
@@ -1608,7 +1631,7 @@ export function Notes({
             moveRequest={moveRequest === note.id} onMoveRequestHandled={() => setMoveRequest(null)}
             menuItems={noteMenu} menuExtra={note.revision > 0 && !localMode && !remoteBlocked && projects ? <NoteProject noteId={note.id} projects={projects} refresh={navigationRevision} disabled={remoteBlocked || syncBusy}
               onChanged={() => setNavigationRevision(v => v + 1)} onError={setError} /> : undefined} />
-            : <><span>Home</span><div className="notes-actions">{headerStatus}</div></>}
+            : <><span>{projectHome ? projectChoices.find(p => p.id === projectHome)?.name ?? "Home" : "Home"}</span><div className="notes-actions">{headerStatus}</div></>}
         </header>
         {note && localMode && localProjects && <div className="notes-navigation-slot"><label className="note-project-move">
               <span>Project</span>
@@ -1654,10 +1677,18 @@ export function Notes({
               {error}
             </p>
           )}
-          {!note ? (
+          {!note && projectHome && projectChoices.some(p => p.id === projectHome) ? (() => {
+            const p = projectChoices.find(x => x.id === projectHome)!;
+            return <ProjectHome project={{ id: p.id, name: p.name, noteCount: Math.max(0, (p as Project).noteCount ?? 0) }} loadNotes={loadProjectNotes} refresh={navigationRevision}
+              openNote={id => meetingHost.openNote(id)} back={goHome} canCreate={!editBlocked}
+              createNote={() => { focusAfterOpen.current = "title"; create("", p.id); }}
+              createMeeting={localMode ? undefined : () => void newMeeting(p.id)}
+              search={remoteBlocked ? undefined : () => { setProjectFilter(p.id); setSearchEverywhere(false); showArea("search"); setTimeout(() => searchInput.current?.focus(), 0); }} />;
+          })() : !note ? (
             <Home user={user} offline={localMode} refresh={navigationRevision} loadRecents={loadRecents} loadTasks={loadHomeTasks} toggleTask={toggleHomeTask}
               loadMeetings={localMode ? undefined : loadHomeMeetings} openNote={id => meetingHost.openNote(id)} createNote={() => { focusAfterOpen.current = "title"; create(); }}
-              importNotes={openImport} canCreate={!editBlocked} today={{ label: "Today's note", open: () => void openDay() }} />
+              importNotes={openImport} canCreate={!editBlocked} today={{ label: "Today's note", open: () => void openDay() }}
+              projects={localMode ? [] : projectChoices.filter(p => !p.archived).map(p => ({ id: p.id, name: p.name, noteCount: Math.max(0, (p as Project).noteCount ?? 0) }))} openProject={openProject} />
           ) : (
             <>
               {conflict ? (
@@ -1758,7 +1789,7 @@ export function Notes({
       </section>
       {/* Phone bottom bar (UI refresh 14): one thumb reaches Home, Search, New and Tasks; ☰ keeps the tree. */}
       <nav className="phone-bar" aria-label="Quick actions">
-        <button type="button" aria-current={area === "notes" && !note ? "page" : undefined} onClick={goHome}><Icon name="home" /><span>Home</span></button>
+        <button type="button" aria-current={area === "notes" && !note && !projectHome ? "page" : undefined} onClick={goHome}><Icon name="home" /><span>Home</span></button>
         <button type="button" aria-haspopup="dialog" onClick={() => { setDrawer(false); setPaletteOpen(true); }}><Icon name="search" /><span>Search</span></button>
         <button type="button" disabled={editBlocked} onClick={() => { focusAfterOpen.current = "title"; setArea("notes"); setDrawer(false); create(); }}><Icon name="plus" /><span>New</span></button>
         <button type="button" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}><Icon name="tasks" /><span>Tasks</span></button>

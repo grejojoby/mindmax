@@ -116,3 +116,11 @@ name; other accounts' IDs are ignored. No project revision changes. `GET /api/v1
 name. In the sidebar a project's heading can be dragged onto another project to sit just before it, and each
 project's ⋯ menu has Move up and Move down. Favorites is always shown; dropping any note on it stars the note.
 Only top-level notes can be dropped on a project section or on Other notes.
+
+## Project pages and Home cards (30 November 2026)
+
+Home shows a Projects row of cards (name and note count, in the sidebar order). A card, or Open project in the
+project's ⋯ menu, opens the project's page in place of Home: its name and note count, New note and New meeting
+(both start in the project), Search in project, and its top-level notes as cards, most recently edited first.
+← Home or the sidebar's Home returns. The page reads the existing navigation API (`parentId=root&project=…`);
+there is no new server route. Home's card rows are now an even grid.

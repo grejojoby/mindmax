@@ -9,7 +9,7 @@ import { toasts } from '../ui/toast.ts';
 import './home.css';
 
 /** Home (docs/design/ui-refresh-storyboard.md, frame 3): your recent notes, what is due, and recent meetings. */
-export function Home({ user, offline, loadRecents, loadTasks, toggleTask, loadMeetings, openNote, createNote, importNotes, today, canCreate, refresh }: {
+export function Home({ user, offline, loadRecents, loadTasks, toggleTask, loadMeetings, openNote, createNote, importNotes, today, canCreate, refresh, projects = [], openProject }: {
   user: string;
   offline: boolean;
   loadRecents: () => Promise<PaletteNote[]>;
@@ -23,6 +23,9 @@ export function Home({ user, offline, loadRecents, loadTasks, toggleTask, loadMe
   today?: { label: string; open: () => void };
   canCreate: boolean;
   refresh: number;
+  /** Active projects, in the sidebar's order, shown as cards that open each project's page. */
+  projects?: { id: string; name: string; noteCount: number }[];
+  openProject?: (id: string) => void;
 }) {
   const [recents, setRecents] = useState<PaletteNote[] | null>(null);
   const [tasks, setTasks] = useState<Task[] | null>(null);
@@ -55,6 +58,16 @@ export function Home({ user, offline, loadRecents, loadTasks, toggleTask, loadMe
           {n.icon && <span className="home-card-icon" aria-hidden="true">{n.icon}</span>}
           <span className="home-card-title">{n.title || 'Untitled'}</span>
           {n.updatedAt && <span className="home-card-meta">Edited {relativeTime(n.updatedAt)}</span>}
+        </button></li>)}
+      </ul>
+    </section>}
+    {projects.length > 0 && openProject && <section className="home-section" aria-labelledby="home-projects">
+      <h2 id="home-projects">Projects</h2>
+      <ul className="home-cards">
+        {projects.map(p => <li key={p.id}><button type="button" className="home-card home-project-card" onClick={() => openProject(p.id)}>
+          <span className="home-card-icon" aria-hidden="true">▦</span>
+          <span className="home-card-title">{p.name}</span>
+          <span className="home-card-meta">{p.noteCount === 1 ? '1 note' : `${p.noteCount} notes`}</span>
         </button></li>)}
       </ul>
     </section>}

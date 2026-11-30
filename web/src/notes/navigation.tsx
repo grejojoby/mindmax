@@ -144,7 +144,7 @@ export function SidebarNavigation({
   selected,
   refresh, localRecords = [], localOnly = false, openLocal, busy = false, retainedIds = new Set<string>(), project = "", localFilter,
   createChild, createTop, rowAction, collapsedKey, projects = [], createInProject, searchProject, manageProjects, moveToProject,
-  reorderProjects, favoriteNote,
+  reorderProjects, favoriteNote, openProject,
 }: {
   project?: string;
   // Offline, the project filter applies to saved notes through this (P7.5).
@@ -173,6 +173,8 @@ export function SidebarNavigation({
   reorderProjects?: (ids: string[]) => void;
   /** Stars a note dropped on Favorites. */
   favoriteNote?: (noteId: string) => void;
+  /** Opens a project's page. */
+  openProject?: (projectId: string) => void;
 }) {
   const [favorites, setFavorites] = useState<NavigationItem[]>([]);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => readCollapsed(globalThis.localStorage, collapsedKey));
@@ -220,6 +222,7 @@ export function SidebarNavigation({
         action={<span className="navigation-section-tools">
           {createInProject && <button className="navigation-row-tool navigation-section-add" aria-label={`New note in ${p.name}`} title={`New note in ${p.name}`} disabled={busy} onClick={() => createInProject(p.id)}>＋</button>}
           <MenuButton label={`Actions for ${p.name}`} className="navigation-row-menu" items={[
+            ...(openProject ? [{ label: "Open project", onSelect: () => openProject(p.id) }] : []),
             ...(createInProject ? [{ label: "New note", onSelect: () => createInProject(p.id) }] : []),
             ...(searchProject ? [{ label: "Search in this project", onSelect: () => searchProject(p.id) }] : []),
             ...(reorderProjects && projects.length > 1 ? [
