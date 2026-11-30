@@ -171,6 +171,11 @@ export function SidebarNavigation({
       {favorites.length > 0 && <Section id="favorites" title="Favorites" collapsed={collapsed.has("favorites")} toggle={() => toggle("favorites")}>
         {favorites.map(item => <Row key={item.id} item={item} depth={0} {...rows} createChild={undefined} />)}
       </Section>}
+      {/* With no projects yet, a Projects section still shows where they live and how to start one (review, 30 Nov 2026). */}
+      {!localOnly && !projects.length && manageProjects && <Section id="projects" title="Projects" collapsed={collapsed.has("projects")} toggle={() => toggle("projects")}
+        action={<button className="navigation-row-tool navigation-section-add" aria-label="New project" title="New project" disabled={busy} onClick={manageProjects}>＋</button>}>
+        <p className="navigation-hint">Group notes and meetings. <button type="button" className="navigation-hint-link" disabled={busy} onClick={manageProjects}>New project</button></p>
+      </Section>}
       {!localOnly && projects.map(p => <Section key={p.id} id={"project-" + p.id} title={p.name} collapsed={collapsed.has("project:" + p.id)} toggle={() => toggle("project:" + p.id)}
         action={<span className="navigation-section-tools">
           {createInProject && <button className="navigation-row-tool navigation-section-add" aria-label={`New note in ${p.name}`} title={`New note in ${p.name}`} disabled={busy} onClick={() => createInProject(p.id)}>＋</button>}

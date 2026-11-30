@@ -12,15 +12,26 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/attachments"
 	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Handler struct{ pool *pgxpool.Pool }
+type Handler struct {
+	pool  *pgxpool.Pool
+	files *attachments.Store
+	audio *meetings.Store
+}
 
-func New(pool *pgxpool.Pool) *Handler { return &Handler{pool} }
+func New(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
+
+type trashSummary struct {
+	notes.Summary
+	DeletedAt time.Time `json:"deletedAt"`
+}
 func reply(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
@@ -69,6 +80,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var revision int64
 	if len(parts) == 1 && parts[0] == "trash" {
 		action = "list-trash"
+	} else if len(parts) == 2 && parts[0] == "trash" && (parts[1] == "purge-preview" || parts[1] == "empty") {
+		action = "trash-" + parts[1]
 	} else if len(parts) >= 2 && validUUID(parts[0]) {
 		id = strings.ToLower(parts[0])
 		action = parts[1]
@@ -87,8 +100,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400)
 		return
 	}
-	get := action == "history" || action == "list-trash"
-	if !get && action != "trash" && action != "restore-trash" && action != "restore-version" {
+	get := action == "history" || action == "list-trash" || action == "purge-preview" || action == "trash-purge-preview"
+	if !get && action != "trash" && action != "restore-trash" && action != "restore-version" && action != "purge" && action != "trash-empty" {
 		fail(w, 400)
 		return
 	}
@@ -123,11 +136,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503)
 		return
 	}
-	if get {
-		h.read(w, r, p, id, action, revision, q)
-		return
+	switch action {
+	case "purge-preview", "trash-purge-preview":
+		h.purgePreview(w, r, p, id)
+	case "purge":
+		h.purge(w, r, p, id, in)
+	case "trash-empty":
+		h.emptyTrash(w, r, p, in)
+	default:
+		if get {
+			h.read(w, r, p, id, action, revision, q)
+			return
+		}
+		h.mutate(w, r, p, id, action, in)
 	}
-	h.mutate(w, r, p, id, action, in)
 }
 func parseQuery(r *http.Request, action string) (string, error) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
@@ -161,13 +183,9 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 			return
 		}
 		defer rows.Close()
-		type summary struct {
-			notes.Summary
-			DeletedAt time.Time `json:"deletedAt"`
-		}
-		list := make([]summary, 0)
+		list := make([]trashSummary, 0)
 		for rows.Next() {
-			var n summary
+			var n trashSummary
 			if rows.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.DeletedAt) != nil {
 				fail(w, 503)
 				return

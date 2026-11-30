@@ -48,7 +48,22 @@ func (h *Handler) State(w http.ResponseWriter, r *http.Request) {
 	var content []byte
 	err := h.pool.QueryRow(r.Context(), `SELECT revision,deleted_at IS NOT NULL,CASE WHEN deleted_at IS NULL THEN title END,CASE WHEN deleted_at IS NULL THEN updated_at END,CASE WHEN deleted_at IS NULL THEN schema_version END,CASE WHEN deleted_at IS NULL THEN content END FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$2 AND workspace_id=$3)`, id, p.UserID, p.WorkspaceID).Scan(&revision, &deleted, &title, &updated, &version, &content)
 	if errors.Is(err, pgx.ErrNoRows) {
-		fail(w, 404, "Note not found.")
+		// A note deleted forever answers as a trash tombstone marked purged, so older clients treat it as trashed.
+		err = h.pool.QueryRow(r.Context(), `SELECT revision FROM public.mindmax_purged_notes WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$2 AND workspace_id=$3)`, id, p.UserID, p.WorkspaceID).Scan(&revision)
+		if errors.Is(err, pgx.ErrNoRows) {
+			fail(w, 404, "Note not found.")
+			return
+		}
+		if err != nil {
+			fail(w, 503, "Changes are unavailable. Try again shortly.")
+			return
+		}
+		_ = json.NewEncoder(w).Encode(struct {
+			Kind     string `json:"kind"`
+			NoteID   string `json:"noteId"`
+			Revision int64  `json:"revision"`
+			Purged   bool   `json:"purged"`
+		}{"trash", strings.ToLower(id), revision, true})
 		return
 	}
 	if err != nil {

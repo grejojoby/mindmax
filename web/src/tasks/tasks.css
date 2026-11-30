@@ -4,7 +4,7 @@
 .tk .tk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tk .tk-add { display: flex; gap: 8px; margin: 8px 0 16px; flex-wrap: wrap; }
 .tk .tk-add input { flex: 1 1 200px; min-height: 44px; }
-.tk .tk-add select, .tk .tk-add button { min-height: 44px; }
+.tk .tk-add select, .tk .tk-add button { min-height: var(--control-height); }
 .tk .tk-controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 14px; }
 .tk .tk-controls label { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; }
 .tk .tk-error { color: var(--text); border-left: 3px solid var(--accent); padding-left: 8px; }

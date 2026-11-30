@@ -16,6 +16,9 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	// The time zone database is embedded: the Alpine image and minimal hosts have none, and meetings
+	// validate the browser's zone (for example Asia/Kolkata) with time.LoadLocation.
+	_ "time/tzdata"
 
 	"github.com/grejojoby/mindmax/internal/agents"
 	"github.com/grejojoby/mindmax/internal/answers"
@@ -166,7 +169,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 			fmt.Fprintln(output, "Change feed compaction did not finish. Check database availability; retry safely.")
 			return 1
 		}
-		fmt.Fprintf(output, "Change feed compaction complete: %d superseded events removed.\n", removed)
+		expired, err := syncfeed.ExpirePurgeMarkers(compactCtx, store.IdentityPool(), syncfeed.PurgeMarkerRetention)
+		if err != nil {
+			fmt.Fprintln(output, "Change feed compaction removed superseded events, but expiring old purge markers did not finish. Retry safely.")
+			return 1
+		}
+		fmt.Fprintf(output, "Change feed compaction complete: %d superseded events removed, %d expired purge markers removed.\n", removed, expired)
 		return 0
 	}
 	dataDir := getenv("MINDMAX_DATA_DIR")
@@ -205,9 +213,6 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	apiRoutes.Handle("/api/v1/tasks/", taskRoutes)
 	apiRoutes.Handle("/api/v1/navigation", api.RequireSession(navigation.New(store.IdentityPool())))
 	apiRoutes.Handle("/api/v1/navigation/", api.RequireSession(navigation.New(store.IdentityPool())))
-	recoveryHandler := api.RequireSession(recovery.New(store.IdentityPool()))
-	apiRoutes.Handle("/api/v1/recovery", recoveryHandler)
-	apiRoutes.Handle("/api/v1/recovery/", recoveryHandler)
 	fileHandler := attachments.New(store.IdentityPool(), files)
 	apiRoutes.Handle("/api/v1/attachments", api.RequireSession(fileHandler))
 	apiRoutes.Handle("/api/v1/attachments/", api.RequireFileSession(fileHandler))
@@ -222,6 +227,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		return 1
 	}
 	defer meetingStore.Close()
+	// Permanent deletion removes file and meeting audio bytes right after its commit (R1.1).
+	recoveryHandler := api.RequireSession(recovery.New(store.IdentityPool()).WithStores(files, meetingStore))
+	apiRoutes.Handle("/api/v1/recovery", recoveryHandler)
+	apiRoutes.Handle("/api/v1/recovery/", recoveryHandler)
 	meetingHandler := meetings.New(store.IdentityPool(), meetingStore, sealer, meetings.NewFFmpeg())
 	meetingRoutes := meetingHandler.Routes(api.RequireSession, api.RequireFileSession)
 	apiRoutes.Handle("/api/v1/meetings", meetingRoutes)
@@ -274,6 +283,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	go func() { defer close(workerDone); meetingHandler.Run(workerCtx) }()
 	lifecycleDone := make(chan struct{})
 	go func() { defer close(lifecycleDone); meetingHandler.RunLifecycle(workerCtx) }()
+	// Unreferenced attachment files (a crash between a purge's commit and its file removal) are removed daily.
+	filesGCDone := make(chan struct{})
+	go func() { defer close(filesGCDone); attachments.RunGarbageCollection(workerCtx, store.IdentityPool(), files, 24*time.Hour) }()
 	compactDone := make(chan struct{})
 	go func() { defer close(compactDone); syncfeed.RunCompaction(workerCtx, store.IdentityPool(), 6*time.Hour) }()
 	indexer := &semantic.Indexer{Pool: store.IdentityPool(), Config: meetingHandler.EmbeddingConfig, Embed: meetingHandler.Embed}
@@ -286,7 +298,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	fileText := &filetext.Indexer{Pool: store.IdentityPool(), Open: fileHandler.OpenBlob, Extract: filetext.FindTools(getenv("MINDMAX_OCR_LANGUAGES")), Budget: fileBudget}
 	fileTextDone := make(chan struct{})
 	go func() { defer close(fileTextDone); fileText.Run(workerCtx, time.Minute) }()
-	defer func() { stopWorker(); <-workerDone; <-lifecycleDone; <-compactDone; <-importDone; <-gitDone; <-indexDone; <-fileTextDone }()
+	defer func() { stopWorker(); <-workerDone; <-lifecycleDone; <-compactDone; <-filesGCDone; <-importDone; <-gitDone; <-indexDone; <-fileTextDone }()
 	apiRoutes.Handle("/api/v1/password", api)
 	apiRoutes.Handle("/api/v1/people", api)
 	apiRoutes.Handle("/api/v1/people/", api)

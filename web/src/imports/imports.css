@@ -6,7 +6,7 @@
 .mt .im-list { list-style: none; margin: 8px 0; padding: 0; }
 .mt .im-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid var(--divider); padding: 4px 0; }
 .mt .im-list li:first-child { border-top: 0; }
-.mt .im-list button { min-height: 44px; background: transparent; border: 0; color: var(--text); text-align: left; flex: 1; }
+.mt .im-list button { min-height: var(--control-height); background: transparent; border: 0; color: var(--text); text-align: left; flex: 1; }
 .mt .im-list .im-when { color: var(--secondary); font-size: 14px; white-space: nowrap; }
 .mt .im-more { margin-top: 12px; }
 .mt .im-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }

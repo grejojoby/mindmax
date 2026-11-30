@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Note, Summary } from './api';
-import { historyList, historyPreview, trashPage, prepareRecovery, sendRecovery, type RecoveryAction, type RecoveryIntent, type TrashPage } from './recovery-api';
+import { historyList, historyPreview, trashPage, prepareRecovery, sendRecovery, notePurgePreview, trashPurgePreview, preparePurge, prepareEmpty, sendPurge, type RecoveryAction, type RecoveryIntent, type TrashPage, type TrashSummary, type PurgePreview, type PurgeIntent } from './recovery-api';
+import { formatBytes } from '../meetings/format';
+import { plural, purgeFacts } from './recovery-api';
+import { Icon } from '../ui/icons';
 import './recovery.css';
 export type RecoveryProps = {
   mode: 'history' | 'trash' | 'trash-note';
-  note: Note | null;
+  note: Summary | null;
   renderPreview: (note: Note) => ReactNode;
   onApplied: (action: RecoveryAction, note: Note) => void;
   onClose: () => void;
@@ -21,12 +24,18 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
   const [loading, setLoading] = useState(mode !== 'trash-note'), [previewLoading, setPreviewLoading] = useState(false);
   const [pending, setPending] = useState(false), [busy, setBusy] = useState(false), [reload, setReload] = useState(0);
   const [confirmRestore, setConfirmRestore] = useState(false);
+  // Permanent deletion: the trashed note (or the whole trash) being confirmed, its server preview and the pending request.
+  const [purgeTarget, setPurgeTarget] = useState<TrashSummary | 'all' | null>(null);
+  const [purgeInfo, setPurgeInfo] = useState<{ preview: PurgePreview; notes?: number; asOf?: string | null } | null>(null);
+  const [purgeLoad, setPurgeLoad] = useState(0), [purgeReadError, setPurgeReadError] = useState('');
+  const [announce, setAnnounce] = useState('');
+  const purgeIntent = useRef<PurgeIntent | null>(null), purged = useRef({ deleted: 0, freed: 0 });
   const generation = useRef(0), previewGeneration = useRef(0);
   useEffect(() => {
     const trigger = document.activeElement as HTMLElement | null;
     const element = dialog.current;
     element?.showModal();
-    const warn = (event: BeforeUnloadEvent) => { if (intent.current) { event.preventDefault(); event.returnValue = ''; } };
+    const warn = (event: BeforeUnloadEvent) => { if (intent.current || purgeIntent.current) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', warn);
     return () => { generation.current++; previewGeneration.current++; element?.close(); (trigger?.isConnected ? trigger : document.getElementById('workspace'))?.focus(); window.removeEventListener('beforeunload', warn); };
   }, []);
@@ -42,6 +51,47 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
       .finally(() => { if (token === generation.current) setLoading(false); });
     return () => { generation.current++; };
   }, [mode, note?.id, reload]);
+  useEffect(() => {
+    if (!purgeTarget) return;
+    const token = ++generation.current;
+    setPurgeInfo(null); setPurgeReadError('');
+    const load = purgeTarget === 'all' ? trashPurgePreview() : notePurgePreview(purgeTarget.id).then(r => ({ preview: r.preview }));
+    load.then(info => { if (token === generation.current) setPurgeInfo(info); })
+      .catch(() => { if (token === generation.current) setPurgeReadError("Couldn't load what will be removed."); });
+    return () => { generation.current++; };
+  }, [purgeTarget, purgeLoad]);
+  // Sends the pending purge request (or the next Empty trash batch) and keeps its exact body on an unknown outcome.
+  async function purge() {
+    if (flight.current || !purgeTarget) return;
+    if (!purgeIntent.current) {
+      if (purgeTarget === 'all') { if (!purgeInfo?.asOf) return; purgeIntent.current = prepareEmpty(purgeInfo.asOf); }
+      else purgeIntent.current = preparePurge(purgeTarget);
+      purged.current = { deleted: 0, freed: 0 };
+    }
+    flight.current = true; setPending(true); setBusy(true); setError('');
+    try {
+      for (;;) {
+        const sent = purgeIntent.current!;
+        const result = await sendPurge(sent);
+        purged.current = { deleted: purged.current.deleted + result.deleted, freed: purged.current.freed + result.freedBytes };
+        if (sent.kind === 'empty' && result.remaining && result.deleted > 0) { purgeIntent.current = prepareEmpty(sent.asOf); continue; }
+        break;
+      }
+      purgeIntent.current = null; setPending(false);
+      const { deleted, freed } = purged.current;
+      const removedID = purgeTarget === 'all' ? null : purgeTarget.id;
+      setTrash(page => page && (removedID ? { ...page, notes: page.notes.filter(n => n.id !== removedID) } : { notes: [], nextCursor: null }));
+      setPurgeTarget(null); setPurgeInfo(null);
+      setAnnounce(`Deleted ${plural(deleted, 'note')} forever.${freed ? ` ${formatBytes(freed)} freed.` : ''}`);
+      if (!removedID) setReload(v => v + 1);
+      requestAnimationFrame(() => document.getElementById('recovery-heading')?.focus());
+    } catch (reason) {
+      const failure = reason as { status?: number; data?: { code?: unknown } };
+      if (failure.status === 409 && failure.data?.code === 'meeting-busy') { purgeIntent.current = null; setPending(false); setError('A meeting in this note is being processed. Delete it forever when processing has finished.'); }
+      else if (failure.status === 409 || failure.status === 404) { purgeIntent.current = null; setPending(false); setError('This note changed or is no longer in Trash. Nothing was deleted. Close and reopen Trash to see it now.'); }
+      else setError("The server didn't confirm. It may already be deleted. Retry sends the same request and is safe.");
+    } finally { flight.current = false; setBusy(false); }
+  }
   async function select(item: Summary) {
     if (intent.current) return;
     const token = ++previewGeneration.current;
@@ -76,15 +126,24 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
       setError('The request was not acknowledged. It may already have applied. Retry sends the same request. If it is stale or unavailable, discard this pending request and reopen to refresh.');
     } finally { flight.current = false; setBusy(false); }
   }
-  const close = () => { if (!intent.current) onClose(); };
+  const close = () => { if (!intent.current && !purgeIntent.current) onClose(); };
   function discard() {
-    if (flight.current || !intent.current) return;
+    if (flight.current || (!intent.current && !purgeIntent.current)) return;
     if (!window.confirm('Discard this pending request? It may already have applied on the server. Discarding does not undo it. The current state will be refreshed.')) return;
+    if (purgeIntent.current) {
+      purgeIntent.current = null; setPending(false); setError(''); setPurgeTarget(null); setPurgeInfo(null);
+      setAnnounce('Pending request discarded. Trash refreshed; this did not confirm a deletion.'); setReload(v => v + 1);
+      return;
+    }
     intent.current = null; setPending(false); onDiscard();
   }
+  const purgeName = purgeTarget && purgeTarget !== 'all' ? `“${purgeTarget.title || 'Untitled'}”` : '';
   const heading = mode === 'history' ? 'Note history' : mode === 'trash' ? 'Trash' : 'Move note to trash?';
-  return <dialog ref={dialog} className="recovery-dialog" aria-labelledby="recovery-heading" onCancel={event => { event.preventDefault(); close(); }}>
-    <h2 id="recovery-heading">{heading}</h2>
+  return <dialog ref={dialog} className={'recovery-dialog' + (mode === 'trash-note' ? ' recovery-compact' : '')} aria-labelledby="recovery-heading" onCancel={event => { event.preventDefault(); close(); }}>
+    <div className="recovery-head">
+      <h2 id="recovery-heading" tabIndex={-1}>{heading}</h2>
+      {mode === 'trash' && !purgeTarget && !!trash?.notes.length && <button type="button" disabled={pending || loading} onClick={() => { setAnnounce(''); setError(''); setPurgeTarget('all'); }}>Empty trash…</button>}
+    </div>
     {mode === 'history' && <>
       <p>Up to 20 previous content versions. Files do not rewind.</p>
       <div className="recovery-history">
@@ -107,20 +166,44 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
         </section>
       </div>
     </>}
-    {mode === 'trash' && <>
-      <p>Notes stay here until restored. Trash does not free file storage. Restored notes appear at root, without a favorite.</p>
+    {mode === 'trash' && !purgeTarget && <>
+      <p>Notes stay here until you restore or delete them. Restored notes appear at root.</p>
+      {announce && <p className="recovery-status" role="status">{announce}</p>}
       {trash?.notes.length === 0 && <p>Trash is empty.</p>}
-      <div className="recovery-list">{trash?.notes.map(item => <div className="recovery-row" key={item.id}>
-        <div>{item.title || 'Untitled'}<small>Moved to trash {date(item.deletedAt)}</small></div>
-        <button disabled={pending || loading} onClick={() => void mutate('restore-trash', item)}>Restore note</button>
-      </div>)}</div>
+      {!!trash?.notes.length && <div className="recovery-table" role="table" aria-label="Notes in trash">
+        <div className="recovery-thead" role="row"><span role="columnheader">Note</span><span role="columnheader" className="recovery-when">Moved to trash</span><span role="columnheader" className="recovery-acts">Actions</span></div>
+        {trash.notes.map(item => <div className="recovery-trow" role="row" key={item.id}>
+          <span role="cell" className="recovery-title">{item.title || 'Untitled'}<small>{date(item.deletedAt)}</small></span>
+          <span role="cell" className="recovery-when">{date(item.deletedAt)}</span>
+          <span role="cell" className="recovery-acts">
+            <button type="button" className="recovery-icon" aria-label={`Restore “${item.title || 'Untitled'}”`} title="Restore note" disabled={pending || loading} onClick={() => void mutate('restore-trash', item)}><Icon name="restore" /></button>
+            <button type="button" className="recovery-icon danger" aria-label={`Delete “${item.title || 'Untitled'}” forever…`} title="Delete forever…" disabled={pending || loading} onClick={() => { setAnnounce(''); setError(''); setPurgeTarget(item); }}><Icon name="trash" /></button>
+          </span>
+        </div>)}
+      </div>}
       {trash?.nextCursor && <button disabled={loading || pending} onClick={() => void more()}>Load more</button>}
     </>}
+    {mode === 'trash' && purgeTarget && <section aria-labelledby="purge-heading">
+      <h3 id="purge-heading">{purgeTarget === 'all' ? 'Empty trash?' : `Delete ${purgeName} forever?`}</h3>
+      {!purgeInfo && !purgeReadError && <p role="status">Loading what will be removed…</p>}
+      {purgeReadError && <p className="recovery-error" role="alert">{purgeReadError} <button type="button" onClick={() => setPurgeLoad(v => v + 1)}>Retry</button></p>}
+      {purgeInfo && purgeTarget === 'all' && purgeInfo.notes === 0 && <p>Trash is empty.</p>}
+      {purgeInfo && (purgeTarget !== 'all' || !!purgeInfo.notes) && <>
+        <p>{purgeTarget === 'all' ? 'Everything in Trash right now:' : 'This removes from the server:'}</p>
+        <ul className="recovery-facts">{purgeFacts(purgeInfo.preview, purgeTarget === 'all' ? purgeInfo.notes : undefined).map(f => <li key={f}>{f}</li>)}</ul>
+        {purgeTarget === 'all' && <p>Notes moved to trash after you opened this aren't included.</p>}
+        <p className="recovery-notice">This can't be undone. Copies in backups, exports and Git history are not removed.</p>
+      </>}
+      {!pending && <div className="recovery-actions">
+        <button type="button" autoFocus disabled={busy} onClick={() => { setPurgeTarget(null); setError(''); }}>Cancel</button>
+        <button type="button" className="recovery-danger" disabled={busy || !purgeInfo || (purgeTarget === 'all' && !purgeInfo.notes)} onClick={() => void purge()}>
+          {purgeTarget === 'all' ? `Delete ${plural(purgeInfo?.notes ?? 0, 'note')} forever` : 'Delete forever'}
+        </button>
+      </div>}
+    </section>}
     {mode === 'trash-note' && <>
-      <h3>{note?.title || 'Untitled'}</h3>
-      <p>Only this note moves to trash. Its direct child notes move to root; their descendants stay with them.</p>
-      <p>This note and its files will be unavailable until restored. You can restore it from Trash.</p>
-      <div className="recovery-actions"><button disabled={pending} onClick={() => void mutate('trash', note!)}>Move to trash</button></div>
+      <p>“{note?.title || 'Untitled'}” moves to trash. Its direct child notes move to the top level; their own sub-notes stay with them.</p>
+      <p>The note and its files are unavailable until you restore it from Trash.</p>
     </>}
     {loading && <p role="status">{mode === 'trash' ? 'Loading trash…' : 'Loading previous versions…'}</p>}
     {readError && <p role="alert">{readError}</p>}
@@ -128,7 +211,10 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
     {busy && <p role="status">Waiting for server acknowledgement…</p>}
     {error && <p className="recovery-error" role="alert">{error}</p>}
     <div className="recovery-actions">
-      {pending ? <><button disabled={busy} onClick={discard}>Discard pending request…</button><button disabled={busy} onClick={() => void mutate()}>Retry same request</button></> : <button onClick={close}>{mode === 'trash-note' ? 'Cancel' : 'Close'}</button>}
+      {pending ? <><button disabled={busy} onClick={discard}>Discard pending request…</button><button disabled={busy} onClick={() => void (purgeIntent.current ? purge() : mutate())}>Retry same request</button></> : !purgeTarget && <>
+        <button onClick={close}>{mode === 'trash-note' ? 'Cancel' : 'Close'}</button>
+        {mode === 'trash-note' && <button className="recovery-primary" disabled={pending} onClick={() => void mutate('trash', note!)}>Move to trash</button>}
+      </>}
     </div>
   </dialog>;
 }

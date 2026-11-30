@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -15,6 +16,7 @@ type mutationInput struct {
 	MutationID       string `json:"mutationId"`
 	ExpectedRevision int64  `json:"expectedRevision"`
 	Revision         int64  `json:"revision,omitempty"`
+	AsOf             string `json:"asOf,omitempty"`
 }
 
 func validUUID(s string) bool {
@@ -58,6 +60,17 @@ func parseInput(raw []byte, action string) (mutationInput, error) {
 	}
 	if _, err = d.Token(); err != nil || d.Decode(new(any)) != io.EOF {
 		return in, invalid
+	}
+	if action == "trash-empty" {
+		// {mutationId, asOf}: asOf is the newest deletion time the person saw in the Empty trash preview.
+		if len(fields) != 2 || json.Unmarshal(fields["mutationId"], &in.MutationID) != nil || json.Unmarshal(fields["asOf"], &in.AsOf) != nil || !validUUID(in.MutationID) || len(in.AsOf) > 40 {
+			return in, invalid
+		}
+		if _, err = time.Parse(time.RFC3339Nano, in.AsOf); err != nil {
+			return in, invalid
+		}
+		in.MutationID = strings.ToLower(in.MutationID)
+		return in, nil
 	}
 	expected := 2
 	if action == "restore-version" {

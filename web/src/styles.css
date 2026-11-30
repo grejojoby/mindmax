@@ -17,13 +17,20 @@
   --button: #41647b; --on-button: #ffffff;
   --danger: #a43535;
   --note-font: inherit;
+  /* Compact controls with a mouse; full 44 px touch targets on touch screens (review, 29 Nov 2026). */
+  --control-height: 32px;
+  --focus-ring: 0 0 0 1px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
 }
+@media (pointer: coarse) { :root { --control-height: 44px; } }
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 0; font-size: 16px; line-height: 1.6; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+/* A soft halo instead of a thick ring on controls; forced-colors mode keeps a system outline. */
+:is(button, a, select, summary, [role=button], [role=menuitem], [role=tab]):focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (forced-colors: active) { :is(button, a, select, summary, [role=button], [role=menuitem], [role=tab]):focus-visible { outline: 2px solid Highlight; box-shadow: none; } }
 p, h1, h2 { margin: 0; }
 svg { display: block; stroke: currentColor; stroke-width: 1.5; }
 .app-shell { min-height: 100svh; display: grid; grid-template-columns: 270px minmax(0, 1fr); }
@@ -56,7 +63,7 @@ h2 { font-size: 16px; line-height: 1.5; font-weight: 600; }
 .status-symbol.ready { color: var(--accent); }
 .status-title { font-size: 14px; font-weight: 500; }
 .status-description { margin-top: 4px; max-width: 480px; font-size: 14px; color: var(--secondary); }
-button { min-height: 44px; max-width: 100%; margin-top: 24px; padding: 8px 16px; border: 1px solid var(--button); border-radius: 6px; background: var(--button); color: var(--on-button); cursor: pointer; font-size: 14px; font-weight: 500; }
+button { min-height: var(--control-height); max-width: 100%; margin-top: 24px; padding: 4px 14px; border: 1px solid var(--button); border-radius: 6px; background: var(--button); color: var(--on-button); cursor: pointer; font-size: 14px; font-weight: 500; }
 button:hover:not([aria-disabled="true"]) { filter: brightness(0.9); }
 button[aria-disabled="true"] { cursor: wait; opacity: 0.7; }
 .next-section { padding: 32px 0 48px; }
@@ -271,7 +278,7 @@ footer { padding-top: 64px; }
 .notes-workspace .notes-status .notes-status-attention { color: var(--danger); text-decoration: none; font-weight: 600; }
 .menu-extra .note-project-move { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; }
 .menu-extra .note-project-move select { flex: 1; min-width: 0; }
-.notes-workspace .navigation-dialog button { min-height: 44px; background: var(--canvas); border: 1px solid var(--divider); border-radius: 5px; padding: 8px; }
+.notes-workspace .navigation-dialog button { min-height: var(--control-height); background: var(--canvas); border: 1px solid var(--divider); border-radius: 5px; padding: 8px; }
 .navigation-dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; background: var(--canvas); color: var(--text); border: 1px solid var(--divider); border-radius: 8px; padding: 20px; }
 .navigation-dialog::backdrop { background: #0008; }
 .navigation-destinations { display: grid; gap: 4px; max-height: 45vh; overflow: auto; margin: 16px 0; }
@@ -385,3 +392,5 @@ footer { padding-top: 64px; }
   .notes-workspace .notes-page { margin-top: 24px; }
   .notes-top { padding: 4px 8px; }
 }
+.notes-workspace .navigation-hint-link { display: inline; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.notes-workspace .navigation-hint-link:hover { text-decoration: underline; }

@@ -3,10 +3,10 @@
 .attachment-heading h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
 .attachment-heading input[type=file] { display: none; }
 .attachment-count { margin-left: 8px; color: var(--secondary); font-weight: 400; }
-.notes-workspace .note-attachments button, .note-attachments a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; padding: 8px; border: 0; border-radius: 4px; background: transparent; color: var(--accent); font: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.notes-workspace .note-attachments button, .note-attachments a { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-height); margin: 0; padding: 8px; border: 0; border-radius: 4px; background: transparent; color: var(--accent); font: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .notes-workspace .note-attachments button:hover:not(:disabled), .note-attachments a:hover { background: var(--selection); filter: none; }
 .notes-workspace .note-attachments button:disabled { color: var(--secondary); cursor: default; }
-.note-attachments :is(a,button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.note-attachments :is(a,button):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .note-attachments .attachment-hint { margin: 8px 0 0; color: var(--secondary); font-size: 13px; overflow-wrap: anywhere; }
 .attachment-list { list-style: none; padding: 0; margin: 8px 0 0; }
 .attachment-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--divider); padding: 8px 0; }

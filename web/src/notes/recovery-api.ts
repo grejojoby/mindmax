@@ -1,3 +1,4 @@
+import { formatBytes } from '../meetings/format.ts';
 import { request, validID, validList, validNote, validSummary, type Note, type Summary } from './api.ts';
 export type RecoveryAction = 'restore-version' | 'trash' | 'restore-trash';
 export type TrashSummary = Summary & { deletedAt: string };
@@ -42,4 +43,57 @@ export async function sendRecovery(intent: RecoveryIntent): Promise<Note> {
   const data = await request(`/api/v1/recovery/${intent.noteID}/${intent.action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: intent.body });
   if (!validNote(data.note) || data.note.id !== intent.noteID || data.note.revision !== intent.expectedRevision + 1 || (intent.action === 'trash' && !timestamp(data.deletedAt))) throw new Error('Invalid recovery acknowledgement');
   return data.note;
+}
+
+// Permanent deletion (R1.1). Previews carry counts only, never note content.
+export type PurgePreview = { versions: number; files: number; fileBytes: number; meetings: number; audioBytes: number; shares: number };
+const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+export function validPurgePreview(value: unknown): value is PurgePreview {
+  if (!value || typeof value !== 'object') return false;
+  const p = value as Record<string, unknown>;
+  return ['versions', 'files', 'fileBytes', 'meetings', 'audioBytes', 'shares'].every(key => count(p[key]));
+}
+export async function notePurgePreview(id: string): Promise<{ note: TrashSummary; preview: PurgePreview }> {
+  if (!validID(id)) throw new Error('Invalid note ID');
+  const data = await request(`/api/v1/recovery/${id}/purge-preview`);
+  const note = data.note as TrashSummary;
+  if (!validSummary(note) || note.id !== id || !timestamp(note.deletedAt) || !validPurgePreview(data.preview)) throw new Error('Invalid preview response');
+  return { note, preview: data.preview };
+}
+export async function trashPurgePreview(): Promise<{ notes: number; preview: PurgePreview; asOf: string | null }> {
+  const data = await request('/api/v1/recovery/trash/purge-preview');
+  const asOf = data.asOf as unknown;
+  if (!count(data.notes) || !validPurgePreview(data.preview) || (asOf !== null && !timestamp(asOf)) || (data.notes > 0) !== (asOf !== null)) throw new Error('Invalid preview response');
+  return { notes: data.notes, preview: data.preview, asOf: asOf as string | null };
+}
+// One request's immutable intent: an unknown outcome retries the exact same body.
+export type PurgeIntent = Readonly<{ kind: 'purge'; noteID: string; body: string } | { kind: 'empty'; asOf: string; body: string }>;
+export type PurgeResult = { deleted: number; freedBytes: number; remaining: boolean };
+export function preparePurge(note: Summary): PurgeIntent {
+  if (!validSummary(note)) throw new Error('Invalid recovery request');
+  return Object.freeze({ kind: 'purge', noteID: note.id, body: JSON.stringify({ mutationId: crypto.randomUUID(), expectedRevision: note.revision }) });
+}
+export function prepareEmpty(asOf: string): PurgeIntent {
+  if (!timestamp(asOf)) throw new Error('Invalid recovery request');
+  return Object.freeze({ kind: 'empty', asOf, body: JSON.stringify({ mutationId: crypto.randomUUID(), asOf }) });
+}
+export async function sendPurge(intent: PurgeIntent): Promise<PurgeResult> {
+  const path = intent.kind === 'purge' ? `/api/v1/recovery/${intent.noteID}/purge` : '/api/v1/recovery/trash/empty';
+  const data = await request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: intent.body });
+  if (intent.kind === 'purge') {
+    if (data.noteId !== intent.noteID || !count(data.freedBytes)) throw new Error('Invalid recovery acknowledgement');
+    return { deleted: 1, freedBytes: data.freedBytes, remaining: false };
+  }
+  if (!count(data.deleted) || !count(data.freedBytes) || typeof data.remaining !== 'boolean') throw new Error('Invalid recovery acknowledgement');
+  return { deleted: data.deleted, freedBytes: data.freedBytes, remaining: data.remaining };
+}
+
+export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+// What deleting forever removes, as the confirmation lists it (storyboard step 2/4).
+export function purgeFacts(p: PurgePreview, notes?: number): string[] {
+  const facts = [notes === undefined ? (p.versions ? `The note and its ${plural(p.versions, 'kept version')}` : 'The note') : `${plural(notes, 'note')} and their kept versions`];
+  if (p.files) facts.push(`${plural(p.files, 'file')} (${formatBytes(p.fileBytes)}); this frees that much storage`);
+  if (p.meetings) facts.push(`${plural(p.meetings, 'meeting')}: audio, transcript and minutes data. Minutes notes stay.`);
+  if (p.shares) facts.push(notes === undefined ? `Shared with ${plural(p.shares, 'person or link', 'people or links')}, who lose access` : `${plural(p.shares, 'share')} with people or links, who lose access`);
+  return facts;
 }

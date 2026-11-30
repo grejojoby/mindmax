@@ -23,6 +23,9 @@ type change struct {
 	NoteID   string `json:"noteId"`
 	Kind     string `json:"kind"`
 	Revision int64  `json:"revision"`
+	// Purged marks a trash event for a note deleted forever (R1.1). Older clients ignore it and drop a clean copy
+	// because the event's revision is newer than the trash they hold.
+	Purged bool `json:"purged,omitempty"`
 }
 
 func tag(user, workspace string) string {
@@ -102,9 +105,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "Changes are unavailable. Try again shortly.")
 		return
 	}
-	var high int64
+	var high, floor int64
 	var member bool
-	err = h.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2),COALESCE((SELECT current_cursor FROM public.mindmax_sync_counters WHERE owner_id=$1 AND workspace_id=$2),0)`, p.UserID, p.WorkspaceID).Scan(&member, &high)
+	err = h.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2),COALESCE(c.current_cursor,0),COALESCE(c.floor_cursor,0)
+		FROM (SELECT 1) one LEFT JOIN public.mindmax_sync_counters c ON c.owner_id=$1 AND c.workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&member, &high, &floor)
 	if err != nil {
 		fail(w, 503, "Changes are unavailable. Try again shortly.")
 		return
@@ -119,7 +123,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		resync(w, scope, high, "ahead")
 		return
 	}
-	rows, err := h.pool.Query(r.Context(), `SELECT cursor,note_id::text,kind,revision FROM public.mindmax_sync_changes WHERE owner_id=$1 AND workspace_id=$2 AND cursor>$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2) ORDER BY cursor LIMIT $4`, p.UserID, p.WorkspaceID, after, limit+1)
+	if q.Get("after") != "" && after < floor {
+		// A purge marker this device has not seen has expired (decision 0004). Resynchronizing
+		// reconciles every cached note against its current state, which reports purged notes.
+		resync(w, scope, high, "expired")
+		return
+	}
+	rows, err := h.pool.Query(r.Context(), `SELECT cursor,note_id::text,kind,revision,purged FROM public.mindmax_sync_changes WHERE owner_id=$1 AND workspace_id=$2 AND cursor>$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2) ORDER BY cursor LIMIT $4`, p.UserID, p.WorkspaceID, after, limit+1)
 	if err != nil {
 		fail(w, 503, "Changes are unavailable. Try again shortly.")
 		return
@@ -131,7 +141,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var n int64
 		var item change
-		if err = rows.Scan(&n, &item.NoteID, &item.Kind, &item.Revision); err != nil {
+		if err = rows.Scan(&n, &item.NoteID, &item.Kind, &item.Revision, &item.Purged); err != nil {
 			break
 		}
 		if len(changes) == limit {

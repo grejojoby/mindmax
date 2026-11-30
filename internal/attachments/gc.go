@@ -80,3 +80,20 @@ func CollectGarbage(ctx context.Context, pool *pgxpool.Pool, store *Store) (coun
 	}
 	return counts, nil
 }
+
+// RunGarbageCollection runs CollectGarbage an hour after start and then every interval until ctx ends. It is
+// housekeeping: failures wait for the next run, and `mindmax files-gc` still runs it on demand.
+func RunGarbageCollection(ctx context.Context, pool *pgxpool.Pool, store *Store, interval time.Duration) {
+	wait := time.Hour
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		run, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		_, _ = CollectGarbage(run, pool, store)
+		cancel()
+		wait = interval
+	}
+}

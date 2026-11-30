@@ -4,7 +4,7 @@
 .mt p { margin: 8px 0; }
 .mt .mt-hint { color: var(--secondary); font-size: 14px; }
 .mt .mt-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
-.mt button, .mt a.mt-button { min-height: 44px; margin: 0; padding: 8px 16px; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.mt button, .mt a.mt-button { min-height: var(--control-height); margin: 0; padding: 4px 14px; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 .mt button.primary { background: var(--button); border: 1px solid var(--button); color: var(--on-button); }
 .mt button.secondary, .mt a.mt-button { background: var(--canvas); border: 1px solid var(--divider); color: var(--text); }
 .mt button:disabled { opacity: .55; cursor: not-allowed; }
@@ -30,7 +30,7 @@
 .mt .mt-segment.cited { background: var(--selection); outline: 2px solid var(--accent); }
 .mt .mt-time { color: var(--secondary); font-variant-numeric: tabular-nums; font-size: 14px; }
 .mt .mt-claim { margin: 12px 0; padding: 0; overflow-wrap: anywhere; }
-.mt .mt-cite { min-height: 44px; margin: 0 8px 0 0; padding: 4px 8px; border: 0; background: transparent; color: var(--accent); text-decoration: underline; font-size: 14px; cursor: pointer; }
+.mt .mt-cite { min-height: var(--control-height); margin: 0 8px 0 0; padding: 4px 8px; border: 0; background: transparent; color: var(--accent); text-decoration: underline; font-size: 14px; cursor: pointer; }
 .mt dl { margin: 4px 0; font-size: 14px; color: var(--secondary); }
 .mt dd, .mt dt { display: inline; margin: 0; }
 .mt dd { margin-right: 12px; }

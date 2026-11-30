@@ -102,3 +102,39 @@ the editor, restore-trash opens the returned note. No optimistic success.
    persistence checks; document evidence and update existing GitHub issue #15.
 
 Projects stay Phase 7, first after v1; parent notes remain directory-style groups.
+
+## Permanent deletion (R1.1)
+
+29 November 2026 · Built from the approved [storyboard](design/permanent-deletion-storyboard.md).
+Replaces "no permanent deletion" above for trashed notes only; active notes still
+go to trash first, and nothing expires automatically.
+
+- `GET /api/v1/recovery/{noteID}/purge-preview` → `{note:TrashSummary, preview}`;
+  `preview` is `{versions,files,fileBytes,meetings,audioBytes,shares}` (counts only).
+  Trashed owned note required, else 404.
+- `POST /api/v1/recovery/{noteID}/purge` `{mutationId,expectedRevision}` →
+  `{noteId,freedBytes}`. Same receipt rules as other recovery mutations: stale
+  revision 409, active/missing/other owner 404. An exact retry after the note is gone
+  replays the result from the purge registry; any other request for it is 404.
+  A meeting in the note with a running job → 409 `{code:"meeting-busy"}`, nothing removed.
+- `GET /api/v1/recovery/trash/purge-preview` → `{notes, preview, asOf}`. `asOf` is the
+  newest `deletedAt` counted (null when trash is empty).
+- `POST /api/v1/recovery/trash/empty` `{mutationId,asOf}` purges up to 50 notes trashed
+  at or before `asOf`, oldest first → `{deleted,freedBytes,remaining}`. The client
+  repeats with the same `asOf` and a new mutation ID while `remaining`. Batch receipts
+  replay exactly for a day; a reused ID with another body is 409.
+
+One transaction under the membership lock removes, for the selected notes: meetings
+whose block is in them (audio chunks, transcript, minutes data, jobs), attachment
+metadata and extracted text, shares, kept versions, semantic chunks and queue rows; it
+detaches meetings whose minutes note is purged, clears import and agent-run references,
+moves any remaining child to root (defensive; trash already promotes children), writes
+a registry row (`mindmax_purged_notes`: IDs, final revision, receipt, never content) and
+deletes the note rows. A delete trigger appends a feed event `kind:"trash"`,
+`purged:true`, revision = trash revision + 1. File and audio bytes are unlinked after
+commit; an unknown commit outcome keeps them for `files-gc` (now also run daily by
+`serve`) and the hourly meeting orphan sweep. A note ID in the registry is never
+re-created by a late create retry.
+
+Not erased: backups, exports already downloaded, Git sync history (the next export
+removes the file in a new commit). The minutes note of a purged meeting stays.

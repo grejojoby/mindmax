@@ -18,7 +18,7 @@ The generated references establish the composition; the interaction specificatio
 | Secondary text | `#62666A`; verify contrast on every surface |
 | Accent | Muted blue `#41647B`; white text for primary controls |
 | Dividers | `#DDDCD6`, one pixel; no decorative shadows |
-| Focus | Two-pixel accent outline with two-pixel offset for controls reached by keyboard; title/body use native caret and text selection without a writing-area box. Headings, text and sections that receive focus when a section opens (so screen readers announce it) draw no outline |
+| Focus | Controls reached by keyboard show a soft halo: a 1-pixel accent line with a 3-pixel translucent accent glow (`--focus-ring`, changed 29 Nov 2026 at the owner's request); other focusable elements a translucent 2-pixel outline; forced-colors mode keeps a system outline; title/body use native caret and text selection without a writing-area box. Headings, text and sections that receive focus when a section opens (so screen readers announce it) draw no outline |
 | Spacing | 4, 8, 12, 16, 24, 32, 48, 64 pixels |
 | Corners | 6 pixels for controls; content normally unboxed |
 | Desktop navigation | 270 pixels; collapsible |
@@ -26,7 +26,7 @@ The generated references establish the composition; the interaction specificatio
 | Interface/body | System-first sans stack with a Devanagari-capable fallback; 14px interface and 16px/24px body |
 | Document title | System sans, 40px/48px at weight 700 on desktop; 32px on mobile |
 | Body line height | 24px at 16px body size; verify mixed Hindi/Latin lines |
-| Touch controls | At least 44 × 44 pixels |
+| Touch controls | At least 44 × 44 pixels on touch screens. With a mouse, buttons are compact: 32 pixels high (`--control-height`, changed 29 Nov 2026 at the owner's request) |
 | Motion | Short opacity/transform transitions only; respect reduced motion |
 
 Fonts and icons must be bundled or use local system resources. No third-party font or analytics requests are needed to open a note.

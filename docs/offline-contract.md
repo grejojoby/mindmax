@@ -125,6 +125,11 @@ checking identity, selection, editor generation and absence of intervening edits
 composition, pending writes or conflicts. Dirty/pending content remains local and
 uses revision-checked conflict recovery. Remote trash retains unsent drafts and
 provides download/separate-copy recovery; do not resurrect the stable ID.
+A note deleted forever (R1.1) arrives as a newer `trash` event with `purged: true`,
+and its state lookup answers `{kind:"trash",noteId,revision,purged:true}`; clients
+that predate the flag treat it as trashed. Clean copies are dropped. A copy with
+unsent edits stays and offers Copy into a new note, Download and an explicit
+Discard…; the server refuses to re-create the purged ID.
 
 Navigation refreshes after feed changes. Offline metadata, files and recovery
 remain unavailable. Full remote state, cache eviction, multiple accounts and long
@@ -137,16 +142,20 @@ Decision record: [0004](decisions/0004-sync-feed-retention.md).
 The feed is kept bounded by **lossless compaction**: events superseded by a later event
 for the same note are deleted (`mindmax sync-compact`, and automatically about every six
 hours while serving). A device resolves each changed note from `/api/v1/sync/state/{id}`,
-so it only needs the latest event per note; no cursor expires and the head never moves.
+so it only needs the latest event per note; compaction never expires a cursor and the head
+never moves. Purge markers (R1.1) are the one exception: they are removed after 90 days and
+raise the workspace's `floor_cursor`; a stored cursor below the floor gets `410 expired`.
 
 If the server cannot continue from a cursor, it answers `410` with
 `{"code":"resync-required","reason":"ahead"|"expired","resumeCursor":"<scope>.<n>"}`.
-Today only `ahead` occurs (server restored from an older backup). The client accepts the
+`ahead` means the server was restored from an older backup; `expired` means a purge marker
+the device had not seen was removed. A fresh device (no stored cursor) never gets `expired`. The client accepts the
 410 only for a stored cursor of its own scope and a well-formed resume cursor of the same
 scope; any other failure keeps its original handling. It then, holding the writer lock:
 
 1. reads every cached record;
-2. fetches the current state of clean, unselected notes; a 404 keeps the local copy, and
+2. fetches the current state of clean, unselected notes; a purged state drops the clean copy,
+   a 404 keeps the local copy, and
    a server revision older than the cached one is accepted without replacing the cache;
 3. in one transaction applies the results exactly like a feed page, **rebuilds all deferred
    markers** (dirty, pending, conflicting and selected notes get a marker at the resume

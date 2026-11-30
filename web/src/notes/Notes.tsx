@@ -807,15 +807,19 @@ export function Notes({
     if (!editor || !editor.isEditable || localMode || !current.current || current.current.revision === 0) return;
     editor.chain().focus("end").insertContent([{ type: "meetingBlock", attrs: { meetingId: null } }, { type: "paragraph", attrs: { id: id() } }]).scrollIntoView().run();
   }
-  function showRecovery(mode: RecoveryProps['mode']) {
+  // target: a sidebar row's note to move to trash without opening it (the open note otherwise).
+  const [recoveryTarget, setRecoveryTarget] = useState<NavigationItem | null>(null);
+  function showRecovery(mode: RecoveryProps['mode'], target?: NavigationItem) {
     if (remoteBlocked || syncing.current || device.busy || device.uncommitted() || recoveryOpen.current) return;
     if (pending || navigationBusy.current || dirty.current || flight.current || pendingPayload.current || conflict || composing.current || attachmentPending.current) {
       setError('Finish the current action and save your edits before opening history or trash.');
       setDrawer(false);
       return;
     }
-    if (mode !== 'trash' && (!current.current || current.current.revision === 0)) return;
-    if (mode === 'trash-note' && current.current) {
+    if (mode === 'trash-note' && target) {
+      trashedFrom.current = { id: target.id, parentId: target.parentId };
+    } else if (mode !== 'trash' && (!current.current || current.current.revision === 0)) return;
+    else if (mode === 'trash-note' && current.current) {
       const noteID = current.current.id;
       trashedFrom.current = null;
       void navigationDetail(noteID).then(d => { trashedFrom.current = { id: noteID, parentId: d.item.parentId }; }, () => {});
@@ -823,6 +827,7 @@ export function Notes({
     recoveryOpen.current = true;
     openGeneration.current++;
     setError('');
+    setRecoveryTarget(mode === 'trash-note' && target ? target : null);
     setRecoveryMode(mode);
   }
   // Where a note sat before Move to Trash, so Undo can put it back (restore-trash returns it to the top level).
@@ -839,6 +844,7 @@ export function Notes({
   function closeRecovery() {
     recoveryOpen.current = false;
     setRecoveryMode(null);
+    setRecoveryTarget(null);
   }
   function clearNote() {
     current.current = null;
@@ -869,7 +875,7 @@ export function Notes({
     closeRecovery();
     setDrawer(false);
     setError('');
-    if (action === 'trash') { clearNote(); setStatus(''); toasts.show(`Moved “${restored.title || "Untitled"}” to Trash`, () => undoTrash(restored)); }
+    if (action === 'trash') { if (current.current?.id === restored.id) { clearNote(); setStatus(''); } toasts.show(`Moved “${restored.title || "Untitled"}” to Trash`, () => undoTrash(restored)); }
     else if (retained) installDevice(retained);
     else { install(restored, false, false); setStatus(''); toasts.show(action === 'restore-trash' ? `Restored “${restored.title || "Untitled"}” at the top level` : 'Restored an earlier version'); }
     setNavigationRevision(v => v + 1);
@@ -1204,6 +1210,8 @@ export function Notes({
       return;
     }
 
+    // Move to Trash acts on the row's note itself; opening it first raced its device save and did nothing.
+    if (action === "trash" && current.current?.id !== item.id) { setDrawer(false); showRecovery("trash-note", item); return; }
     setArea("notes"); setDrawer(false);
     if (current.current?.id === item.id) { runRowAction(action); return; }
     pendingRow.current = { id: item.id, action };
@@ -1717,6 +1725,14 @@ export function Notes({
                 try { if (profile) await device.flush({ note: copied, dirty: true, pending: null, conflict: null }); install(copied, true, false); manualSave.current = false; }
                 catch { setError('The new device copy could not save. Your original draft remains open.'); }
               }}>Copy into a new note</button>}
+              {serverMissing.current && !conflict && <button disabled={device.busy || deviceAction || writerBlocked} onClick={async () => {
+                if (!window.confirm('Discard your unsent changes to this note? They exist only on this device and cannot be recovered.')) return;
+                const gone = current.current!.id;
+                try { if (profile) await device.removeDiscarded(gone); }
+                catch { setError('The device copy could not be discarded. It is kept; try again after device storage recovers.'); return; }
+                missingIDs.current.delete(gone); serverMissing.current = false;
+                clearNote(); setError(''); setNavigationRevision(v => v + 1); toasts.show('Discarded the unsent changes');
+              }}>Discard…</button>}
             </>
           )}
         </main>
@@ -1736,7 +1752,7 @@ export function Notes({
         openNote={n => { focusAfterOpen.current = "body"; openResult({ noteId: n.id, title: n.title, snippet: "", updatedAt: "", shareId: n.shareId, ownerName: n.ownerName }); }}
         createNote={title => { focusAfterOpen.current = "body"; setArea("notes"); create(title); }}
         seeAll={q => { setQuery(q); showArea("search"); setTimeout(() => searchInput.current?.focus(), 0); }} />
-      {recoveryMode && <Recovery mode={recoveryMode} note={note} renderPreview={n => <ReadOnly note={n} />} onApplied={(action, restored) => void appliedRecovery(action, restored)} onClose={closeRecovery} onDiscard={() => void discardRecovery()} />}
+      {recoveryMode && <Recovery mode={recoveryMode} note={recoveryTarget ?? note} renderPreview={n => <ReadOnly note={n} />} onApplied={(action, restored) => void appliedRecovery(action, restored)} onClose={closeRecovery} onDiscard={() => void discardRecovery()} />}
     </div>
   );
 }

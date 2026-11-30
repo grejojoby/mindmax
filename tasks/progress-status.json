@@ -62,6 +62,7 @@
   "P7.6": {"status": "built", "note": "Project export and import into a project; two import bugs fixed. Deployed 27 Nov."},
   "P7.7": {"status": "built", "note": "320 px pass, a11y check; screen-reader pass owed. Deployed 27 Nov."},
   "CP7": {"status": "todo"},
+  "R1.1": {"status": "built", "note": "Delete forever and Empty trash; two-device, old-client and Mac checks owed. Not deployed (migration 0034)."},
   "L1": {"status": "partial", "note": "Mac app: web app host (works offline), recorder, system audio, on-device/FastRouter/Sarvam engines, retention. Editor decision 0009; Hindi input, VoiceOver and memory unmeasured."},
   "L2": {"status": "todo"},
   "L3": {"status": "partial", "note": "Stage 1 built: edit shares with a named person (decision 0010, migration 0031). Simultaneous editing is stage 2. Deployed 27 Nov."},

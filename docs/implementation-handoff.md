@@ -170,9 +170,21 @@ just been rerun, every platform is qualified, or the app is production-ready.
   - Progress is tracked in `tasks/progress-status.json` (`go run ./scripts/progress`), shown on the progress
     dashboard artifact.
 
+- **29 November 2026 (not deployed; migration 0034 pending).** Permanent deletion (R1.1): Delete forever and
+  Empty trash in Trash remove notes with their versions, files, meetings and shares; bytes are unlinked after
+  commit and `serve` now runs `files-gc` daily. Devices learn through a `trash` event with `purged: true`; purge
+  markers expire after 90 days with a floor cursor (`410 expired`), closing the P2.3 tombstone item. See the
+  [contract](recovery-contract.md#permanent-deletion-r11) and [evidence](evaluations/permanent-deletion.md).
+
+- **30 November 2026 (not deployed).** Fixes from review: meetings failed with "Unknown time zone" on the Docker
+  image (Alpine has no zone database), so the binary now embeds Go's `time/tzdata`; sidebar ⋯ → Move to Trash
+  confirms for that row's note without opening it (opening first raced the device save and silently did nothing);
+  the Move to trash confirmation is compact with one row of buttons; a Projects section with "New project" shows
+  even before any project exists.
+
 ## What is not implemented yet
 
-Meeting speaker labels and quality qualification, real-model evaluation of search and answers and of agents, permanent deletion, and Projects beyond P7.1 (sharing, scoped search, offline structure, archives) are roadmap work. Evaluation prototypes and
+Meeting speaker labels and quality qualification, real-model evaluation of search and answers and of agents, and Projects beyond P7.1 (sharing, scoped search, offline structure, archives) are roadmap work. Evaluation prototypes and
 research are not application features. Consumer Claude, Codex/ChatGPT, and Cursor
 subscriptions must use supported provider-approved integration routes; API-key
 support alone is not subscription support. Never scrape consumer tokens or claim a

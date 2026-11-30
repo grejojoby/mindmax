@@ -267,7 +267,10 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 			return
 		}
 		n, err = scanNote(tx.QueryRow(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash,project_id)
-			VALUES($1,$2,$3,$4,$5,$6,1,$7,$8,(SELECT id FROM public.mindmax_projects WHERE id=$9::uuid AND owner_id=$2 AND workspace_id=$3 AND archived_at IS NULL)) ON CONFLICT(id) DO NOTHING RETURNING `+noteColumns, id, p.UserID, p.WorkspaceID, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash, in.ProjectID))
+			SELECT $1,$2,$3,$4,$5,$6,1,$7,$8,(SELECT id FROM public.mindmax_projects WHERE id=$9::uuid AND owner_id=$2 AND workspace_id=$3 AND archived_at IS NULL)
+			-- A note deleted forever is never re-created by a late retry of its original create (R1.1).
+			WHERE NOT EXISTS(SELECT 1 FROM public.mindmax_purged_notes WHERE owner_id=$2 AND workspace_id=$3 AND note_id=$1::uuid)
+			ON CONFLICT(id) DO NOTHING RETURNING `+noteColumns, id, p.UserID, p.WorkspaceID, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash, in.ProjectID))
 		if errors.Is(err, pgx.ErrNoRows) {
 			failure(w, 404, "Note not found.")
 			return

@@ -90,6 +90,17 @@ export function useDeviceNotes(profile: Profile | null, writerReady: boolean) {
       throw reason;
     }
   }, []);
+  // Removes a device copy even with unsent edits. Only for a note the server no longer has (deleted forever or
+  // otherwise gone), and only after the person explicitly confirms discarding it.
+  const removeDiscarded = useCallback(async (noteID: string) => {
+    const target = active.current;
+    if (!target) return;
+    if (!writer.current) throw new Error('Device writer access is unavailable.');
+    if (pending.current?.note.id === noteID) { if (timer.current) { clearTimeout(timer.current); timer.current = null; } pending.current = null; }
+    await stream.current.catch(() => {});
+    await removeRecord(target.scope, noteID);
+    if (mounted.current) setRecords(previous => previous.filter(item => item.note.id !== noteID));
+  }, []);
   const refresh = useCallback(async () => {
     const target = active.current;
     if (!target) return [];
@@ -105,7 +116,7 @@ export function useDeviceNotes(profile: Profile | null, writerReady: boolean) {
     await stream.current.catch(() => {});
     if (mounted.current && count.current === 0) setBusy(false);
   }, []);
-  return { records, error, busy, persist, flush, schedule, read, removeClean, refresh, discardPending,
+  return { records, error, busy, persist, flush, schedule, read, removeClean, removeDiscarded, refresh, discardPending,
     uncommitted: () => !!pending.current || count.current > 0 || failed.current,
     hasFailure: () => failed.current,
     wait: () => stream.current,

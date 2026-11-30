@@ -20,8 +20,9 @@ downloads and persistent file storage. The earlier editor remains a separate
 disposable experiment.
 
 [History and trash](note-recovery.md) retain 20 previous versions and recover
-individual trashed notes without deleting their files. This is reversible trash,
-not permanent erasure or full backup recovery.
+individual trashed notes without deleting their files. [Permanent deletion](permanent-deletion.md)
+(R1.1, 29 November 2026) adds Delete forever and Empty trash for trashed notes; backups
+are not erased.
 
 [Device notes and the offline shell](device-notes.md) have evidence for scoped
 IndexedDB drafts, exact pending saves, one writer, public shell caching and fault

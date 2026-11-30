@@ -30,7 +30,11 @@ received `400` forever and never synchronized again.
    work (dirty, pending, conflicting or selected notes) is never overwritten and keeps the
    revision-checked upload and conflict flow. A cached note the server no longer has (404)
    keeps its local copy. A cached note *newer* than the server's is kept too.
-4. **Permanent-deletion tombstones (design only).** Permanent deletion is not implemented
+4. **Permanent-deletion tombstones (implemented 29 November 2026, migration 0034, R1.1).**
+   As built: the marker is a `trash` event with `purged: true` (so current clients, which
+   reject unknown kinds, keep working), markers expire after 90 days with
+   `floor_cursor` (`ExpirePurgeMarkers`, run with compaction and by `mindmax sync-compact`),
+   and a registry row keeps answering state lookups after the marker expires. Original design: Permanent deletion is not implemented
    (see `tasks/recovery-followups.json`). When it is, a purge writes a `purge` event
    (note ID, no content) that compaction keeps as the note's latest event. Tombstones may
    expire only together with a per-scope `floor_cursor`; a device behind the floor receives

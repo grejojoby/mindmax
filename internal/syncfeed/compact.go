@@ -22,6 +22,26 @@ func Compact(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
 	return tag.RowsAffected(), nil
 }
 
+// PurgeMarkerRetention is how long a purge marker stays in the feed (decision 0004, R1.1).
+const PurgeMarkerRetention = 90 * 24 * time.Hour
+
+// ExpirePurgeMarkers deletes purge markers older than the retention and raises each affected workspace's floor
+// cursor to the newest one removed, in one statement. A device whose cursor is below the floor receives 410
+// "expired" and resynchronizes, so it never silently misses a purge.
+func ExpirePurgeMarkers(ctx context.Context, pool *pgxpool.Pool, olderThan time.Duration) (int64, error) {
+	var removed int64
+	err := pool.QueryRow(ctx, `WITH gone AS (
+		DELETE FROM public.mindmax_sync_changes WHERE purged AND recorded_at < clock_timestamp() - make_interval(secs => $1)
+		RETURNING owner_id,workspace_id,cursor
+	), tops AS (
+		SELECT owner_id,workspace_id,max(cursor) AS top FROM gone GROUP BY owner_id,workspace_id
+	), raised AS (
+		UPDATE public.mindmax_sync_counters c SET floor_cursor=GREATEST(c.floor_cursor,t.top)
+		FROM tops t WHERE c.owner_id=t.owner_id AND c.workspace_id=t.workspace_id RETURNING 1
+	) SELECT count(*) FROM gone`, olderThan.Seconds()).Scan(&removed)
+	return removed, err
+}
+
 // RunCompaction compacts shortly after start and then every interval until ctx
 // ends. Failures are retried at the next interval; compaction is only housekeeping.
 func RunCompaction(ctx context.Context, pool *pgxpool.Pool, interval time.Duration) {
@@ -34,6 +54,7 @@ func RunCompaction(ctx context.Context, pool *pgxpool.Pool, interval time.Durati
 		}
 		run, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		_, _ = Compact(run, pool)
+		_, _ = ExpirePurgeMarkers(run, pool, PurgeMarkerRetention)
 		cancel()
 		wait = interval
 	}

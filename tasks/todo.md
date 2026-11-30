@@ -195,6 +195,10 @@ This phase follows Checkpoint 6 and precedes native clients. Personal nested not
 - [ ] P7.7 — Refine responsive project journeys. Acceptance: desktop and 320 px flows cover project navigation, notes, meetings, search, sharing and no-project content, including accessibility and failure states. Verify: browser walkthrough, automated accessibility and manual keyboard, screen-reader and Hindi-input checks. Depends: P7.4, P7.5. **Built 27 November 2026, not qualified:** 320 px and desktop walkthrough of the project journeys with two fixes (sidebar selector overflow, search scope line wrapping), an in-page accessibility check (`scripts/a11y-check.js`, no problems), keyboard focus and typed Hindi checked ([evidence](../docs/evaluations/projects-phone-pass.md)). Owed: a screen-reader pass, a real phone and a Hindi input method.
 - [ ] CP7 — Accept the first post-release Projects milestone. Acceptance: complete the project journey through sharing, offline recovery and export without unauthorized disclosure or acknowledged data loss; publish migration, accessibility, multilingual and resource evidence. Verify: end-to-end, authorization, fault and archive suites on a migrated installation. Depends: P7.1–P7.7.
 
+## Recovery follow-up
+
+- [ ] R1.1 — Delete notes and files permanently (GitHub issue 122; `tasks/recovery-followups.json`). Built 29 November 2026 from the approved [storyboard](../docs/design/permanent-deletion-storyboard.md): Delete forever and Empty trash in Trash, files and meeting audio removed after commit, purge markers in the change feed with a 90-day floor (migration 0034, [contract](../docs/recovery-contract.md#permanent-deletion-r11)). Open gates: a two-device browser run with unsent edits, unknown-outcome recovery in a browser, an old-client check, the Mac app (its local meeting audio is a [parity](../docs/parity.md) gap) and scale. Evidence: [evaluation](../docs/evaluations/permanent-deletion.md).
+
 ## Later releases
 
 - [ ] L1 — macOS native shell, local storage, platform recording, and editor-fidelity prototype.

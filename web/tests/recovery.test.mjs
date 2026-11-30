@@ -48,3 +48,37 @@ test('note responses still reject bodies above the bounded escape allowance',asy
  const original=globalThis.fetch;
  try{globalThis.fetch=async()=>new Response('x'.repeat((32<<20)+1));await assert.rejects(request('/api/v1/recovery/'+id+'/history/1'),/Response too large/);}finally{globalThis.fetch=original;}
 });
+
+// Permanent deletion (R1.1)
+test('purge previews are counts only and the trash preview pairs asOf with a non-empty trash',async()=>{
+ const {notePurgePreview,trashPurgePreview,validPurgePreview}=await import('../src/notes/recovery-api.ts');
+ const preview={versions:2,files:1,fileBytes:5,meetings:0,audioBytes:0,shares:1};
+ assert.ok(validPurgePreview(preview));
+ for(const bad of [{...preview,files:-1},{...preview,shares:1.5},{...preview,versions:undefined}]) assert.ok(!validPurgePreview(bad));
+ const original=globalThis.fetch;const trashed={...summary(3),deletedAt:'2026-11-17T00:00:00Z'};
+ try{
+  globalThis.fetch=async()=>new Response(JSON.stringify({note:trashed,preview}));assert.equal((await notePurgePreview(id)).preview.shares,1);await assert.rejects(notePurgePreview(other));
+  globalThis.fetch=async()=>new Response(JSON.stringify({notes:2,preview,asOf:'2026-11-17T00:00:00.123456Z'}));assert.equal((await trashPurgePreview()).asOf,'2026-11-17T00:00:00.123456Z');
+  for(const body of [{notes:2,preview,asOf:null},{notes:0,preview,asOf:'2026-11-17T00:00:00Z'},{notes:1,preview,asOf:'yesterday'}]){globalThis.fetch=async()=>new Response(JSON.stringify(body));await assert.rejects(trashPurgePreview());}
+ }finally{globalThis.fetch=original;}
+});
+test('purge intents are immutable and an unknown outcome retries the exact same body',async()=>{
+ const {preparePurge,prepareEmpty,sendPurge}=await import('../src/notes/recovery-api.ts');
+ const intent=preparePurge(summary(4));assert.ok(Object.isFrozen(intent));assert.equal(JSON.parse(intent.body).expectedRevision,4);
+ assert.throws(()=>prepareEmpty('soon'));
+ const requests=[];const original=globalThis.fetch;
+ globalThis.fetch=async(path,options)=>{requests.push([path,options.body]);if(requests.length===1) throw Error('lost acknowledgement');return new Response(JSON.stringify({noteId:id,freedBytes:12}));};
+ try{await assert.rejects(sendPurge(intent));assert.deepEqual(await sendPurge(intent),{deleted:1,freedBytes:12,remaining:false});assert.deepEqual(requests[0],requests[1]);assert.equal(requests[0][0],`/api/v1/recovery/${id}/purge`);
+  globalThis.fetch=async()=>new Response(JSON.stringify({noteId:other,freedBytes:12}));await assert.rejects(sendPurge(intent));
+  const empty=prepareEmpty('2026-11-17T00:00:00Z');assert.equal(JSON.parse(empty.body).asOf,'2026-11-17T00:00:00Z');
+  globalThis.fetch=async(path)=>{assert.equal(path,'/api/v1/recovery/trash/empty');return new Response(JSON.stringify({deleted:50,freedBytes:0,remaining:true}));};assert.equal((await sendPurge(empty)).remaining,true);
+  globalThis.fetch=async()=>new Response(JSON.stringify({deleted:-1,freedBytes:0,remaining:false}));await assert.rejects(sendPurge(empty));
+ }finally{globalThis.fetch=original;}
+});
+test('the confirmation lists only what will actually be removed',async()=>{
+ const {purgeFacts}=await import('../src/notes/recovery-api.ts');
+ assert.deepEqual(purgeFacts({versions:0,files:0,fileBytes:0,meetings:0,audioBytes:0,shares:0}),['The note']);
+ const facts=purgeFacts({versions:6,files:3,fileBytes:13002342,meetings:1,audioBytes:9,shares:2});
+ assert.equal(facts.length,4);assert.match(facts[0],/6 kept versions/);assert.match(facts[1],/3 files \(12\.4 MiB\)/);assert.match(facts[2],/1 meeting:/);assert.match(facts[3],/2 people or links/);
+ assert.match(purgeFacts({versions:9,files:0,fileBytes:0,meetings:0,audioBytes:0,shares:1},14)[0],/^14 notes/);
+});
