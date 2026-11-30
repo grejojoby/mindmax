@@ -1355,6 +1355,19 @@ export function Notes({
     }
     return out;
   }, [projectHome]);
+  // Tasks and meetings on a project page: the note map says which notes (sub-notes too) are in the project.
+  const projectNotes = useCallback(async () => {
+    const map = await projectNoteMap();
+    return new Set(Object.keys(map).filter(id => map[id] === projectHome));
+  }, [projectHome]);
+  const loadProjectTasks = useCallback(async () => {
+    const [inProject, all] = await Promise.all([projectNotes(), loadHomeTasks()]);
+    return all.filter(t => inProject.has(t.noteId));
+  }, [projectNotes, loadHomeTasks]);
+  const loadProjectMeetings = useCallback(async () => {
+    const [inProject, recent] = await Promise.all([projectNotes(), settingsApi.recent(20)]);
+    return recent.filter(m => m.noteId && inProject.has(m.noteId)).slice(0, 5);
+  }, [projectNotes]);
   const runPaletteSearch = useCallback(async (q: string, signal: AbortSignal): Promise<PaletteNote[]> =>
     (localMode ? searchCached(device.records, q) : await search(q, signal, fetch)).map(toPalette), [localMode, device.records]);
   // [[ / @ links (proposal 10): recent notes before typing, then search; a new note is saved before it is linked.
@@ -1680,6 +1693,7 @@ export function Notes({
           {!note && projectHome && projectChoices.some(p => p.id === projectHome) ? (() => {
             const p = projectChoices.find(x => x.id === projectHome)!;
             return <ProjectHome project={{ id: p.id, name: p.name, noteCount: Math.max(0, (p as Project).noteCount ?? 0) }} loadNotes={loadProjectNotes} refresh={navigationRevision}
+              loadTasks={localMode ? undefined : loadProjectTasks} toggleTask={toggleHomeTask} loadMeetings={localMode ? undefined : loadProjectMeetings}
               openNote={id => meetingHost.openNote(id)} back={goHome} canCreate={!editBlocked}
               createNote={() => { focusAfterOpen.current = "title"; create("", p.id); }}
               createMeeting={localMode ? undefined : () => void newMeeting(p.id)}

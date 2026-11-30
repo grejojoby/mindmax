@@ -124,3 +124,6 @@ project's ⋯ menu, opens the project's page in place of Home: its name and note
 (both start in the project), Search in project, and its top-level notes as cards, most recently edited first.
 ← Home or the sidebar's Home returns. The page reads the existing navigation API (`parentId=root&project=…`);
 there is no new server route. Home's card rows are now an even grid.
+The project page also lists the project's open tasks (from its notes and sub-notes, dated ones first, tick to
+complete) and its recent meetings (those among the workspace's 20 most recent whose note is in the project), using
+the note map, tasks and meetings APIs; no new route.
