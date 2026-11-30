@@ -82,3 +82,33 @@
 .mt .mt-level { display: block; width: 160px; height: 6px; margin: 8px 0 0 12px; }
 @media (pointer: coarse) { .mt .mt-recactions button { min-height: 44px; } }
 .mt .mt-panel:has(> .mt-recbar) { padding: 0; border: 0; background: transparent; }
+/* Compact meeting block (review, 30 Nov 2026): header with title, status chip and ⋯; one-row controls. */
+.meeting-block > .mt-panel, .meeting-block section.mt-panel { padding: 12px 14px; border-radius: 10px; }
+.meeting-block .mt-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.meeting-block .mt-head-dot { color: #e5484d; font-size: 10px; line-height: 1; }
+.meeting-block .mt-block-title { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 15px; font-weight: 600; line-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meeting-block .mt-chip { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--selection); color: var(--secondary); font-size: 12px; line-height: 18px; white-space: nowrap; }
+.meeting-block .mt-menu { margin-left: auto; }
+.meeting-block .mt-panel .mt-panel { margin: 10px 0 0; padding: 0; border: 0; background: transparent; }
+.meeting-block p { margin: 6px 0; }
+.meeting-block .mt-hint { font-size: 12px; line-height: 18px; margin: 6px 0 0; }
+.meeting-block .mt-actions { margin: 10px 0 0; gap: 6px; }
+.meeting-block .mt-alert { margin: 10px 0 0; padding: 8px 12px; font-size: 13px; }
+.meeting-block label { margin: 10px 0 2px; font-size: 12px; font-weight: 500; color: var(--secondary); }
+.meeting-block input[type=text], .meeting-block select { min-height: var(--control-height); padding: 4px 8px; font-size: 14px; }
+.meeting-block .mt-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.meeting-block .mt-field { display: flex; flex-direction: column; flex: 1 1 120px; min-width: 0; }
+.meeting-block .mt-field-wide { flex: 3 1 220px; }
+.meeting-block .mt-field label { margin: 0 0 2px; }
+.meeting-block .mt-row-action { display: inline-flex; gap: 6px; flex: none; }
+.meeting-block .mt-check { margin: 8px 0 0; gap: 8px; font-size: 13px; }
+.meeting-block .mt-check input { width: 16px; height: 16px; }
+.meeting-block .mt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.meeting-block .mt-row:has(.mt-sr) { align-items: center; }
+.meeting-block button.mt-rec { gap: 6px; }
+.meeting-block .mt-recdot.still-red { animation: none; opacity: 1; background: #ff6b6b; }
+.meeting-block .mt-field-wide { flex: 1 1 140px; }
+.meeting-block .mt-row { flex-wrap: nowrap; }
+@media (max-width: 520px) { .meeting-block .mt-row { flex-wrap: wrap; } }
+.notes-page .tiptap .meeting-block .mt-block-title, .meeting-block .mt-block-title { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; letter-spacing: 0; }
+.meeting-block .mt-head-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #e5484d; font-size: 0; }

@@ -187,3 +187,37 @@ test('recording this Mac sound as well is asked for only when chosen', async () 
   assert.match(nativeMessage('screen-recording-denied'), /Screen & System Audio Recording/);
   assert.equal(validCapabilities({ recorder: true, onDevice: { transcription: true, minutes: true }, fastRouterOnDevice: false, systemAudio: true }), true);
 });
+
+test('engine choice: server first when its key is set, Apple transcript when Apple Intelligence is not ready', async () => {
+  const { engineAvailable, firstEngine, missingEngines } = await import('../src/meetings/native-flow.ts');
+  const caps = { recorder: true, onDevice: { transcription: true, minutes: false }, fastRouterOnDevice: false, sarvam: false };
+  assert.equal(firstEngine(caps, true), 'server');
+  assert.equal(firstEngine(caps, false), 'apple-transcript');
+  assert.equal(engineAvailable(caps, 'apple'), false);
+  assert.equal(engineAvailable(caps, 'apple-transcript'), true);
+  assert.equal(engineAvailable(caps, 'server', false), false);
+  assert.match(missingEngines(caps), /Apple Intelligence/);
+  assert.match(missingEngines(caps), /AI settings/);
+});
+
+test('server engine uploads the exported recording in pieces, finalizes one part, then processes', async () => {
+  const { uploadToServer } = await import('../src/meetings/native-flow.ts');
+  const total = (4 << 20) + 10;
+  const calls = [];
+  const bridge = {
+    exportAudio: async () => ({ bytes: total, durationSeconds: 60 }),
+    readAudio: async (_id, offset, length) => { calls.push(['read', offset, length]); return new Uint8Array(length).fill(offset ? 2 : 1); },
+  };
+  const api = {
+    putChunk: async (id, part, index, blob, sha) => { calls.push(['put', part, index, blob.size, sha.length]); },
+    finalize: async (id, parts) => { calls.push(['finalize', JSON.stringify(parts)]); },
+    process: async id => { calls.push(['process']); return { id }; },
+  };
+  const result = await uploadToServer(bridge, api, '00000000-0000-4000-8000-000000000001');
+  assert.equal(result.id, '00000000-0000-4000-8000-000000000001');
+  assert.deepEqual(calls, [
+    ['read', 0, 4 << 20], ['put', 0, 0, 4 << 20, 64],
+    ['read', 4 << 20, 10], ['put', 0, 1, 10, 64],
+    ['finalize', '[{"part":0,"chunks":2}]'], ['process'],
+  ]);
+});

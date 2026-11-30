@@ -328,3 +328,19 @@ Supersedes the system message and schema above (both clients; additive, so older
   Hinglish cases: suggestion vs commitment, negation, relative deadline, another person's task, reversal,
   conditional, Hinglish owner, Hindi rejection). `TestMinutesRegressionLive` runs them against a real model when
   `MINDMAX_EVAL_CHAT_URL`, `_KEY` and `_MODEL` are set. Eight synthetic cases are not a quality claim.
+
+## Mac recordings: processing choices (30 November 2026)
+
+The Mac meeting block offers, in this order of preference:
+
+1. **This server** (`engine: "server"`), shown when AI settings has a key. The Mac encodes the recording as one
+   mono AAC `.m4a` (32 kbps, `audio.export`); the page reads it in pieces of at most 4 MiB (`audio.read`) and
+   uploads them as part 0 of the meeting (`PUT /chunks/0/{i}`), finalizes, and calls `/process`. From then on
+   the meeting is an ordinary server meeting: the configured provider transcribes it, minutes follow
+   automatically when text permission and a summary model are set, and server audio retention applies.
+2. **Apple, on this Mac**: on-device transcript and minutes (needs Apple Intelligence).
+3. **FastRouter / Sarvam from the Mac**, with keys in the Mac app's own settings.
+4. **Apple transcript only** (`engine: "apple-transcript"`): on-device speech without minutes; the result
+   carries `minutes: null`, and the server's provider can write the minutes from the transcript.
+
+A Mac meeting that has a transcript shows the server's "Write minutes" control, like any other meeting.

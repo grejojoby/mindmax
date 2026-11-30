@@ -189,6 +189,11 @@ just been rerun, every platform is qualified, or the app is production-ready.
   explicit highlight. Cmd+A selected the whole note in Chromium, a plain WKWebView and a harness with the Mac
   app's SwiftUI structure (with and without a meeting block); the owner's failing case is not yet reproduced.
 
+- **30 November 2026, Mac processing.** A Mac recording can be processed by this server's provider (the key in
+  AI settings): the Mac exports one .m4a, the page uploads it and the server transcribes and writes minutes. An
+  Apple transcript-only engine covers Macs where Apple Intelligence is not ready. The meeting block is compact
+  (header with status chip and ⋯ menu, one-row controls). Not yet run end to end in the real Mac app.
+
 ## What is not implemented yet
 
 Meeting speaker labels and quality qualification, real-model evaluation of search and answers and of agents, and Projects beyond P7.1 (sharing, scoped search, offline structure, archives) are roadmap work. Evaluation prototypes and

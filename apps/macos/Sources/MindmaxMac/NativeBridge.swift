@@ -70,7 +70,49 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "process": return await process(body)
         case "local.audio", "local.keep", "local.deleteAudio", "local.delete": return local(cmd, body)
         case "local.retention": return retention(body)
+        case "audio.export": return await exportAudio(body)
+        case "audio.read": return readAudio(body)
         default: return ["error": "unknown-command"]
+        }
+    }
+
+    // MARK: Audio for the server's provider
+
+    /// Encodes the recording as one mono AAC .m4a (32 kbps) for the page to upload, so the server's provider
+    /// (the key in the web app's AI settings) transcribes it like any server recording. The page asks first.
+    private func exportAudio(_ body: [String: Any]) async -> [String: Any] {
+        guard !processing else { return ["error": "busy"] }
+        guard let raw = body["meetingId"] as? String, let id = MeetingID.canonical(raw),
+              let meeting = try? model.store.load(id: id), !meeting.chunks.isEmpty, meeting.audioDeletedAt == nil else { return ["error": "no-audio"] }
+        if activeID == id { return ["error": "busy"] }
+        let url = model.store.directory(for: id).appendingPathComponent("upload.m4a")
+        let chunks = meeting.chunks.map { model.store.chunkURL(meeting: meeting, chunk: $0) }
+        processing = true
+        defer { processing = false }
+        do {
+            try? FileManager.default.removeItem(at: url)
+            let duration = try await Task.detached { try AudioSlicer.encodeWhole(chunks: chunks, to: url) }.value
+            let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+            return ["bytes": size, "durationSeconds": duration]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    /// One piece (at most 4 MiB, base64) of the file `audio.export` wrote.
+    private func readAudio(_ body: [String: Any]) -> [String: Any] {
+        guard let raw = body["meetingId"] as? String, let id = MeetingID.canonical(raw),
+              let offset = body["offset"] as? Int, let length = body["length"] as? Int,
+              offset >= 0, length > 0, length <= 4 << 20 else { return ["error": "bad-request"] }
+        let url = model.store.directory(for: id).appendingPathComponent("upload.m4a")
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return ["error": "no-audio"] }
+        defer { try? handle.close() }
+        do {
+            try handle.seek(toOffset: UInt64(offset))
+            let data = try handle.read(upToCount: length) ?? Data()
+            return ["data": data.base64EncodedString(), "length": data.count]
+        } catch {
+            return ["error": error.localizedDescription]
         }
     }
 
@@ -179,7 +221,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         defer { processing = false }
         do {
             let transcriber: any Transcriber
-            let generator: any MinutesGenerator
+            let generator: (any MinutesGenerator)?
             var locale = Locale(identifier: spoken)
             if engine == "sarvam" {
                 guard prepared == id, preparedEngine == "sarvam" else { return ["error": "not-prepared"] }
@@ -202,14 +244,18 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                     try await AppleSpeechTranscriber.install(locale)
                 }
                 transcriber = AppleSpeechTranscriber()
-                generator = WindowedMinutes(model: OnDeviceMinutes())
+                // "apple-transcript": on-device speech only, for when Apple Intelligence is not ready; the server's
+                // provider can write the minutes from the delivered transcript afterwards.
+                generator = engine == "apple-transcript" ? nil : WindowedMinutes(model: OnDeviceMinutes())
             }
             if meeting.transcript?.provider != transcriber.providerName {
                 emit(["type": "progress", "stage": "transcribing"])
                 meeting = try await Pipeline.transcribe(meeting, store: model.store, with: transcriber, locale: locale)
             }
-            emit(["type": "progress", "stage": "minutes"])
-            meeting = try await Pipeline.generateMinutes(meeting, store: model.store, with: generator, outputLanguage: language)
+            if let generator {
+                emit(["type": "progress", "stage": "minutes"])
+                meeting = try await Pipeline.generateMinutes(meeting, store: model.store, with: generator, outputLanguage: language)
+            }
             guard let payload = ResultPayload(meeting) else { return ["error": "no-result"] }
             return try payload.jsonObject() as? [String: Any] ?? ["error": "no-result"]
         } catch {

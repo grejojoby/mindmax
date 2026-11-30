@@ -41,7 +41,7 @@ func (h *Handler) RunLifecycle(ctx context.Context) {
 
 // expiryCondition selects meetings whose source audio has outlived the workspace's retention at $1. It never
 // selects a meeting that is being processed or whose latest transcription failed: that audio may still be needed.
-var expiryCondition = `m.audio_deleted_at IS NULL AND m.transcribed_at IS NOT NULL AND NOT m.keep_audio AND m.source<>'native'
+var expiryCondition = `m.audio_deleted_at IS NULL AND m.transcribed_at IS NOT NULL AND NOT m.keep_audio AND (m.source<>'native' OR m.parts IS NOT NULL)
 	AND EXISTS(SELECT 1 FROM (SELECT CASE WHEN s.workspace_id IS NULL THEN ` + strconv.Itoa(DefaultAudioRetentionDays) + ` ELSE s.audio_retention_days END AS days
 		FROM (SELECT 1) one LEFT JOIN public.mindmax_meeting_settings s ON s.workspace_id=m.workspace_id) r
 		WHERE r.days IS NOT NULL AND m.transcribed_at + make_interval(days => r.days) <= $1)
@@ -236,7 +236,7 @@ func (h *Handler) deleteAudioNow(w http.ResponseWriter, r *http.Request, p ident
 	if !ok {
 		return
 	}
-	if m.Source == "native" {
+	if m.Source == "native" && !m.AudioReady {
 		fail(w, 409, "no_server_audio", "This meeting's audio stays on the Mac that recorded it.")
 		return
 	}

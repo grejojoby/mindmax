@@ -9,7 +9,8 @@ export type NativeEvent =
   | { type: 'elapsed'; seconds: number }
   | { type: 'state'; state: 'recording' | 'paused' | 'stopped' }
   | { type: 'progress'; stage: 'transcribing' | 'minutes'; fraction?: number };
-export type NativeEngine = 'apple' | 'fastrouter' | 'sarvam';
+/** 'apple-transcript': on-device transcript only; the server's provider writes the minutes afterwards. */
+export type NativeEngine = 'apple' | 'apple-transcript' | 'fastrouter' | 'sarvam' | 'server';
 export type NativeResult = { transcript: unknown; minutes: unknown };
 export type NativeStatus = { state: 'idle' | 'recording' | 'paused'; meetingId: string | null; seconds: number };
 /** What the Mac keeps of a meeting it recorded (P4.8 parity). */
@@ -124,6 +125,22 @@ export class NativeBridge {
   async deleteLocal(meetingId: string): Promise<void> { await this.call('local.delete', { meetingId }); }
   /** Tells the Mac the workspace's audio retention (days after the transcript, or null to keep). Older apps ignore it. */
   async setRetention(days: number | null): Promise<void> { try { await this.call('local.retention', { days }); } catch { /* older app */ } }
+  /** Encodes the recording as one .m4a on the Mac for upload to this server (the 'server' engine). */
+  async exportAudio(meetingId: string): Promise<{ bytes: number; durationSeconds: number }> {
+    const r = await this.call('audio.export', { meetingId });
+    if (!isObject(r) || typeof r.bytes !== 'number' || !Number.isSafeInteger(r.bytes) || r.bytes <= 0 || typeof r.durationSeconds !== 'number') throw new NativeError('bad-reply');
+    return { bytes: r.bytes, durationSeconds: r.durationSeconds };
+  }
+  /** One piece of the exported file. */
+  async readAudio(meetingId: string, offset: number, length: number): Promise<Uint8Array> {
+    const r = await this.call('audio.read', { meetingId, offset, length });
+    if (!isObject(r) || typeof r.data !== 'string' || typeof r.length !== 'number') throw new NativeError('bad-reply');
+    const bin = atob(r.data);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    if (out.length !== r.length) throw new NativeError('bad-reply');
+    return out;
+  }
   /** Runs transcription and minutes on the Mac. The result is handed to the page to deliver. */
   async process(args: { meetingId: string; engine: NativeEngine; spokenLocale: string; outputLanguage: 'English' | 'Hindi' | 'Hinglish' }): Promise<NativeResult> {
     const r = await this.call('process', args);

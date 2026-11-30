@@ -5,7 +5,8 @@ import { LEVEL_TEXT, OUTPUT_LANGUAGES, STATUS_LABEL, AUDIO_ACCEPT, audioRetentio
 import { meetingHost } from './host.ts';
 import { indexedDbChunks } from './local-chunks.ts';
 import { NativeBridge, NativeError, onNativeEvent, nativeMessage, type LocalAudio, type NativeCapabilities, type NativeEngine, type NativeEvent, type NativeSource } from './native-bridge.ts';
-import { processNativeMeeting, startNativeMeeting } from './native-flow.ts';
+import { MenuButton, type MenuItem } from '../ui/Menu';
+import { engineAvailable, firstEngine, missingEngines, processNativeMeeting, startNativeMeeting } from './native-flow.ts';
 import { RecordingSession, registerSession, sessions, trackUpload, uploadFor, watchSessions } from './session.ts';
 import { ChunkUploader, memoryChunks, resumeFromLocal, splitFile } from './uploader.ts';
 import { MeetingBlockNode } from '../notes/meeting-node.ts';
@@ -60,7 +61,8 @@ export function MeetingBlockView(props: NodeViewProps) {
   const { session, snapshot } = useSession(meetingId);
   const noteId = meetingHost.savedNoteId();
 
-  useEffect(() => { void detectNative().then(n => { setNative(n); if (n && !(n.capabilities.onDevice.transcription && n.capabilities.onDevice.minutes)) setEngine('fastrouter'); }); }, []);
+  // The first engine this Mac can run: Apple (transcript and minutes), FastRouter, Sarvam, then Apple transcript only.
+  useEffect(() => { void detectNative().then(n => { setNative(n); if (n) setEngine(firstEngine(n.capabilities, serverReadyRef.current)); }); }, []);
   useEffect(() => { const c = new AbortController(); api.settings(c.signal).then(setSettings, () => {}); return () => c.abort(); }, []);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
 
@@ -93,6 +95,10 @@ export function MeetingBlockView(props: NodeViewProps) {
   useEffect(() => { if (meeting?.minutes) setLanguage(meeting.minutes.language); }, [meeting?.minutes]);
 
   const appleOk = !!native && native.capabilities.onDevice.transcription && native.capabilities.onDevice.minutes;
+  // This server's provider (the key in AI settings) can process a Mac recording once its audio is uploaded.
+  const serverReady = !!settings?.keyConfigured;
+  const serverReadyRef = useRef(serverReady); serverReadyRef.current = serverReady;
+  useEffect(() => { if (native && serverReady && engine !== 'server' && !engineAvailable(native.capabilities, engine)) setEngine('server'); }, [native, serverReady]);
   // The Mac follows the workspace's audio retention for its own recordings.
   useEffect(() => { if (native && settings) void native.bridge.setRetention(settings.audioRetentionDays ?? null); }, [native, settings?.audioRetentionDays]);
   useEffect(() => {
@@ -201,27 +207,32 @@ export function MeetingBlockView(props: NodeViewProps) {
   const failure = <p ref={errorRef} tabIndex={-1} role="alert" className="mt-alert">{error}</p>;
 
   let body: React.ReactNode;
+  let headStatus = '';
+  const headMenu: MenuItem[] = [];
   if (!meetingId) {
     body = <>
-      <p className="mt-hint">{privacy}</p>
       {editable && <>
-        <label htmlFor={`mt-title-${props.getPos?.() ?? 'x'}`}>Meeting title</label>
-        <input id={`mt-title-${props.getPos?.() ?? 'x'}`} type="text" maxLength={280} value={title} placeholder="Meeting date and time" onChange={e => setTitle(e.target.value)} autoComplete="off" />
-        <p className="mt-hint">Limit: 2 hours and 512 MiB. No live captions.</p>
+        {/* One row: title, source (Mac), Record, Upload (compact block, review 30 Nov 2026). */}
+        <div className="mt-row">
+          <span className="mt-field mt-field-wide"><label className="mt-sr" htmlFor={`mt-title-${props.getPos?.() ?? 'x'}`}>Meeting title</label>
+          <input id={`mt-title-${props.getPos?.() ?? 'x'}`} type="text" maxLength={280} value={title} placeholder="Meeting title" onChange={e => setTitle(e.target.value)} autoComplete="off" /></span>
+          {native?.capabilities.systemAudio && <span className="mt-field"><label className="mt-sr" htmlFor="mt-source">Record</label>
+            <select id="mt-source" value={nativeSource} onChange={e => setNativeSource(e.target.value as NativeSource)}>
+              <option value="microphone">Microphone</option>
+              <option value="system">Microphone + Mac sound (calls)</option>
+            </select></span>}
+          <span className="mt-row-action">
+            {native ? <button type="button" className="primary mt-rec" disabled={busy || !!blocked} onClick={() => void startNative()}><span className="mt-recdot still-red" aria-hidden="true" />Record</button>
+              : typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && <button type="button" className="primary mt-rec" disabled={busy || !!blocked} onClick={() => void startWeb()}><span className="mt-recdot still-red" aria-hidden="true" />{busy ? 'Starting…' : 'Record'}</button>}
+            <button type="button" className="secondary" disabled={busy || !!blocked} onClick={() => picker.current?.click()}>Upload</button>
+            <input ref={picker} type="file" accept={AUDIO_ACCEPT} hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadFile(f); }} />
+          </span>
+        </div>
+        <p className="mt-hint">{nativeSource === 'system' && native ? 'Tell everyone on the call that you are recording. macOS asks for Screen & System Audio Recording permission the first time. ' : ''}Up to 2 hours. {privacy}</p>
         {blocked && <p role="status" className="mt-hint">{blocked}</p>}
         {error && failure}
-        {native?.capabilities.systemAudio && <fieldset className="mt-fieldset">
-          <legend>Record</legend>
-          <label className="mt-check"><input type="radio" name="mt-source" checked={nativeSource === 'microphone'} onChange={() => setNativeSource('microphone')} /> <span>The microphone</span></label>
-          <label className="mt-check"><input type="radio" name="mt-source" checked={nativeSource === 'system'} onChange={() => setNativeSource('system')} /> <span>The microphone and this Mac's sound, for calls (macOS asks for Screen &amp; System Audio Recording permission the first time). Tell everyone on the call that you are recording.</span></label>
-        </fieldset>}
-        <div className="mt-actions">
-          {native ? <button type="button" className="primary" disabled={busy || !!blocked} onClick={() => void startNative()}>Record on this Mac</button>
-            : typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && <button type="button" className="primary" disabled={busy || !!blocked} onClick={() => void startWeb()}>{busy ? 'Starting…' : 'Record'}</button>}
-          <button type="button" className="secondary" disabled={busy || !!blocked} onClick={() => picker.current?.click()}>Upload audio</button>
-          <input ref={picker} type="file" accept={AUDIO_ACCEPT} hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadFile(f); }} />
-        </div>
       </>}
+      {!editable && <p className="mt-hint">{privacy}</p>}
     </>;
   } else if (deleted) {
     body = <>
@@ -255,20 +266,27 @@ export function MeetingBlockView(props: NodeViewProps) {
     body = error ? <>{failure}<div className="mt-actions"><button type="button" className="secondary" onClick={() => void load()}>Retry</button></div></> : <p role="status">Loading meeting…</p>;
   } else {
     const t = meeting.transcript, m = meeting.minutes;
+    headStatus = (meeting.source === 'native' && meeting.status === 'recording' ? 'On this Mac' : STATUS_LABEL[meeting.status])
+      + (meeting.durationSeconds ? ` · ${formatClock(meeting.durationSeconds)}` : '') + (meeting.audioReady ? ` · ${formatBytes(meeting.audioBytes)}` : '');
     const failed = meeting.status === 'failed' ? meeting.job : null;
     const needsTranscript = meeting.audioReady && !t && !meeting.audioDeletedAt;
     const retention = audioRetentionText(meeting, settings?.audioRetentionDays);
     const audioHere = meeting.source !== 'native' && meeting.audioReady && !meeting.audioDeletedAt;
     const waitingT = needsTranscript && meeting.waiting.length > 0;
     const waitingM = !!t && !m && meeting.waiting.length > 0;
+    // Rarely used actions live in the header's ⋯ menu (compact block, review 30 Nov 2026).
+    if (audioHere && editable && !isBusy(meeting.status)) headMenu.push(
+      { label: meeting.keepAudio ? '✓ Keep audio on this server' : 'Keep audio on this server', disabled: busy, onSelect: () => void run(() => api.keepAudio(meeting.id, !meeting.keepAudio)) },
+      { label: 'Delete audio now…', disabled: busy, onSelect: () => { if (window.confirm("Delete this meeting's audio now? The transcript and minutes stay. This cannot be undone.")) void run(() => api.deleteAudio(meeting.id)); } });
+    if (native && meetingId && localAudio?.exists && localAudio.bytes > 0 && !localAudio.audioDeleted && editable) headMenu.push(
+      { label: localAudio.keepAudio ? '✓ Keep audio on this Mac' : 'Keep audio on this Mac', disabled: busy, onSelect: () => void guard(async () => setLocalAudio(await native.bridge.keepLocalAudio(meetingId, !localAudio.keepAudio))) },
+      { label: 'Delete audio on this Mac…', disabled: busy, onSelect: () => { if (window.confirm("Delete this meeting's audio from this Mac now? The transcript and minutes stay. This cannot be undone.")) void guard(async () => setLocalAudio(await native.bridge.deleteLocalAudio(meetingId))); } });
+    if (editable && !isBusy(meeting.status) && !upload && !confirmDelete) headMenu.push(
+      { label: 'Delete meeting…', danger: true, separatorBefore: headMenu.length > 0, disabled: busy, onSelect: () => { setTrashMinutes(true); setConfirmDelete(true); } });
     body = <>
-      <p><strong>{meeting.source === 'native' && meeting.status === 'recording' ? 'Waiting for the Mac app' : STATUS_LABEL[meeting.status]}</strong>{meeting.durationSeconds ? ` · ${formatClock(meeting.durationSeconds)}` : ''}{meeting.audioReady ? ` · ${formatBytes(meeting.audioBytes)} audio` : ''}{t?.editedAt ? ` · Corrected ${new Date(t.editedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}` : ''}</p>
+      {t?.editedAt && <p className="mt-hint">Transcript corrected {new Date(t.editedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</p>}
       {retention && <p className="mt-hint">{retention}</p>}
       {meeting.status === 'audio_deleted' && <p className="mt-hint">The audio was deleted before a transcript was made.</p>}
-      {audioHere && editable && !isBusy(meeting.status) && <div className="mt-actions mt-audio">
-        <label className="mt-check"><input type="checkbox" checked={meeting.keepAudio} disabled={busy} onChange={e => { const keep = e.target.checked; void run(() => api.keepAudio(meeting.id, keep)); }} /><span>Keep this meeting's audio</span></label>
-        <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm("Delete this meeting's audio now? The transcript and minutes stay. This cannot be undone.")) void run(() => api.deleteAudio(meeting.id)); }}>Delete audio now</button>
-      </div>}
       {upload && <p role="status">Uploading {upload.name}: {upload.state.saved} of {upload.state.total} parts. Keep this page open.{upload.state.stalled && ` ${upload.state.stalled}`}</p>}
       {isBusy(meeting.status) && <p role="status">{meeting.status === 'queued' ? 'Queued. Waiting for the server to start.' : meeting.status === 'preparing_transcript' ? 'Preparing the transcript. This can take several minutes for a long recording.' : 'Writing the minutes.'}</p>}
       {localPending && !upload && <div className="mt-panel"><p><strong>This recording was not finished.</strong> Its audio is saved in this browser.</p><div className="mt-actions"><button type="button" className="primary" disabled={busy} onClick={() => void finishLocal()}>Finish uploading</button></div></div>}
@@ -287,16 +305,19 @@ export function MeetingBlockView(props: NodeViewProps) {
       {t && editingTranscript && <TranscriptEditor meeting={meeting} api={api} onSaved={next => { setMeeting(next); setEditingTranscript(false); }} onClose={() => setEditingTranscript(false)} />}
       {t && !editingTranscript && editable && !isBusy(meeting.status) && <div className="mt-actions"><button type="button" className="secondary" disabled={busy} onClick={() => setEditingTranscript(true)}>Edit transcript</button></div>}
       {m && meeting.minutesStale && <p role="status" className="mt-alert">The transcript was corrected after these minutes were written. Regenerate the minutes to update them and the minutes note.</p>}
-      {t && !isBusy(meeting.status) && meeting.source !== 'native' && <div className="mt-panel">
-        <label htmlFor="mt-lang">Minutes language</label>
-        <select id="mt-lang" value={language} onChange={e => setLanguage(e.target.value as OutputLanguage)} disabled={busy}>{OUTPUT_LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
-        <p>{m ? 'Regenerating' : 'Writing'} the minutes sends the transcript text to <strong>{settings?.textHost || host}</strong> using <strong>{(settings && textModel(settings)) || 'the summary model'}</strong>. Your audio is not sent again.</p>
-        {waitingM && <p role="status">{waitingText(meeting.waiting)} Nothing has been sent.</p>}
-        <div className="mt-actions"><button type="button" className="primary" disabled={busy || waitingM || !editable || (!!m && language === m.language && !meeting.minutesStale)}
-          onClick={() => { if (!m || window.confirm('Write the minutes again? A note you edited is kept and the new minutes go in a new note.')) void run(() => api.minutes(meeting.id, language)); }}>{m ? 'Regenerate minutes' : 'Send transcript and write minutes'}</button>{waitingM && settingsLink}</div>
+      {/* Mac recordings too: once their transcript is here, the server's provider can write the minutes from its text. */}
+      {t && !isBusy(meeting.status) && <div className="mt-panel">
+        <div className="mt-row">
+        <span className="mt-field"><label htmlFor="mt-lang">Minutes in</label>
+        <select id="mt-lang" value={language} onChange={e => setLanguage(e.target.value as OutputLanguage)} disabled={busy}>{OUTPUT_LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</select></span>
+        <span className="mt-row-action"><button type="button" className="primary" disabled={busy || waitingM || !editable || (!!m && language === m.language && !meeting.minutesStale)}
+          onClick={() => { if (!m || window.confirm('Write the minutes again? A note you edited is kept and the new minutes go in a new note.')) void run(() => api.minutes(meeting.id, language)); }}>{m ? 'Regenerate minutes' : 'Write minutes'}</button>{waitingM && settingsLink}</span>
+        </div>
+        <p className="mt-hint">{m ? 'Regenerating' : 'Writing'} the minutes sends the transcript text to {settings?.textHost || host} ({(settings && textModel(settings)) || 'the summary model'}). Audio is not sent again.</p>
+        {waitingM && <p role="status" className="mt-hint">{waitingText(meeting.waiting)} Nothing has been sent.</p>}
       </div>}
       {meeting.minutesNoteId && <div className="mt-actions"><button type="button" className="primary" onClick={() => meetingHost.openNote(meeting.minutesNoteId!)}>Open minutes note</button></div>}
-      {meeting.source === 'native' && !m && native && editable && <div className="mt-panel">
+      {meeting.source === 'native' && !m && !t && native && editable && <div className="mt-panel">
         {nativePhase === 'recording' || nativePhase === 'paused' || nativePhase === 'stopping' ? <>
           <div className="mt-recbar">
             <span className={'mt-recdot' + (nativePhase !== 'recording' ? ' still' : '')} aria-hidden="true" />
@@ -308,30 +329,33 @@ export function MeetingBlockView(props: NodeViewProps) {
             </span>
           </div>
         </> : <>
-          <label htmlFor="mt-engine">Process with</label>
+          <div className="mt-row">
+          <span className="mt-field mt-field-wide"><label htmlFor="mt-engine">Process with</label>
           <select id="mt-engine" value={engine} onChange={e => setEngine(e.target.value as NativeEngine)} disabled={nativePhase === 'processing'}>
+            {serverReady && <option value="server">{`${settings?.textHost || settings?.providerHost || 'This server'}, with the key in AI settings (uploads the audio)`}</option>}
             {appleOk && <option value="apple">Apple, on this Mac</option>}
             {native.capabilities.fastRouterOnDevice && <option value="fastrouter">FastRouter (the Mac app asks before sending)</option>}
             {native.capabilities.sarvam && <option value="sarvam">Sarvam, with speaker labels (the Mac app asks before sending)</option>}
-            {!appleOk && !native.capabilities.fastRouterOnDevice && !native.capabilities.sarvam && <option value="">No processing engine is available on this Mac</option>}
-          </select>
-          <label htmlFor="mt-spoken">Spoken language</label>
-          <select id="mt-spoken" value={spoken} onChange={e => setSpoken(e.target.value)} disabled={nativePhase === 'processing'}><option value="auto">Auto</option><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="hi-IN">Hindi</option></select>
-          <label htmlFor="mt-nlang">Minutes language</label>
-          <select id="mt-nlang" value={language} onChange={e => setLanguage(e.target.value as OutputLanguage)} disabled={nativePhase === 'processing'}>{OUTPUT_LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
-          <p className="mt-hint">{engine === 'apple' ? 'The audio stays on this Mac.' : `The Mac app asks before sending to ${engine === 'sarvam' ? 'Sarvam' : 'FastRouter'}.`} Only the finished transcript and minutes are saved to this server.</p>
+            {native.capabilities.onDevice.transcription && <option value="apple-transcript">Apple transcript only, on this Mac (minutes afterwards)</option>}
+            {!serverReady && !engineAvailable(native.capabilities, 'apple-transcript') && !appleOk && !native.capabilities.fastRouterOnDevice && !native.capabilities.sarvam && <option value="">No processing engine is ready</option>}
+          </select></span>
+          <span className="mt-field"><label htmlFor="mt-spoken">Spoken</label>
+          <select id="mt-spoken" value={spoken} onChange={e => setSpoken(e.target.value)} disabled={nativePhase === 'processing'}><option value="auto">Auto</option><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="hi-IN">Hindi</option></select></span>
+          <span className="mt-field"><label htmlFor="mt-nlang">Minutes in</label>
+          <select id="mt-nlang" value={language} onChange={e => setLanguage(e.target.value as OutputLanguage)} disabled={nativePhase === 'processing'}>{OUTPUT_LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</select></span>
+          <button type="button" className="primary mt-row-action" disabled={busy || nativePhase === 'processing' || !engineAvailable(native.capabilities, engine, serverReady)} onClick={() => void processNative()}>{nativePhase === 'processing' ? 'Processing…' : engine === 'apple-transcript' ? 'Transcribe' : 'Transcribe and summarize'}</button>
+          </div>
+          <p className="mt-hint">{engine === 'server' ? `The recording is uploaded to this server, which sends it to ${settings?.providerHost || 'the provider'} for the transcript and then the minutes, as for a browser recording. The permissions in AI settings apply.`
+            : engine === 'apple' ? 'The audio stays on this Mac. Only the finished transcript and minutes are saved to this server.'
+            : engine === 'apple-transcript' ? 'The audio stays on this Mac. The transcript is saved to this server; then write the minutes with the provider in AI settings.'
+            : `The Mac app asks before sending to ${engine === 'sarvam' ? 'Sarvam' : 'FastRouter'}. Only the finished transcript and minutes are saved to this server.`}</p>
           {nativeProgress && <p role="status">{nativeProgress}</p>}
-          <div className="mt-actions"><button type="button" className="primary" disabled={busy || nativePhase === 'processing' || (engine === 'apple' ? !appleOk : engine === 'sarvam' ? !native.capabilities.sarvam : !native.capabilities.fastRouterOnDevice)} onClick={() => void processNative()}>{nativePhase === 'processing' ? 'Processing…' : 'Prepare transcript and minutes'}</button></div>
+          {!native.capabilities.onDevice.minutes && engine !== 'server' && <p className="mt-hint">{missingEngines(native.capabilities)}</p>}
         </>}
       </div>}
       {meeting.source === 'native' && !m && !native && <p className="mt-hint">This meeting was recorded in the Mac app and has no results yet. Finish it there.</p>}
-      {native && meetingId && localAudio?.exists && (localAudio.bytes > 0 || localAudio.audioDeleted) && editable && <div className="mt-actions mt-audio">
-        {localAudio.audioDeleted || localAudio.bytes === 0 ? <p className="mt-hint">The audio on this Mac has been deleted.</p> : <>
-          <span className="mt-hint">Audio on this Mac: {formatBytes(localAudio.bytes)}. {localAudio.keepAudio ? 'Kept until you delete it.' : settings?.audioRetentionDays == null ? 'Kept until you delete it (workspace setting).' : `Deleted ${settings.audioRetentionDays} days after the transcript.`}</span>
-          <label className="mt-check"><input type="checkbox" checked={localAudio.keepAudio} disabled={busy} onChange={e => { const keep = e.target.checked; void guard(async () => setLocalAudio(await native.bridge.keepLocalAudio(meetingId, keep))); }} /><span>Keep this meeting's audio on this Mac</span></label>
-          <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm("Delete this meeting's audio from this Mac now? The transcript and minutes stay. This cannot be undone.")) void guard(async () => setLocalAudio(await native.bridge.deleteLocalAudio(meetingId))); }}>Delete audio on this Mac</button>
-        </>}
-      </div>}
+      {native && meetingId && localAudio?.exists && (localAudio.bytes > 0 || localAudio.audioDeleted) && <p className="mt-hint">{localAudio.audioDeleted || localAudio.bytes === 0 ? 'The audio on this Mac has been deleted.'
+        : `${formatBytes(localAudio.bytes)} of audio on this Mac · ${localAudio.keepAudio || settings?.audioRetentionDays == null ? 'kept until you delete it' : `deleted ${settings.audioRetentionDays} days after the transcript`}`}</p>}
       {editable && !isBusy(meeting.status) && !upload && (confirmDelete ? <div className="mt-panel" role="group" aria-label="Delete meeting">
         <p>Delete this meeting from the server? Its audio, transcript and minutes data are removed and cannot be restored.{meeting.source === 'native' ? (native ? ' Its audio on this Mac is deleted too.' : ' Audio kept in the Mac app is not affected; delete the meeting from the Mac app to remove it there.') : ''}</p>
         {meeting.minutesNoteId && <label className="mt-check"><input type="checkbox" checked={trashMinutes} onChange={e => setTrashMinutes(e.target.checked)} /><span>Also move the minutes note to Trash</span></label>}
@@ -339,7 +363,7 @@ export function MeetingBlockView(props: NodeViewProps) {
           <button type="button" className="primary" disabled={busy} onClick={() => void guard(async () => { await api.deleteMeeting(meeting.id, meeting.minutesNoteId && trashMinutes ? 'trash' : 'keep'); if (native && meeting.source === 'native') await native.bridge.deleteLocal(meeting.id).catch(() => {}); setConfirmDelete(false); setDeleted(true); })}>Delete meeting</button>
           <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</button>
         </div></div>
-        : <div className="mt-actions"><button type="button" className="secondary" disabled={busy} onClick={() => { setTrashMinutes(true); setConfirmDelete(true); }}>Delete meeting…</button></div>)}
+        : null)}
       {error && failure}
     </>;
   }
@@ -347,7 +371,12 @@ export function MeetingBlockView(props: NodeViewProps) {
   const label = meeting ? meeting.title : 'Meeting';
   return <NodeViewWrapper className="meeting-block mt" contentEditable={false} data-meeting-block="">
     <section aria-label={`Meeting: ${label}`} className="mt-panel">
-      <h3 className="mt-block-title">Meeting{meeting ? `: ${meeting.title}` : ''}</h3>
+      <div className="mt-head">
+        <span className="mt-head-dot" aria-hidden="true">●</span>
+        <h3 className="mt-block-title">{meeting?.title || 'Meeting'}</h3>
+        {headStatus && <span className="mt-chip">{headStatus}</span>}
+        {headMenu.length > 0 && <MenuButton label="Meeting actions" items={headMenu} className="mt-menu" />}
+      </div>
       {body}
     </section>
   </NodeViewWrapper>;

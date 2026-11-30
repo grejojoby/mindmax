@@ -215,13 +215,18 @@ func (h *Handler) finish(ctx context.Context, m *meetingRow, s settingsRow) erro
 		stage = "minutes"
 	}
 	m.Waiting = s.needs(stage)
-	if m.transcribedAt != nil && m.AudioDeletedAt == nil && !m.KeepAudio && m.Source != "native" && s.AudioRetentionDays != nil {
+	// A Mac recording whose audio was uploaded for the server's provider is an ordinary server meeting from then on.
+	onMac := m.Source == "native" && !m.AudioReady
+	if m.transcribedAt != nil && m.AudioDeletedAt == nil && !m.KeepAudio && !onMac && s.AudioRetentionDays != nil {
 		t := m.transcribedAt.UTC().AddDate(0, 0, int(*s.AudioRetentionDays))
 		m.AudioExpiresAt = &t
 	}
-	if m.Source == "native" {
-		// Native recordings never reach the server; only their results do.
-		m.Waiting = []string{}
+	if onMac && m.Job == nil {
+		// The recording is on the Mac; only its results (or, for the server's provider, its uploaded audio) reach the server.
+		// With a transcript here, the server may write the minutes, so what that still needs is reported.
+		if m.Transcript == nil {
+			m.Waiting = []string{}
+		}
 		switch {
 		case m.Minutes != nil:
 			m.Status = "ready"
