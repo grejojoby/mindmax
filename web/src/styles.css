@@ -235,6 +235,13 @@ footer { padding-top: 64px; }
 .notes-page .tiptap h1 { margin: 32px 0 6px; font-size: 30px; line-height: 36px; }
 .notes-page .tiptap h2 { margin: 26px 0 6px; font-size: 24px; line-height: 31.2px; }
 .notes-page .tiptap h3 { margin: 20px 0 4px; font-size: 20px; line-height: 26px; }
+/* Nested numbered lists cycle 1 → a → i by depth (review, 30 November 2026); bullets already cycle by browser default. */
+.tiptap ol { list-style-type: decimal; }
+.tiptap ol ol { list-style-type: lower-alpha; }
+.tiptap ol ol ol { list-style-type: lower-roman; }
+.tiptap ol ol ol ol { list-style-type: decimal; }
+.tiptap ol ol ol ol ol { list-style-type: lower-alpha; }
+.tiptap ol ol ol ol ol ol { list-style-type: lower-roman; }
 .notes-page .tiptap ul[data-type=taskList] { list-style: none; padding: 0; }
 .notes-page .tiptap ul[data-type=taskList] li { display: flex; gap: 8px; }
 .notes-page .tiptap ul[data-type=taskList] label { display: grid; place-items: start center; min-width: 44px; min-height: 44px; margin: 0; padding-top: 7px; }
