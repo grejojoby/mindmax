@@ -19,6 +19,8 @@
   --note-font: inherit;
   /* Compact controls with a mouse; full 44 px touch targets on touch screens (review, 29 Nov 2026). */
   --control-height: 32px;
+  /* Selected text (Cmd+A, drag). Explicit: embedded web views did not draw the system highlight (30 Nov 2026). */
+  --text-selection: rgba(65, 100, 123, 0.28);
   --focus-ring: 0 0 0 1px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 @media (pointer: coarse) { :root { --control-height: 44px; } }
@@ -31,6 +33,7 @@ button { font: inherit; }
 /* A soft halo instead of a thick ring on controls; forced-colors mode keeps a system outline. */
 :is(button, a, select, summary, [role=button], [role=menuitem], [role=tab]):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 @media (forced-colors: active) { :is(button, a, select, summary, [role=button], [role=menuitem], [role=tab]):focus-visible { outline: 2px solid Highlight; box-shadow: none; } }
+::selection { background: var(--text-selection); color: inherit; }
 p, h1, h2 { margin: 0; }
 svg { display: block; stroke: currentColor; stroke-width: 1.5; }
 .app-shell { min-height: 100svh; display: grid; grid-template-columns: 270px minmax(0, 1fr); }
@@ -98,6 +101,7 @@ footer { padding-bottom: 32px; color: var(--secondary); font-size: 12px; }
     --accent: #8cb2cb;
     --divider: #444846;
     --selection: #363a37;
+    --text-selection: rgba(140, 178, 203, 0.38);
     --icon-surface: #303330;
     --button: #3f6680; --on-button: #ffffff;
     --danger: #ffaaaa;
@@ -114,6 +118,7 @@ footer { padding-bottom: 32px; color: var(--secondary); font-size: 12px; }
     --accent: #8cb2cb;
     --divider: #444846;
     --selection: #363a37;
+    --text-selection: rgba(140, 178, 203, 0.38);
     --icon-surface: #303330;
     --button: #3f6680; --on-button: #ffffff;
     --danger: #ffaaaa;
