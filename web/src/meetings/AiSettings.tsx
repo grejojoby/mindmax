@@ -93,7 +93,11 @@ export function AiSettings({ api, onChanged }: { api: MeetingsApi; onChanged?: (
       </>}
 
       <label htmlFor="ai-tmodel">Transcription model</label>
-      <input id="ai-tmodel" type="text" required value={form.transcriptionModel} onChange={e => set('transcriptionModel', e.target.value)} autoComplete="off" spellCheck={false} />
+      <input id="ai-tmodel" type="text" required list="ai-tmodels" value={form.transcriptionModel} onChange={e => set('transcriptionModel', e.target.value)} autoComplete="off" spellCheck={false} />
+      <datalist id="ai-tmodels"><option value="openai/gpt-transcribe" /><option value="sarvam/saaras:v3" /></datalist>
+      <p className="mt-hint">{form.transcriptionModel.toLowerCase().startsWith('sarvam/')
+        ? 'Sarvam through this FastRouter key: good for Hindi and Hinglish; text only (no speaker labels), sent in pieces of about 25 seconds. For speaker labels, use the Sarvam provider with a Sarvam key.'
+        : 'For example openai/gpt-transcribe, or sarvam/saaras:v3 for Sarvam through FastRouter.'}</p>
       {settings.transcriptionModelRetires && form.transcriptionModel === settings.transcriptionModel && <div role="alert" className="mt-alert">
         <p>{settings.transcriptionModel} stops working on {new Date(settings.transcriptionModelRetires + 'T00:00:00Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })}; the provider is retiring it. Switch to openai/gpt-transcribe, then save.</p>
         <div className="mt-actions"><button type="button" className="secondary" onClick={() => set('transcriptionModel', 'openai/gpt-transcribe')}>Use openai/gpt-transcribe</button></div>

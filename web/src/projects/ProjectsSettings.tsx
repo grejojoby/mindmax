@@ -154,7 +154,7 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
   return (
     <div className="mt pj">
       <h2 id="pj-title" tabIndex={-1}>Projects</h2>
-      <p className="mt-hint">Group notes by project. Choose a project in the sidebar to see only its notes; new notes and meetings start in it. Sub-notes stay with their top-level note.</p>
+      <p className="mt-hint">Each project is a section in the sidebar. Drag a note onto it, or use ＋ there to start a note or meeting in it. Sub-notes stay with their top-level note.</p>
       {offline && <p role="status">{queued ? "Offline: new projects, renames and archiving wait on this device and sync when you reconnect. Sharing and deleting need a connection." : "Managing projects needs a connection."}</p>}
       <form className="pj-new" onSubmit={e => {
         e.preventDefault();
@@ -165,7 +165,7 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
           await createProject(crypto.randomUUID(), next); setName(""); return `Created “${next}”.`;
         });
       }}>
-        <label><span>New project</span><input type="text" value={name} maxLength={200} placeholder="Project name" onChange={e => setName(e.target.value)} disabled={offline && !queued} /></label>
+        <label><span className="sh-sr">New project</span><input type="text" value={name} maxLength={200} placeholder="Project name" onChange={e => setName(e.target.value)} disabled={offline && !queued} /></label>
         <button type="submit" className="primary" disabled={busy || (offline && !queued) || !name.trim()}>Create</button>
       </form>
       {error && <p role="alert">{error}</p>}

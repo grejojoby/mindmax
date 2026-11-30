@@ -28,6 +28,23 @@ func usesLanguagesList(model string) bool {
 	return name == "gpt-transcribe" || strings.HasPrefix(name, "gpt-transcribe-")
 }
 
+// IsSarvamModel reports whether a transcription model is one of Sarvam's speech models served by FastRouter
+// (for example sarvam/saaras:v3). FastRouter documents a BCP-47 `language_code` for them instead of `language`, always
+// answers in JSON and returns text only (no speakers or times). Read 30 November 2026.
+func IsSarvamModel(model string) bool { return strings.HasPrefix(strings.ToLower(model), "sarvam/") }
+
+// SarvamSliceSecs is the slice length for Sarvam models. Sarvam's own REST speech API takes about 30 seconds of audio
+// per request; FastRouter does not state a limit for these models, so slices stay under 30 seconds.
+const SarvamSliceSecs = 25
+
+// sarvamLanguageCode maps the settings language ("en", "hi", "auto") to a BCP-47 code for India, or "" to auto-detect.
+func sarvamLanguageCode(lang string) string {
+	if lang == "" || lang == "auto" {
+		return ""
+	}
+	return lang + "-IN"
+}
+
 // RetirementDate is the date a known transcription model stops working, or "" when none is announced.
 // Source: OpenAI's deprecations page (notice 26 August 2026), read 26 November 2026.
 func RetirementDate(model string) string {
@@ -135,10 +152,15 @@ func (p *Provider) Transcribe(ctx context.Context, cfg ProviderConfig, m4a []byt
 	w := multipart.NewWriter(&buf)
 	_ = w.WriteField("model", cfg.Model)
 	list := usesLanguagesList(cfg.Model)
-	if !list {
+	sarvam := IsSarvamModel(cfg.Model)
+	if !list && !sarvam {
 		_ = w.WriteField("response_format", "json")
 	}
-	if cfg.Language != "" && cfg.Language != "auto" {
+	if sarvam {
+		if code := sarvamLanguageCode(cfg.Language); code != "" {
+			_ = w.WriteField("language_code", code)
+		}
+	} else if cfg.Language != "" && cfg.Language != "auto" {
 		if list {
 			_ = w.WriteField("languages[]", cfg.Language)
 		} else {

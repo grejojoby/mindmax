@@ -344,3 +344,13 @@ The Mac meeting block offers, in this order of preference:
    carries `minutes: null`, and the server's provider can write the minutes from the transcript.
 
 A Mac meeting that has a transcript shows the server's "Write minutes" control, like any other meeting.
+
+## Sarvam through FastRouter (30 November 2026)
+
+A transcription model named `sarvam/…` (for example `sarvam/saaras:v3`, the one FastRouter documents) is sent to
+FastRouter's `/audio/transcriptions` with the FastRouter key, on the server and in the Mac app alike:
+`language_code` as BCP-47 (`en` → `en-IN`, `hi` → `hi-IN`; omitted for Auto), no `response_format`, and slices
+of at most 25 seconds (Sarvam's own REST API takes about 30 seconds per request; FastRouter states no limit). The
+response is text only: no speaker labels and estimated times. Speaker labels still need the Sarvam provider with a
+Sarvam key. FastRouter's docs (read 30 November 2026) list no Sarvam chat model, so the minutes use the summary
+model as before; not yet run against a live FastRouter account.

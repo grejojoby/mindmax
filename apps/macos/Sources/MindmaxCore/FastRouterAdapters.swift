@@ -21,7 +21,8 @@ public struct FastRouterTranscriber: Transcriber {
         _ = try client.validate(model: client.config.transcriptionModel)
         let dir = workDirectory.appendingPathComponent("slices-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let slices = try AudioSlicer.slices(chunks: chunks, into: dir, target: sliceSeconds)
+        let target = FastRouterConfig.isSarvam(client.config.transcriptionModel) ? min(sliceSeconds, FastRouterConfig.sarvamSliceSeconds) : sliceSeconds
+        let slices = try AudioSlicer.slices(chunks: chunks, into: dir, target: target)
         var segments: [TranscriptSegment] = []
         for slice in slices {
             try Task.checkCancellation()

@@ -60,3 +60,32 @@
   .notes-workspace .settings-nav button { border: 1px solid var(--divider); min-height: 36px; }
 }
 .notes-workspace .settings-page.notes-page { max-width: 1040px; }
+/* Settings: one left edge and one rhythm for every section (review, 30 Nov 2026). Projects, AI, Import and Git sync
+   reuse the meetings page container (.mt), whose own centring and padding pushed them inward. */
+.settings-content .mt, .settings-content .pj, .settings-content .gs, .settings-content .im { max-width: none; margin: 0; padding: 0; }
+.settings-content > section { padding-bottom: 24px; margin-bottom: 24px; }
+.settings-content h1, .settings-content h2, .settings-content .mt h1, .settings-content .mt h2 { margin: 0 0 6px; font-size: 16px; line-height: 24px; font-weight: 600; }
+.settings-content h3, .settings-content .mt h3 { margin: 16px 0 4px; font-size: 14px; line-height: 20px; font-weight: 600; }
+.settings-content p, .settings-content .mt p { margin: 4px 0; font-size: 13px; line-height: 20px; color: var(--secondary); }
+.settings-content label, .settings-content .mt label { margin: 12px 0 4px; font-size: 13px; font-weight: 500; color: var(--text); }
+.settings-content .settings-choice { margin-top: 12px; }
+.settings-content .settings-choice legend { font-size: 13px; font-weight: 500; }
+.settings-content .settings-segments label { margin: 0; min-height: 28px; padding: 2px 12px; font-size: 13px; }
+.settings-content input[type=text], .settings-content input[type=url], .settings-content input[type=password], .settings-content input[type=email], .settings-content input[type=number], .settings-content select,
+.settings-content .mt input[type=text], .settings-content .mt input[type=url], .settings-content .mt input[type=password], .settings-content .mt select { width: 100%; max-width: 480px; min-height: var(--control-height); margin: 0; padding: 4px 10px; font-size: 14px; border-radius: 6px; }
+.settings-content .mt-actions, .settings-content .mt .mt-actions { margin: 10px 0 0; gap: 6px; }
+.settings-content .mt .mt-check { margin: 10px 0 0; gap: 8px; font-size: 13px; align-items: center; }
+.settings-content .mt .mt-check input { width: 16px; height: 16px; }
+.settings-content .mt-alert, .settings-content .mt .mt-alert { margin: 10px 0 0; padding: 8px 12px; font-size: 13px; }
+.settings-content .mt-panel, .settings-content .mt .mt-panel { margin: 10px 0 0; padding: 12px; }
+/* Projects: name field and Create on one line; compact rows with small actions. */
+.settings-content .pj .pj-new { margin: 8px 0; max-width: 560px; align-items: center; }
+.settings-content .pj .pj-new label { margin: 0; }
+.settings-content .pj .pj-list { margin: 8px 0 0; }
+.settings-content .pj .pj-row { padding: 6px 0; }
+.settings-content .pj .pj-line { min-height: 32px; gap: 6px 10px; }
+.settings-content .pj .pj-name { font-size: 14px; }
+.settings-content .pj .pj-line > span:not(.pj-name):not(.pj-actions) { color: var(--secondary); font-size: 13px; }
+.settings-content .pj .pj-actions { gap: 4px; }
+.settings-content .pj .pj-actions button { min-height: 28px; padding: 2px 10px; font-size: 13px; }
+@media (pointer: coarse) { .settings-content .pj .pj-actions button { min-height: 44px; } }

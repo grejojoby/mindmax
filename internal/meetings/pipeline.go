@@ -56,7 +56,11 @@ func (p *pipeline) Transcribe(ctx context.Context, cfg ProviderConfig, parts []p
 	if total > int64(MaxDurationSecs)*SampleRate {
 		return Transcript{}, failure("too_long", "Recordings longer than 2 hours are not supported. The audio is kept.")
 	}
-	slices, err := planSlices(pcm, total)
+	target := sliceTargetSecs
+	if IsSarvamModel(cfg.Model) {
+		target = SarvamSliceSecs
+	}
+	slices, err := planSlicesOf(pcm, total, target)
 	if err != nil {
 		return Transcript{}, failure("audio_invalid", "The recording could not be read.")
 	}

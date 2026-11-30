@@ -62,7 +62,7 @@ type fakeRouter struct {
 	chatFn func(user string) string
 }
 type routerRequest struct {
-	path, auth, model, language, format, filename string
+	path, auth, model, language, format, filename, languageCode string
 	hasLanguage                                   bool
 	languages                                     []string
 	fileLen                                       int
@@ -97,6 +97,8 @@ func newFakeRouter(t *testing.T, texts []string) *fakeRouter {
 					req.format = string(data)
 				case "languages[]":
 					req.languages = append(req.languages, string(data))
+				case "language_code":
+					req.languageCode = string(data)
 				case "file":
 					req.fileLen, req.filename = len(data), part.FileName()
 				}
@@ -191,6 +193,37 @@ func TestTranscribeSendsExplicitLanguage(t *testing.T) {
 	}
 	if !router.requests[0].hasLanguage || router.requests[0].language != "hi" || tr.Locale != "hi" || tr.DurationSeconds != 10 {
 		t.Fatalf("%+v %+v", router.requests[0], tr)
+	}
+}
+
+// Sarvam speech through FastRouter (sarvam/saaras:v3): BCP-47 language_code, no response_format, short slices.
+func TestTranscribeSarvamThroughFastRouter(t *testing.T) {
+	router := newFakeRouter(t, nil)
+	p, _ := testPipeline(t, 60)
+	cfg := ProviderConfig{BaseURL: router.URL + "/v1", Key: "k-12345678", Model: "sarvam/saaras:v3", Language: "hi"}
+	tr, err := p.Transcribe(context.Background(), cfg, parts(t, "ogg"), func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Cuts fall at the quietest point up to 8 s before each 25 s mark, so 60 s is three or four slices.
+	if n := len(router.requests); n < 3 || n > 4 {
+		t.Fatalf("60 s should be three or four slices of at most %d s, got %d", SarvamSliceSecs, n)
+	}
+	for _, r := range router.requests {
+		if r.languageCode != "hi-IN" || r.hasLanguage || len(r.languages) != 0 || r.format != "" || r.fileLen > SarvamSliceSecs {
+			t.Fatalf("sarvam request: %+v", r)
+		}
+	}
+	if tr.Provider != "fastrouter:sarvam/saaras:v3" {
+		t.Fatalf("provider: %s", tr.Provider)
+	}
+	router.requests = nil
+	cfg.Language = "auto"
+	if _, err := p.Transcribe(context.Background(), cfg, parts(t, "ogg"), func() {}); err != nil {
+		t.Fatal(err)
+	}
+	if router.requests[0].languageCode != "" {
+		t.Fatalf("auto must omit language_code: %+v", router.requests[0])
 	}
 }
 

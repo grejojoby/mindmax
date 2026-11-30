@@ -56,7 +56,12 @@ type sliceRange struct{ start, end int64 } // sample offsets, end exclusive
 // planSlices cuts a 16 kHz mono recording into slices of about 180 s. Each cut is
 // the centre of the quietest 50 ms window within the last 8 s before the target.
 func planSlices(r io.ReaderAt, total int64) ([]sliceRange, error) {
-	target := int64(sliceTargetSecs * SampleRate)
+	return planSlicesOf(r, total, sliceTargetSecs)
+}
+
+// planSlicesOf cuts at the quietest point before each targetSecs boundary.
+func planSlicesOf(r io.ReaderAt, total int64, targetSecs int) ([]sliceRange, error) {
+	target := int64(targetSecs) * SampleRate
 	lookback := int64(sliceLookbackSec * SampleRate)
 	var out []sliceRange
 	start := int64(0)

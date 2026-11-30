@@ -46,7 +46,9 @@
 /* Tables in notes (minutes use them heavily). */
 .notes-page .tableWrapper { overflow-x: auto; margin: 12px 0; }
 .notes-page .tiptap table { border-collapse: collapse; width: 100%; table-layout: auto; }
-.notes-page .tiptap th, .notes-page .tiptap td { border: 1px solid var(--divider); padding: 6px 10px; vertical-align: top; text-align: left; min-width: 3em; overflow-wrap: anywhere; }
+.notes-page .tiptap th, .notes-page .tiptap td { border: 1px solid var(--divider); padding: 6px 10px; vertical-align: top; text-align: left; min-width: 3em; overflow-wrap: break-word; }
+/* break-word, not anywhere: "anywhere" lets a column shrink to one letter, splitting "Rejected" into Rej/ect/ed
+   (minutes tables, review 30 Nov 2026). Whole words now set each column's minimum width. */
 .notes-page .tiptap th { background: var(--selection); font-weight: 600; }
 .notes-page .tiptap td p, .notes-page .tiptap th p { margin: 0; }
 

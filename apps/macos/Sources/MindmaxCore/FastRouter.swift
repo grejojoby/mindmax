@@ -23,6 +23,11 @@ public extension FastRouterConfig {
         let name = model.split(separator: "/").last.map(String.init) ?? model
         return name == "gpt-transcribe" || name.hasPrefix("gpt-transcribe-")
     }
+    /// Sarvam speech models served by FastRouter (sarvam/saaras:v3): BCP-47 `language_code`, no response_format, text
+    /// only. Same rule as the server's IsSarvamModel.
+    static func isSarvam(_ model: String) -> Bool { model.lowercased().hasPrefix("sarvam/") }
+    /// Slices for Sarvam models stay under Sarvam's ~30 s per-request limit (server: SarvamSliceSecs).
+    static let sarvamSliceSeconds: TimeInterval = 25
     /// Announced shutdown date (YYYY-MM-DD) of a transcription model, or nil. Source: OpenAI deprecations, notice
     /// 26 August 2026 (read 26 November 2026). Same list as the server's RetirementDate.
     static func retirementDate(_ model: String) -> String? {
@@ -81,8 +86,12 @@ public struct FastRouterClient: Sendable {
         var form = MultipartForm()
         form.field("model", config.transcriptionModel)
         let list = FastRouterConfig.usesLanguagesList(config.transcriptionModel)
-        if !list { form.field("response_format", "json") }
-        if let language = config.language, !language.isEmpty { form.field(list ? "languages[]" : "language", language) }
+        let sarvam = FastRouterConfig.isSarvam(config.transcriptionModel)
+        if !list && !sarvam { form.field("response_format", "json") }
+        if let language = config.language, !language.isEmpty, language != "auto" {
+            if sarvam { form.field("language_code", language.contains("-") ? language : language + "-IN") }
+            else { form.field(list ? "languages[]" : "language", language) }
+        }
         form.file("file", filename: file.lastPathComponent, mime: "audio/mp4", data: try Data(contentsOf: file))
         var request = URLRequest(url: base.appendingPathComponent("audio/transcriptions"))
         request.httpMethod = "POST"
