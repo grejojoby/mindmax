@@ -96,6 +96,12 @@ export async function deleteProject(project: Project, contents: "unassign" | "tr
   return data.notes as number;
 }
 
+/** Saves the sidebar order of projects, first to last. */
+export async function orderProjects(ids: string[]): Promise<void> {
+  const data = await request("/api/v1/projects/order", json("PUT", { ids }));
+  if (!Array.isArray(data.projects)) throw new Error("Invalid response");
+}
+
 export async function assignProject(noteId: string, projectId: string | null): Promise<void> {
   const data = await request("/api/v1/projects/assign", json("POST", { noteId, projectId }));
   if (data.noteId !== noteId) throw new Error("Invalid response");

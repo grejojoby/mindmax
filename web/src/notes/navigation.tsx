@@ -1,5 +1,6 @@
 import type { DeviceRecord } from '../offline/device-store';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { moveBy, placeBefore } from "./order.ts";
 import { MenuButton, type MenuItem } from "../ui/Menu";
 import { toasts } from "../ui/toast.ts";
 import {
@@ -20,6 +21,10 @@ type Open = (item: NavigationItem) => void;
 export type RowAction = "rename" | "favorite" | "move" | "copy-link" | "trash";
 /** Drag type for a top-level sidebar note, dropped on a project section (review, 30 Nov 2026). */
 const NOTE_DRAG = "application/x-mindmax-note";
+/** Set as well for a top-level note: only those can move between projects (sub-notes follow their parent). */
+const TOP_NOTE_DRAG = "application/x-mindmax-top-note";
+/** A project section's heading, dragged to reorder projects. */
+const PROJECT_DRAG = "application/x-mindmax-project";
 type RowProps = {
   open: Open;
   selected: string | null;
@@ -37,7 +42,7 @@ function Row({ item, depth, expanded, toggle, open, selected, createChild, rowAc
       ? <button className="navigation-disclosure" aria-label={`${expanded ? "Collapse" : "Expand"} ${title}`} aria-expanded={!!expanded} onClick={toggle}>{expanded ? "▾" : "▸"}</button>
       : <span className="navigation-disclosure-space" aria-hidden="true" />}
     <button data-note-entry className={selected === item.id ? "selected" : ""} aria-current={selected === item.id ? "page" : undefined} onClick={() => open(item)}
-      draggable={depth === 0 && !!rowAction} onDragStart={depth === 0 && rowAction ? e => { e.dataTransfer.setData(NOTE_DRAG, item.id); e.dataTransfer.setData("text/plain", title); e.dataTransfer.effectAllowed = "move"; } : undefined}>{item.icon && <span className="nav-icon" aria-hidden="true">{item.icon}</span>}{title}</button>
+      draggable={!!rowAction} onDragStart={rowAction ? e => { e.dataTransfer.setData(NOTE_DRAG, item.id); if (depth === 0) e.dataTransfer.setData(TOP_NOTE_DRAG, item.id); e.dataTransfer.setData("text/plain", title); e.dataTransfer.effectAllowed = "copyMove"; } : undefined}>{item.icon && <span className="nav-icon" aria-hidden="true">{item.icon}</span>}{title}</button>
     {(createChild || rowAction) && <span className="navigation-row-tools">
       {createChild && <button className="navigation-row-tool" aria-label={`New sub-note in ${title}`} title="New sub-note" onClick={() => createChild(item)}>＋</button>}
       {rowAction && <MenuButton label={`Actions for ${title}`} className="navigation-row-menu" items={[
@@ -105,15 +110,30 @@ function TreeLevel({
   );
 }
 /** A titled sidebar section that collapses; the choice is remembered on this device. */
-function Section({ id, title, collapsed, toggle, action, children, onDropNote }: { id: string; title: string; collapsed: boolean; toggle: () => void; action?: ReactNode; children: ReactNode; onDropNote?: (noteId: string) => void }) {
+function Section({ id, title, collapsed, toggle, action, children, onDropNote, topNotesOnly = false, projectId, onDropProject }: {
+  id: string; title: string; collapsed: boolean; toggle: () => void; action?: ReactNode; children: ReactNode;
+  /** Accepts a dragged note; topNotesOnly limits it to top-level notes (project sections). */
+  onDropNote?: (noteId: string) => void; topNotesOnly?: boolean;
+  /** A project section: its heading can be dragged, and another project dropped on it goes just before it. */
+  projectId?: string; onDropProject?: (draggedId: string) => void;
+}) {
   const [over, setOver] = useState(false);
-  const accepts = (e: DragEvent) => !!onDropNote && e.dataTransfer.types.includes(NOTE_DRAG);
+  const accepts = (e: DragEvent) => (!!onDropNote && e.dataTransfer.types.includes(topNotesOnly ? TOP_NOTE_DRAG : NOTE_DRAG))
+    || (!!onDropProject && e.dataTransfer.types.includes(PROJECT_DRAG));
   return <section className={"navigation-section" + (over ? " is-drop-target" : "")} aria-labelledby={`nav-section-${id}`}
     onDragOver={e => { if (!accepts(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (!over) setOver(true); }}
     onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
-    onDrop={e => { if (!accepts(e)) return; e.preventDefault(); setOver(false); const noteId = e.dataTransfer.getData(NOTE_DRAG); if (noteId) onDropNote!(noteId); }}>
+    onDrop={e => {
+      if (!accepts(e)) return;
+      e.preventDefault(); setOver(false);
+      const project = e.dataTransfer.getData(PROJECT_DRAG);
+      if (project) { if (project !== projectId) onDropProject?.(project); return; }
+      const noteId = e.dataTransfer.getData(NOTE_DRAG);
+      if (noteId) onDropNote?.(noteId);
+    }}>
     <div className="navigation-section-head">
-      <button id={`nav-section-${id}`} className="navigation-section-title" aria-expanded={!collapsed} onClick={toggle}>{title}</button>
+      <button id={`nav-section-${id}`} className="navigation-section-title" aria-expanded={!collapsed} onClick={toggle}
+        draggable={!!projectId && !!onDropProject} onDragStart={projectId && onDropProject ? e => { e.dataTransfer.setData(PROJECT_DRAG, projectId); e.dataTransfer.effectAllowed = "move"; } : undefined}>{title}</button>
       {action}
     </div>
     {!collapsed && children}
@@ -124,6 +144,7 @@ export function SidebarNavigation({
   selected,
   refresh, localRecords = [], localOnly = false, openLocal, busy = false, retainedIds = new Set<string>(), project = "", localFilter,
   createChild, createTop, rowAction, collapsedKey, projects = [], createInProject, searchProject, manageProjects, moveToProject,
+  reorderProjects, favoriteNote,
 }: {
   project?: string;
   // Offline, the project filter applies to saved notes through this (P7.5).
@@ -148,6 +169,10 @@ export function SidebarNavigation({
   manageProjects?: () => void;
   /** Drop a top-level note on a project section (null: Other notes). */
   moveToProject?: (noteId: string, projectId: string | null) => void;
+  /** Saves a new project order (all active project IDs, first to last). */
+  reorderProjects?: (ids: string[]) => void;
+  /** Stars a note dropped on Favorites. */
+  favoriteNote?: (noteId: string) => void;
 }) {
   const [favorites, setFavorites] = useState<NavigationItem[]>([]);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => readCollapsed(globalThis.localStorage, collapsedKey));
@@ -178,28 +203,36 @@ export function SidebarNavigation({
         entries[next].focus();
       }}
     >
-      {favorites.length > 0 && <Section id="favorites" title="Favorites" collapsed={collapsed.has("favorites")} toggle={() => toggle("favorites")}>
+      {/* Always shown, so there is somewhere to drop a note to star it (review, 30 Nov 2026). */}
+      {(favorites.length > 0 || (!localOnly && favoriteNote)) && <Section id="favorites" title="Favorites" collapsed={collapsed.has("favorites")} toggle={() => toggle("favorites")}
+        onDropNote={favoriteNote}>
         {favorites.map(item => <Row key={item.id} item={item} depth={0} {...rows} createChild={undefined} />)}
+        {!favorites.length && <p className="navigation-hint">Star a note with ☆, or drag it here.</p>}
       </Section>}
       {/* With no projects yet, a Projects section still shows where they live and how to start one (review, 30 Nov 2026). */}
       {!localOnly && !projects.length && manageProjects && <Section id="projects" title="Projects" collapsed={collapsed.has("projects")} toggle={() => toggle("projects")}
         action={<button className="navigation-row-tool navigation-section-add" aria-label="New project" title="New project" disabled={busy} onClick={manageProjects}>＋</button>}>
         <p className="navigation-hint">Group notes and meetings. <button type="button" className="navigation-hint-link" disabled={busy} onClick={manageProjects}>New project</button></p>
       </Section>}
-      {!localOnly && projects.map(p => <Section key={p.id} id={"project-" + p.id} title={p.name} collapsed={collapsed.has("project:" + p.id)} toggle={() => toggle("project:" + p.id)}
-        onDropNote={moveToProject && (noteId => moveToProject(noteId, p.id))}
+      {!localOnly && projects.map((p, i) => <Section key={p.id} id={"project-" + p.id} title={p.name} collapsed={collapsed.has("project:" + p.id)} toggle={() => toggle("project:" + p.id)}
+        onDropNote={moveToProject && (noteId => moveToProject(noteId, p.id))} topNotesOnly projectId={p.id}
+        onDropProject={reorderProjects && (dragged => reorderProjects(placeBefore(projects.map(x => x.id), dragged, p.id)))}
         action={<span className="navigation-section-tools">
           {createInProject && <button className="navigation-row-tool navigation-section-add" aria-label={`New note in ${p.name}`} title={`New note in ${p.name}`} disabled={busy} onClick={() => createInProject(p.id)}>＋</button>}
           <MenuButton label={`Actions for ${p.name}`} className="navigation-row-menu" items={[
             ...(createInProject ? [{ label: "New note", onSelect: () => createInProject(p.id) }] : []),
             ...(searchProject ? [{ label: "Search in this project", onSelect: () => searchProject(p.id) }] : []),
+            ...(reorderProjects && projects.length > 1 ? [
+              { label: "Move up", disabled: i === 0, separatorBefore: true, onSelect: () => reorderProjects(moveBy(projects.map(x => x.id), p.id, -1)) },
+              { label: "Move down", disabled: i === projects.length - 1, onSelect: () => reorderProjects(moveBy(projects.map(x => x.id), p.id, 1)) },
+            ] : []),
             ...(manageProjects ? [{ label: "Manage projects…", onSelect: manageProjects, separatorBefore: true }] : []),
           ]} />
         </span>}>
         <TreeLevel parent={null} refresh={refresh} project={p.id} {...rows} />
       </Section>)}
       <Section id="notes" title={!localOnly && projects.length ? "Other notes" : "Notes"} collapsed={collapsed.has("notes")} toggle={() => toggle("notes")}
-        onDropNote={!localOnly && projects.length && moveToProject ? (noteId => moveToProject(noteId, null)) : undefined}
+        onDropNote={!localOnly && projects.length && moveToProject ? (noteId => moveToProject(noteId, null)) : undefined} topNotesOnly
         action={createTop && <button className="navigation-row-tool navigation-section-add" aria-label="New note" title="New note" disabled={busy} onClick={createTop}>＋</button>}>
         {local.map(record => <div className="navigation-row" key={record.note.id}>
           <span className="navigation-disclosure-space" aria-hidden="true" />

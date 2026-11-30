@@ -461,4 +461,44 @@ func TestProjectsIntegration(t *testing.T) {
 	if !alive {
 		t.Fatal("kept notes must stay, in no project")
 	}
+
+	// Sidebar order (30 November 2026): listed projects come first in the given order, the rest follow by name;
+	// another account's IDs are ignored and duplicates are refused.
+	names := func() []string {
+		var out struct {
+			Projects []Project `json:"projects"`
+		}
+		call(0, "GET", "/api/v1/projects", "", &out)
+		list := []string{}
+		for _, pr := range out.Projects {
+			list = append(list, pr.Name)
+		}
+		return list
+	}
+	order := map[string]string{}
+	for _, name := range []string{"Zeta", "Mid", "Apex"} {
+		id := strings.ToLower(fmt.Sprintf("%08x-0000-4000-8000-%012d", len(name), len(order)+90))
+		order[name] = id
+		if code := call(0, "POST", "/api/v1/projects", `{"id":"`+id+`","name":"`+name+`"}`, nil); code != 200 && code != 201 {
+			t.Fatalf("create %s: %d", name, code)
+		}
+	}
+	if got := strings.Join(names(), ","); got != "Apex,Mid,Zeta" {
+		t.Fatalf("unordered projects sort by name: %s", got)
+	}
+	if code := call(0, "PUT", "/api/v1/projects/order", `{"ids":["`+order["Zeta"]+`","`+order["Apex"]+`","99999999-0000-4000-8000-000000000001"]}`, nil); code != 200 {
+		t.Fatalf("order: %d", code)
+	}
+	if got := strings.Join(names(), ","); got != "Zeta,Apex,Mid" {
+		t.Fatalf("ordered first, the rest by name: %s", got)
+	}
+	if code := call(0, "PUT", "/api/v1/projects/order", `{"ids":["`+order["Mid"]+`","`+order["Mid"]+`"]}`, nil); code != 400 {
+		t.Fatalf("duplicate ids: %d", code)
+	}
+	if code := call(1, "PUT", "/api/v1/projects/order", `{"ids":["`+order["Mid"]+`"]}`, nil); code != 200 {
+		t.Fatalf("another account's order call: %d", code)
+	}
+	if got := strings.Join(names(), ","); got != "Zeta,Apex,Mid" {
+		t.Fatalf("another account cannot reorder these projects: %s", got)
+	}
 }

@@ -61,6 +61,7 @@ func (h *Handler) Routes(session func(http.Handler) http.Handler) http.Handler {
 	route("GET /api/v1/projects", h.list)
 	route("POST /api/v1/projects", h.create)
 	route("POST /api/v1/projects/assign", h.assign)
+	route("PUT /api/v1/projects/order", h.order)
 	route("PATCH /api/v1/projects/{id}", h.update)
 	route("GET /api/v1/projects/{id}/delete-preview", h.deletePreview)
 	route("POST /api/v1/projects/{id}/delete", h.delete)
@@ -158,7 +159,7 @@ func load(ctx context.Context, q pgx.Tx, p identity.Principal, id string, lock b
 }
 
 func (h *Handler) list(ctx context.Context, w http.ResponseWriter, r *http.Request, p identity.Principal) {
-	rows, err := h.Pool.Query(ctx, `SELECT `+projectColumns+` FROM public.mindmax_projects p WHERE p.owner_id=$1 AND p.workspace_id=$2 ORDER BY lower(p.name), p.created_at, p.id`, p.UserID, p.WorkspaceID)
+	rows, err := h.Pool.Query(ctx, `SELECT `+projectColumns+` FROM public.mindmax_projects p WHERE p.owner_id=$1 AND p.workspace_id=$2 ORDER BY p.position NULLS LAST, lower(p.name), p.created_at, p.id`, p.UserID, p.WorkspaceID)
 	if err != nil {
 		unavailable(w)
 		return
@@ -524,4 +525,59 @@ func (h *Handler) noteMap(ctx context.Context, w http.ResponseWriter, r *http.Re
 		return
 	}
 	reply(w, 200, map[string]any{"notes": out, "truncated": truncated})
+}
+
+// maxOrdered bounds one reorder request.
+const maxOrdered = 500
+
+// order stores the owner's sidebar order: {ids:[...]} lists projects first to last. IDs the owner does not have are
+// ignored; projects left out keep no position and follow the listed ones by name. It changes no project revision,
+// since the order is not part of a project's content. Replaying the same list is harmless.
+func (h *Handler) order(ctx context.Context, w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		IDs []string `json:"ids"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if len(in.IDs) == 0 || len(in.IDs) > maxOrdered {
+		fail(w, 400, "invalid", "List the projects in order.")
+		return
+	}
+	seen := map[string]bool{}
+	ids := make([]string, 0, len(in.IDs))
+	for _, id := range in.IDs {
+		id = strings.ToLower(id)
+		if !validID(id) || seen[id] {
+			fail(w, 400, "invalid", "List each project once.")
+			return
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	tx, err := h.Pool.Begin(ctx)
+	if err != nil {
+		unavailable(w)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var member string
+	if err = tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, p.UserID, p.WorkspaceID).Scan(&member); err != nil {
+		unavailable(w)
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_projects p SET position=NULL WHERE p.owner_id=$1 AND p.workspace_id=$2 AND p.position IS NOT NULL AND NOT p.id=ANY($3::uuid[])`, p.UserID, p.WorkspaceID, ids); err != nil {
+		unavailable(w)
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_projects p SET position=o.ord-1 FROM unnest($3::uuid[]) WITH ORDINALITY AS o(id,ord)
+		WHERE p.id=o.id AND p.owner_id=$1 AND p.workspace_id=$2`, p.UserID, p.WorkspaceID, ids); err != nil {
+		unavailable(w)
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		unavailable(w)
+		return
+	}
+	h.list(ctx, w, r, p)
 }

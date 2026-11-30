@@ -53,7 +53,7 @@ const ProjectsSettings = lazy(() => import("../projects/ProjectsSettings").then(
 import { listProjects, newNoteProject, projectNoteMap, resolveFilter, type Project, type ProjectFilter } from "../projects/api";
 import { readProjectCache, settleIntents, updateProjectCache, type ProjectCache, type ProjectOp } from "../offline/device-store";
 import { applyOp, applyQueue, baseRevision, flush } from "../projects/offline-queue";
-import { accessText, assignPreview, assignProject, createProject, projectError, updateProject } from "../projects/api";
+import { accessText, assignPreview, assignProject, createProject, orderProjects, projectError, updateProject } from "../projects/api";
 import type { LocalProjects } from "../projects/ProjectsSettings";
 import { NoteProject } from "../projects/NoteProject";
 import "../projects/projects.css";
@@ -1480,6 +1480,11 @@ export function Notes({
             createChild={parent => void createChild(parent)} rowAction={(item, action) => void rowAction(item, action)}
             projects={projectChoices.filter(p => !p.archived).map(p => ({ id: p.id, name: p.name }))}
             moveToProject={remoteBlocked || editBlocked ? undefined : (noteId, projectId) => void dropOnProject(noteId, projectId)}
+            reorderProjects={remoteBlocked ? undefined : ids => void orderProjects(ids).then(() => setProjectsRevision(v => v + 1), e => setError(projectError(e, "Could not reorder projects. Try again.")))}
+            favoriteNote={remoteBlocked ? undefined : noteId => void navigationMutation(noteId, "/favorite", "PUT", { favorite: true }).then(() => {
+              setNavigationRevision(v => v + 1);
+              toasts.show("Added to favorites", async () => { await navigationMutation(noteId, "/favorite", "PUT", { favorite: false }); setNavigationRevision(v => v + 1); });
+            }, () => setError("Could not add the note to favorites."))}
             createInProject={editBlocked ? undefined : projectId => { focusAfterOpen.current = "title"; setArea("notes"); create("", projectId); }}
             searchProject={remoteBlocked ? undefined : projectId => { setProjectFilter(projectId); setSearchEverywhere(false); showArea("search"); setTimeout(() => searchInput.current?.focus(), 0); }}
             manageProjects={remoteBlocked && !localProjects ? undefined : openProjects} />

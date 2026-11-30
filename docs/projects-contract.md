@@ -107,3 +107,12 @@ note, so it is created in the same project, and a regenerated sibling too (`inte
 - Tasks are not scoped by project; agent runs search everything the person may read (no project scope); exports
   carry no project (P7.6). Project grants are read-only and for people only (no links, no editing).
 - Shared projects are not available offline to the recipient, as with shared notes.
+
+## Sidebar order (30 November 2026)
+
+`PUT /api/v1/projects/order` `{ids:[UUID...]}` (1-500, each once) stores the owner's order (migration 0036,
+`position`); it answers the project list. Projects left out lose their position and follow the listed ones by
+name; other accounts' IDs are ignored. No project revision changes. `GET /api/v1/projects` sorts by position, then
+name. In the sidebar a project's heading can be dragged onto another project to sit just before it, and each
+project's ⋯ menu has Move up and Move down. Favorites is always shown; dropping any note on it stars the note.
+Only top-level notes can be dropped on a project section or on Other notes.
