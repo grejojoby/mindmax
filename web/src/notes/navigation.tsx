@@ -1,5 +1,5 @@
 import type { DeviceRecord } from '../offline/device-store';
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { MenuButton, type MenuItem } from "../ui/Menu";
 import { toasts } from "../ui/toast.ts";
 import {
@@ -18,6 +18,8 @@ import { collapsePath, movePreview, previewLines } from "./navigation-api";
 type Page = { items: NavigationItem[]; nextCursor: string | null };
 type Open = (item: NavigationItem) => void;
 export type RowAction = "rename" | "favorite" | "move" | "copy-link" | "trash";
+/** Drag type for a top-level sidebar note, dropped on a project section (review, 30 Nov 2026). */
+const NOTE_DRAG = "application/x-mindmax-note";
 type RowProps = {
   open: Open;
   selected: string | null;
@@ -34,7 +36,8 @@ function Row({ item, depth, expanded, toggle, open, selected, createChild, rowAc
     {toggle && showDisclosure(item)
       ? <button className="navigation-disclosure" aria-label={`${expanded ? "Collapse" : "Expand"} ${title}`} aria-expanded={!!expanded} onClick={toggle}>{expanded ? "▾" : "▸"}</button>
       : <span className="navigation-disclosure-space" aria-hidden="true" />}
-    <button data-note-entry className={selected === item.id ? "selected" : ""} aria-current={selected === item.id ? "page" : undefined} onClick={() => open(item)}>{item.icon && <span className="nav-icon" aria-hidden="true">{item.icon}</span>}{title}</button>
+    <button data-note-entry className={selected === item.id ? "selected" : ""} aria-current={selected === item.id ? "page" : undefined} onClick={() => open(item)}
+      draggable={depth === 0 && !!rowAction} onDragStart={depth === 0 && rowAction ? e => { e.dataTransfer.setData(NOTE_DRAG, item.id); e.dataTransfer.setData("text/plain", title); e.dataTransfer.effectAllowed = "move"; } : undefined}>{item.icon && <span className="nav-icon" aria-hidden="true">{item.icon}</span>}{title}</button>
     {(createChild || rowAction) && <span className="navigation-row-tools">
       {createChild && <button className="navigation-row-tool" aria-label={`New sub-note in ${title}`} title="New sub-note" onClick={() => createChild(item)}>＋</button>}
       {rowAction && <MenuButton label={`Actions for ${title}`} className="navigation-row-menu" items={[
@@ -102,8 +105,13 @@ function TreeLevel({
   );
 }
 /** A titled sidebar section that collapses; the choice is remembered on this device. */
-function Section({ id, title, collapsed, toggle, action, children }: { id: string; title: string; collapsed: boolean; toggle: () => void; action?: ReactNode; children: ReactNode }) {
-  return <section className="navigation-section" aria-labelledby={`nav-section-${id}`}>
+function Section({ id, title, collapsed, toggle, action, children, onDropNote }: { id: string; title: string; collapsed: boolean; toggle: () => void; action?: ReactNode; children: ReactNode; onDropNote?: (noteId: string) => void }) {
+  const [over, setOver] = useState(false);
+  const accepts = (e: DragEvent) => !!onDropNote && e.dataTransfer.types.includes(NOTE_DRAG);
+  return <section className={"navigation-section" + (over ? " is-drop-target" : "")} aria-labelledby={`nav-section-${id}`}
+    onDragOver={e => { if (!accepts(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (!over) setOver(true); }}
+    onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
+    onDrop={e => { if (!accepts(e)) return; e.preventDefault(); setOver(false); const noteId = e.dataTransfer.getData(NOTE_DRAG); if (noteId) onDropNote!(noteId); }}>
     <div className="navigation-section-head">
       <button id={`nav-section-${id}`} className="navigation-section-title" aria-expanded={!collapsed} onClick={toggle}>{title}</button>
       {action}
@@ -115,7 +123,7 @@ export function SidebarNavigation({
   open,
   selected,
   refresh, localRecords = [], localOnly = false, openLocal, busy = false, retainedIds = new Set<string>(), project = "", localFilter,
-  createChild, createTop, rowAction, collapsedKey, projects = [], createInProject, searchProject, manageProjects,
+  createChild, createTop, rowAction, collapsedKey, projects = [], createInProject, searchProject, manageProjects, moveToProject,
 }: {
   project?: string;
   // Offline, the project filter applies to saved notes through this (P7.5).
@@ -138,6 +146,8 @@ export function SidebarNavigation({
   createInProject?: (projectId: string) => void;
   searchProject?: (projectId: string) => void;
   manageProjects?: () => void;
+  /** Drop a top-level note on a project section (null: Other notes). */
+  moveToProject?: (noteId: string, projectId: string | null) => void;
 }) {
   const [favorites, setFavorites] = useState<NavigationItem[]>([]);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => readCollapsed(globalThis.localStorage, collapsedKey));
@@ -177,6 +187,7 @@ export function SidebarNavigation({
         <p className="navigation-hint">Group notes and meetings. <button type="button" className="navigation-hint-link" disabled={busy} onClick={manageProjects}>New project</button></p>
       </Section>}
       {!localOnly && projects.map(p => <Section key={p.id} id={"project-" + p.id} title={p.name} collapsed={collapsed.has("project:" + p.id)} toggle={() => toggle("project:" + p.id)}
+        onDropNote={moveToProject && (noteId => moveToProject(noteId, p.id))}
         action={<span className="navigation-section-tools">
           {createInProject && <button className="navigation-row-tool navigation-section-add" aria-label={`New note in ${p.name}`} title={`New note in ${p.name}`} disabled={busy} onClick={() => createInProject(p.id)}>＋</button>}
           <MenuButton label={`Actions for ${p.name}`} className="navigation-row-menu" items={[
@@ -188,6 +199,7 @@ export function SidebarNavigation({
         <TreeLevel parent={null} refresh={refresh} project={p.id} {...rows} />
       </Section>)}
       <Section id="notes" title={!localOnly && projects.length ? "Other notes" : "Notes"} collapsed={collapsed.has("notes")} toggle={() => toggle("notes")}
+        onDropNote={!localOnly && projects.length && moveToProject ? (noteId => moveToProject(noteId, null)) : undefined}
         action={createTop && <button className="navigation-row-tool navigation-section-add" aria-label="New note" title="New note" disabled={busy} onClick={createTop}>＋</button>}>
         {local.map(record => <div className="navigation-row" key={record.note.id}>
           <span className="navigation-disclosure-space" aria-hidden="true" />
@@ -347,7 +359,7 @@ export function NoteNavigationActions({
     } catch (e: any) {
       setError(
         e.status === 422
-          ? "This destination is not valid for this note."
+          ? "A note can't move inside itself or one of its own sub-notes."
           : e.status === 409
             ? "The note moved elsewhere. Close and reopen Move to refresh."
             : "Could not move this note.",
@@ -402,6 +414,8 @@ export function NoteNavigationActions({
   if (id) items.splice(Math.min(2, items.length), 0, { label: "Move to…", onSelect: () => void openMove(), disabled: !ready });
   if (onShare) items.unshift({ label: "Share", onSelect: onShare, narrowOnly: true });
   const path = collapsePath(id ? detail?.ancestors ?? [] : []);
+  // The note being moved is never offered as a destination: it cannot go inside itself, and hiding it also hides its sub-notes.
+  const targets = (page?.items ?? []).filter(item => item.id !== id);
   return (
     <div className="note-navigation">
       <nav className="navigation-breadcrumb" aria-label="Note location">
@@ -433,56 +447,37 @@ export function NoteNavigationActions({
           }}
         >
           <h2>Move “{title || "Untitled"}”</h2>
-          <p>Choose where this note belongs.</p>
-          <div className="navigation-breadcrumb">
-            <button
-              onClick={() => {
-                setPage(null);
-                setDestination([]);
-              }}
-            >
-              Root
-            </button>
+          <p className="navigation-move-lead">Choose where this note belongs. Open a note to move inside it.</p>
+          <nav className="navigation-move-path" aria-label="Destination">
+            <button type="button" aria-current={destination.length ? undefined : "location"} onClick={() => { setPage(null); setDestination([]); }}>Top level</button>
             {destination.map((item, index) => (
               <span key={item.id}>
-                {" "}
-                /{" "}
-                <button
-                  onClick={() => (
-                    setPage(null),
-                    setDestination(destination.slice(0, index + 1))
-                  )}
-                >
-                  {item.title || "Untitled"}
-                </button>
+                <span className="navigation-move-sep" aria-hidden="true">/</span>
+                <button type="button" aria-current={index === destination.length - 1 ? "location" : undefined}
+                  onClick={() => (setPage(null), setDestination(destination.slice(0, index + 1)))}>{item.title || "Untitled"}</button>
               </span>
             ))}
-          </div>
-          {destination.length > 0 && (
-            <button
-              onClick={() => {
-                setPage(null);
-                setDestination(destination.slice(0, -1));
-              }}
-            >
-              ← Back
-            </button>
-          )}
-          <div className="navigation-destinations">
-            {page?.items.map((item) => (
+          </nav>
+          <div className="navigation-destinations" aria-label="Notes here">
+            {!page && !error && <p className="navigation-move-empty" role="status">Loading…</p>}
+            {page && !targets.length && <p className="navigation-move-empty">No other notes here. Move here to place it at this level.</p>}
+            {targets.map((item) => (
               <button
+                type="button"
                 key={item.id}
+                aria-label={`Open ${item.title || "Untitled"}`}
                 onClick={() => {
                   setPage(null);
                   setError("");
                   setDestination([...destination, item]);
                 }}
               >
-                ▸ {item.title || "Untitled"}
+                <span className="navigation-move-title">{item.icon && <span className="nav-icon" aria-hidden="true">{item.icon}</span>}{item.title || "Untitled"}</span>
+                <span className="navigation-move-open" aria-hidden="true">›</span>
               </button>
             ))}
             {page?.nextCursor && (
-              <button onClick={() => void more()}>Load more</button>
+              <button type="button" className="navigation-move-more" onClick={() => void more()}>Load more</button>
             )}
           </div>
           {error && (
@@ -503,6 +498,7 @@ export function NoteNavigationActions({
               Cancel
             </button>
             <button
+              className="navigation-move-primary"
               disabled={busy || !page || !!error}
               onClick={() => void move()}
             >

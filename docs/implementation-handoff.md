@@ -182,6 +182,13 @@ just been rerun, every platform is qualified, or the app is production-ready.
   the Move to trash confirmation is compact with one row of buttons; a Projects section with "New project" shows
   even before any project exists.
 
+- **30 November 2026, later (review).** Drag a top-level note in the sidebar onto a project section (or Other
+  notes) to move it there, with the same who-can-read confirmation and an Undo toast; the Move dialog is compact
+  (path line, borderless rows) and never offers the note itself as a destination; recording is a one-line bar
+  (red dot, small timer, Pause, Stop) on both the browser recorder and the Mac app's; selected text has an
+  explicit highlight. Cmd+A selected the whole note in Chromium, a plain WKWebView and a harness with the Mac
+  app's SwiftUI structure (with and without a meeting block); the owner's failing case is not yet reproduced.
+
 ## What is not implemented yet
 
 Meeting speaker labels and quality qualification, real-model evaluation of search and answers and of agents, and Projects beyond P7.1 (sharing, scoped search, offline structure, archives) are roadmap work. Evaluation prototypes and

@@ -1187,6 +1187,19 @@ export function Notes({
       setNavigationRevision(v => v + 1);
     }
   }
+  // Drag a top-level note onto a project section. A move that changes who can read the note asks first (P7.4).
+  async function dropOnProject(noteId: string, projectId: string | null) {
+    const name = projectId ? projectChoices.find(p => p.id === projectId)?.name ?? "the project" : "Other notes";
+    try {
+      const text = accessText(await assignPreview(noteId, projectId));
+      if (text && !window.confirm(`${text} Move the note to ${name}?`)) return;
+      const before = (await navigationDetail(noteId)).item.projectId ?? null;
+      if (before === projectId) return;
+      await assignProject(noteId, projectId);
+      setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1);
+      toasts.show(`Moved to ${name}`, async () => { await assignProject(noteId, before); setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); });
+    } catch (e) { setError(projectError(e, "Could not move the note to that project. Try again.")); }
+  }
   function runRowAction(action: RowAction) {
     if (action === "rename") titleField.current?.focus();
     else if (action === "move" && current.current) setMoveRequest(current.current.id);
@@ -1466,6 +1479,7 @@ export function Notes({
             collapsedKey={`mindmax.sidebar.${userId}.${workspaceId}`} createTop={editBlocked ? undefined : () => { focusAfterOpen.current = "title"; create(); }}
             createChild={parent => void createChild(parent)} rowAction={(item, action) => void rowAction(item, action)}
             projects={projectChoices.filter(p => !p.archived).map(p => ({ id: p.id, name: p.name }))}
+            moveToProject={remoteBlocked || editBlocked ? undefined : (noteId, projectId) => void dropOnProject(noteId, projectId)}
             createInProject={editBlocked ? undefined : projectId => { focusAfterOpen.current = "title"; setArea("notes"); create("", projectId); }}
             searchProject={remoteBlocked ? undefined : projectId => { setProjectFilter(projectId); setSearchEverywhere(false); showArea("search"); setTimeout(() => searchInput.current?.focus(), 0); }}
             manageProjects={remoteBlocked && !localProjects ? undefined : openProjects} />

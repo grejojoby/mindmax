@@ -283,12 +283,29 @@ footer { padding-top: 64px; }
 .notes-workspace .notes-status .notes-status-attention { color: var(--danger); text-decoration: none; font-weight: 600; }
 .menu-extra .note-project-move { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; }
 .menu-extra .note-project-move select { flex: 1; min-width: 0; }
-.notes-workspace .navigation-dialog button { min-height: var(--control-height); background: var(--canvas); border: 1px solid var(--divider); border-radius: 5px; padding: 8px; }
-.navigation-dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; background: var(--canvas); color: var(--text); border: 1px solid var(--divider); border-radius: 8px; padding: 20px; }
+/* Move dialog (review, 30 Nov 2026): a path line, borderless destination rows, one compact action row. */
+.navigation-dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; background: var(--canvas); color: var(--text); border: 1px solid var(--divider); border-radius: 10px; padding: 20px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.25); }
 .navigation-dialog::backdrop { background: #0008; }
-.navigation-destinations { display: grid; gap: 4px; max-height: 45vh; overflow: auto; margin: 16px 0; }
-.notes-workspace .navigation-destinations button { text-align: left; overflow-wrap: anywhere; }
+.navigation-dialog h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.navigation-move-lead { margin: 2px 0 12px; color: var(--secondary); font-size: 13px; line-height: 20px; }
+.navigation-move-path { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 13px; color: var(--secondary); }
+.notes-workspace .navigation-move-path button { min-height: 24px; margin: 0; padding: 2px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--secondary); font-size: 13px; }
+.notes-workspace .navigation-move-path button:hover { background: var(--selection); color: var(--text); }
+.notes-workspace .navigation-move-path button[aria-current] { color: var(--text); font-weight: 600; }
+.navigation-move-sep { padding: 0 2px; color: var(--divider); }
+.navigation-destinations { display: grid; gap: 1px; max-height: 45vh; overflow: auto; margin: 8px 0 16px; padding: 4px; border: 1px solid var(--divider); border-radius: 8px; min-height: 44px; }
+.notes-workspace .navigation-destinations button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--control-height); margin: 0; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 14px; text-align: left; }
+.notes-workspace .navigation-destinations button:hover { background: var(--selection); }
+.navigation-move-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navigation-move-open { color: var(--secondary); font-size: 16px; line-height: 1; }
+.notes-workspace .navigation-destinations .navigation-move-more { color: var(--accent); justify-content: flex-start; }
+.navigation-move-empty { margin: 0; padding: 8px; color: var(--secondary); font-size: 13px; }
+.navigation-dialog .navigation-hint p { margin: 0 0 4px; }
 .navigation-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.notes-workspace .navigation-dialog-actions button { min-height: var(--control-height); margin: 0; padding: 4px 14px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font-size: 14px; }
+.notes-workspace .navigation-dialog-actions button.navigation-move-primary { background: var(--button); border-color: var(--button); color: var(--on-button); }
+.notes-workspace .navigation-dialog-actions button:disabled { opacity: .5; }
+.notes-workspace .navigation-dialog > button { min-height: var(--control-height); margin: 0 0 12px; padding: 4px 12px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font-size: 14px; }
 @media (max-width:700px) {
   .navigation-crumb, .navigation-crumb-gap, .notes-workspace .navigation-share { display: none; }
   .navigation-current { font-weight: 600; }
@@ -399,3 +416,6 @@ footer { padding-top: 64px; }
 }
 .notes-workspace .navigation-hint-link { display: inline; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
 .notes-workspace .navigation-hint-link:hover { text-decoration: underline; }
+/* A project section highlights while a note is dragged over it (review, 30 Nov 2026). */
+.navigation-section.is-drop-target { border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); outline: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: -1px; }
+.notes-sidebar [data-note-entry][draggable=true] { cursor: default; }

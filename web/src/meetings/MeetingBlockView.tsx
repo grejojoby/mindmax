@@ -232,21 +232,24 @@ export function MeetingBlockView(props: NodeViewProps) {
   } else if (session && snapshot) {
     const paused = snapshot.recorder === 'paused', interrupted = snapshot.recorder === 'interrupted';
     body = <>
-      <p><strong>{snapshot.phase === 'finishing' ? 'Saving the recording…' : interrupted ? '⚠ Interrupted' : paused ? '⏸ Paused' : '● Recording'}</strong></p>
+      {/* Compact recording bar (review, 30 Nov 2026): red dot, small timer, status, Pause and Stop on one line. */}
+      <div className="mt-recbar">
+        <span className={'mt-recdot' + (snapshot.phase !== 'live' || paused || interrupted ? ' still' : '')} aria-hidden="true" />
+        {snapshot.phase === 'live' && <span className="mt-timer" role="timer" aria-label={`Elapsed time ${formatClock(snapshot.elapsed)}`}>{formatClock(snapshot.elapsed)}</span>}
+        <span className="mt-recstate">{snapshot.phase === 'finishing' ? 'Saving the recording…' : interrupted ? 'Interrupted' : paused ? 'Paused' : 'Recording'}</span>
+        {snapshot.phase === 'live' && <span className="mt-recactions">
+          {interrupted ? <button type="button" className="secondary" onClick={() => void session.continueAfterInterruption()}>Continue</button>
+            : <button type="button" className="secondary" onClick={() => (paused ? session.resume() : session.pause())}>{paused ? 'Resume' : 'Pause'}</button>}
+          <button type="button" className="mt-stop" onClick={() => void session.stop()}><span className="mt-stopicon" aria-hidden="true" />{interrupted ? 'Stop and save' : 'Stop'}</button>
+        </span>}
+      </div>
       {snapshot.phase === 'live' && <>
-        <div className="mt-timer" role="timer" aria-label={`Elapsed time ${formatClock(snapshot.elapsed)}`}>{formatClock(snapshot.elapsed)}</div>
-        <label htmlFor="mt-level">Input level: {LEVEL_TEXT[snapshot.level]}</label>
-        <meter id="mt-level" min={0} max={0.2} low={0.004} optimum={0.1} value={Math.min(snapshot.levelValue, 0.2)} aria-label="Input level" />
+        <meter id="mt-level" className="mt-level" min={0} max={0.2} low={0.004} optimum={0.1} value={Math.min(snapshot.levelValue, 0.2)} aria-label={`Input level: ${LEVEL_TEXT[snapshot.level]}`} />
         {snapshot.silent && snapshot.recorder === 'recording' && <p role="status" className="mt-alert">No sound detected. Check the microphone.</p>}
       </>}
       <p className="mt-hint">{snapshot.upload.total > 0 ? `Saved on this server: ${snapshot.upload.saved} of ${snapshot.upload.total} parts. ` : ''}Each part is also kept in this browser until the recording is complete. Keep this page open.</p>
       {snapshot.error && <p ref={errorRef} tabIndex={-1} role="alert" className="mt-alert">{snapshot.error}</p>}
-      <div className="mt-actions">
-        {snapshot.phase === 'live' && (interrupted ? <button type="button" className="primary" onClick={() => void session.continueAfterInterruption()}>Continue recording</button>
-          : <button type="button" className="secondary" onClick={() => (paused ? session.resume() : session.pause())}>{paused ? 'Resume' : 'Pause'}</button>)}
-        {snapshot.phase === 'live' && <button type="button" className="primary mt-stop" onClick={() => void session.stop()}>{interrupted ? 'Stop and save what was captured' : 'Stop recording'}</button>}
-        {snapshot.phase === 'finishing' && snapshot.error && <button type="button" className="primary" onClick={() => void session.retry()}>Retry saving</button>}
-      </div>
+      {snapshot.phase === 'finishing' && snapshot.error && <div className="mt-actions"><button type="button" className="primary" onClick={() => void session.retry()}>Retry saving</button></div>}
     </>;
   } else if (!meeting) {
     body = error ? <>{failure}<div className="mt-actions"><button type="button" className="secondary" onClick={() => void load()}>Retry</button></div></> : <p role="status">Loading meeting…</p>;
@@ -295,11 +298,15 @@ export function MeetingBlockView(props: NodeViewProps) {
       {meeting.minutesNoteId && <div className="mt-actions"><button type="button" className="primary" onClick={() => meetingHost.openNote(meeting.minutesNoteId!)}>Open minutes note</button></div>}
       {meeting.source === 'native' && !m && native && editable && <div className="mt-panel">
         {nativePhase === 'recording' || nativePhase === 'paused' || nativePhase === 'stopping' ? <>
-          <p><strong>{nativePhase === 'paused' ? '⏸ Paused' : '● Recording on this Mac'}</strong></p>
-          <div className="mt-timer" role="timer" aria-label={`Elapsed time ${formatClock(nativeElapsed)}`}>{formatClock(nativeElapsed)}</div>
-          <div className="mt-actions">
-            <button type="button" className="secondary" disabled={busy} onClick={() => void guard(async () => { if (nativePhase === 'paused') { await native.bridge.resume(); setNativePhase('recording'); } else { await native.bridge.pause(); setNativePhase('paused'); } })}>{nativePhase === 'paused' ? 'Resume' : 'Pause'}</button>
-            <button type="button" className="primary mt-stop" disabled={busy} onClick={() => void stopNative()}>Stop recording</button></div>
+          <div className="mt-recbar">
+            <span className={'mt-recdot' + (nativePhase !== 'recording' ? ' still' : '')} aria-hidden="true" />
+            <span className="mt-timer" role="timer" aria-label={`Elapsed time ${formatClock(nativeElapsed)}`}>{formatClock(nativeElapsed)}</span>
+            <span className="mt-recstate">{nativePhase === 'paused' ? 'Paused' : nativePhase === 'stopping' ? 'Stopping…' : 'Recording on this Mac'}</span>
+            <span className="mt-recactions">
+              <button type="button" className="secondary" disabled={busy} onClick={() => void guard(async () => { if (nativePhase === 'paused') { await native.bridge.resume(); setNativePhase('recording'); } else { await native.bridge.pause(); setNativePhase('paused'); } })}>{nativePhase === 'paused' ? 'Resume' : 'Pause'}</button>
+              <button type="button" className="mt-stop" disabled={busy} onClick={() => void stopNative()}><span className="mt-stopicon" aria-hidden="true" />Stop</button>
+            </span>
+          </div>
         </> : <>
           <label htmlFor="mt-engine">Process with</label>
           <select id="mt-engine" value={engine} onChange={e => setEngine(e.target.value as NativeEngine)} disabled={nativePhase === 'processing'}>

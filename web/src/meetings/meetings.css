@@ -21,7 +21,6 @@
 .mt .mt-alert { margin: 16px 0; padding: 12px 16px; border: 1px solid var(--accent); border-radius: 8px; }
 .mt .mt-timer { font-size: 48px; line-height: 56px; font-variant-numeric: tabular-nums; margin: 16px 0 4px; }
 .mt meter { width: 100%; height: 12px; }
-.mt .mt-stop { min-height: 64px; width: 100%; font-size: 18px; }
 .mt [role=tablist] { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--divider); margin-top: 24px; }
 .mt [role=tab] { background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--secondary); }
 .mt [role=tab][aria-selected=true] { border-bottom-color: var(--accent); color: var(--text); }
@@ -67,3 +66,19 @@
 .mt .mt-line-speaker, .mt .mt-line-text { margin: 0; min-height: 36px; padding: 6px 8px; font-size: 14px; }
 .mt .mt-line-text { width: 100%; resize: vertical; font: inherit; font-size: 14px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); }
 @media (max-width: 560px) { .mt .mt-line { grid-template-columns: 1fr; } }
+/* Compact recording bar (review, 30 Nov 2026). */
+.mt .mt-recbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 6px 6px 12px; border: 1px solid var(--divider); border-radius: 999px; background: var(--canvas); }
+.mt .mt-recdot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; flex: none; animation: mt-rec-pulse 1.4s ease-in-out infinite; }
+.mt .mt-recdot.still { animation: none; opacity: .5; }
+@keyframes mt-rec-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mt .mt-recdot { animation: none; } }
+.mt .mt-recbar .mt-timer { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mt .mt-recstate { color: var(--secondary); font-size: 13px; }
+.mt .mt-recactions { display: flex; gap: 6px; margin-left: auto; }
+.mt .mt-recactions button { min-height: 28px; padding: 2px 12px; border-radius: 999px; font-size: 13px; }
+.mt .mt-recactions button.mt-stop { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e5484d; background: transparent; color: #e5484d; }
+.mt .mt-recactions button.mt-stop:hover:not(:disabled) { background: #e5484d; color: #fff; }
+.mt .mt-stopicon { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.mt .mt-level { display: block; width: 160px; height: 6px; margin: 8px 0 0 12px; }
+@media (pointer: coarse) { .mt .mt-recactions button { min-height: 44px; } }
+.mt .mt-panel:has(> .mt-recbar) { padding: 0; border: 0; background: transparent; }
