@@ -27,3 +27,12 @@ test('clamps the menu above the caret and inside a narrow viewport', () => {
   assert.deepEqual(menuPosition({ left: 900, top: 700, bottom: 720 }, 320, 740, 280, 320), { left: 28, top: 374 });
   assert.deepEqual(menuPosition({ left: -20, top: 10, bottom: 30 }, 320, 740, 280, 320), { left: 12, top: 36 });
 });
+
+test('plain paste turns clipboard text into text or paragraphs, never HTML', async () => {
+  const { plainTextContent } = await import('../src/notes/plain-paste.ts');
+  assert.deepEqual(plainTextContent('<b>Bold</b> words'), [{ type: 'text', text: '<b>Bold</b> words' }]);
+  assert.deepEqual(plainTextContent('one\r\ntwo\n\nfour'), [
+    { type: 'paragraph', content: [{ type: 'text', text: 'one' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'two' }] },
+    { type: 'paragraph', content: [] }, { type: 'paragraph', content: [{ type: 'text', text: 'four' }] }]);
+  assert.deepEqual(plainTextContent(''), []);
+});

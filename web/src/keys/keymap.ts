@@ -21,6 +21,7 @@ export const WRITING: { label: string; keys: string }[] = [
   { label: 'Insert a block', keys: '/' },
   { label: 'Bold', keys: 'mod+b' }, { label: 'Italic', keys: 'mod+i' }, { label: 'Strikethrough', keys: 'mod+shift+s' },
   { label: 'Inline code', keys: 'mod+e' }, { label: 'Undo', keys: 'mod+z' }, { label: 'Redo', keys: 'mod+shift+z' },
+  { label: 'Paste as plain text', keys: 'mod+shift+v' },
 ];
 
 type KeyEventLike = { key: string; code?: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; isComposing?: boolean; keyCode?: number };

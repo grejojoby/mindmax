@@ -32,6 +32,11 @@ struct MindmaxCommands: Commands {
             Divider()
             Button("Find…") { model.run(.palette) }.keyboardShortcut("k")
         }
+        // ⇧⌘V pastes text without formatting (the system's own item is ⌥⇧⌘V). WKWebView implements pasteAsPlainText:.
+        CommandGroup(after: .pasteboard) {
+            Button("Paste as Plain Text") { NSApp.sendAction(Selector(("pasteAsPlainText:")), to: nil, from: nil) }
+                .keyboardShortcut("v", modifiers: [.command, .shift])
+        }
         CommandGroup(before: .sidebar) {
             Button("Toggle Sidebar") { model.run(.sidebar) }.keyboardShortcut("\\")
             Menu("Appearance") {

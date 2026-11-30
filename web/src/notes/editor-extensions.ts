@@ -6,6 +6,7 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import type { AnyExtension } from '@tiptap/core';
 import { MeetingBlockNode } from './meeting-node.ts';
 import { ToggleNode } from './toggle-node.ts';
+import { PlainPaste } from './plain-paste.ts';
 
 export const blocks = ['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem', 'blockquote', 'codeBlock', 'horizontalRule', 'toggle'];
 export const safeLink = (url: string) =>
@@ -53,6 +54,7 @@ export function buildExtensions(newID: () => string = () => crypto.randomUUID(),
     Cell,
     meetingBlock,
     ToggleNode,
+    PlainPaste,
     UniqueID.configure({ types: blocks, generateID: newID }),
   ];
 }
