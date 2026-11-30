@@ -27,3 +27,11 @@
   .notes-workspace .block-gutter button, .notes-workspace .block-gutter .menu-trigger { min-width: 44px; min-height: 44px; opacity: .8; }
   .block-gutter { height: 44px; }
 }
+/* Toggle block (schema v4): ▸ button, first paragraph always shown, the rest folds (review, 30 Nov 2026). */
+.note-toggle { position: relative; margin: 4px 0; padding-left: 24px; }
+.notes-workspace .note-toggle-button, .note-toggle-button { position: absolute; left: 0; top: 2px; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--secondary); font-size: 15px; line-height: 22px; cursor: pointer; transition: transform .12s ease; }
+.note-toggle-button:hover { background: var(--selection); color: var(--text); }
+.note-toggle.is-open > .note-toggle-button { transform: rotate(90deg); }
+.note-toggle:not(.is-open) > .note-toggle-content > :not(:first-child) { display: none; }
+.note-toggle > .note-toggle-content > :first-child { font-weight: 600; }
+@media (pointer: coarse) { .note-toggle-button { width: 32px; height: 32px; line-height: 32px; left: -6px; top: -3px; } }

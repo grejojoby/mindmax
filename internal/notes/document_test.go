@@ -62,3 +62,27 @@ func TestDocumentLimitsAndAttributes(t *testing.T) {
 		}
 	}
 }
+
+// Toggle blocks (schema version 4): the first child is the title paragraph; any blocks may follow.
+func TestToggleBlock(t *testing.T) {
+	p := func(n int) string {
+		return fmt.Sprintf(`{"type":"paragraph","attrs":{"id":"00000000-0000-4000-8000-%012d"}}`, n)
+	}
+	toggle := func(n int, kids ...string) string {
+		return fmt.Sprintf(`{"type":"toggle","attrs":{"id":"00000000-0000-4000-8000-%012d"},"content":[%s]}`, n, strings.Join(kids, ","))
+	}
+	ok := `{"type":"doc","content":[` + toggle(1, p(2), `{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","content":[`+p(3)+`]}]}]}`, toggle(4, p(5))) + `]}`
+	if v, err := documentSchema(json.RawMessage(ok)); err != nil || v != 4 {
+		t.Fatalf("toggle with a table and a nested toggle: %d %v", v, err)
+	}
+	for name, doc := range map[string]string{
+		"empty":           `{"type":"doc","content":[` + toggle(1) + `]}`,
+		"title not first": `{"type":"doc","content":[` + toggle(1, `{"type":"horizontalRule","attrs":{"id":"00000000-0000-4000-8000-000000000009"}}`, p(2)) + `]}`,
+		"inline child":    `{"type":"doc","content":[` + toggle(1, `{"type":"text","text":"x"}`) + `]}`,
+		"no id":           `{"type":"doc","content":[{"type":"toggle","content":[` + p(2) + `]}]}`,
+	} {
+		if _, err := documentSchema(json.RawMessage(doc)); err == nil {
+			t.Fatalf("%s: accepted", name)
+		}
+	}
+}

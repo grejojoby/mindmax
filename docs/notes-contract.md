@@ -149,3 +149,11 @@ those before saving so notes that do not use them are stored exactly as before.
 is escaped like other text). Plain text writes the same ` (owner: …, due: …)` suffix. JSON
 export keeps the attributes. Shared fixtures `internal/notes/testdata/task-*.json` are
 validated by both the Go validator and the web validators.
+
+## Toggle blocks (schema version 4, 30 November 2026)
+
+`{"type":"toggle","attrs":{"id":UUID},"content":[paragraph, block*]}`: the first paragraph is the always-visible
+title and the blocks after it fold away. Any block may be inside, including tables and other toggles; it may sit
+wherever a block may (document, quote, list item, task item, toggle). A document containing one is version 4
+(migration 0035 allows it). Whether a toggle is open is per view and never saved. Exports write the title line and
+then the contents. Insert with `/toggle`. Meeting minutes put the raw transcript in one.

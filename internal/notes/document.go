@@ -50,6 +50,7 @@ type documentMark struct {
 // Schema versions: 1 is the original node set. 2 adds table nodes and meetingBlock.
 // 3 adds the optional taskItem owner and due attributes (a null or absent value does
 // not need version 3).
+// 4 adds the toggle block (its first paragraph is the title; the rest folds away).
 // A document's version is derived from its content and must be stated exactly, so a
 // client that only knows version 1 refuses to open (and therefore cannot rewrite
 // without) tables or meeting blocks, instead of silently dropping them.
@@ -95,7 +96,7 @@ func documentSchema(raw json.RawMessage) (int, error) {
 			if n.Type != "doc" {
 				return false
 			}
-		case "doc", "blockquote", "listItem", "taskItem":
+		case "doc", "blockquote", "listItem", "taskItem", "toggle":
 			if inline || n.Type == "doc" || n.Type == "listItem" || n.Type == "taskItem" {
 				return false
 			}
@@ -148,7 +149,7 @@ func documentSchema(raw json.RawMessage) (int, error) {
 			if len(n.Attrs) > 0 || len(n.Content) > 0 || n.Text != nil {
 				return false
 			}
-		case "paragraph", "heading", "blockquote", "listItem", "bulletList", "orderedList", "codeBlock", "horizontalRule", "taskList", "taskItem":
+		case "paragraph", "heading", "blockquote", "listItem", "bulletList", "orderedList", "codeBlock", "horizontalRule", "taskList", "taskItem", "toggle":
 			allowed["id"] = true
 			var id string
 			if json.Unmarshal(n.Attrs["id"], &id) != nil || !validUUID(id) || ids[strings.ToLower(id)] {
@@ -215,6 +216,13 @@ func documentSchema(raw json.RawMessage) (int, error) {
 			}
 			if (n.Type == "listItem" || n.Type == "taskItem") && n.Content[0].Type != "paragraph" {
 				return false
+			}
+			// A toggle (schema version 4): its first paragraph is the always-visible title, the rest folds away.
+			if n.Type == "toggle" {
+				if len(n.Content) == 0 || n.Content[0].Type != "paragraph" {
+					return false
+				}
+				version = max(version, 4)
 			}
 		case "table", "tableRow":
 			if n.Text != nil || len(n.Attrs) > 0 || len(n.Content) == 0 {

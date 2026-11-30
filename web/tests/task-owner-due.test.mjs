@@ -116,3 +116,14 @@ test('saved content drops the link title TipTap adds, which the note schema does
   assert.doesNotThrow(() => validateRecord(record(JSON.parse(JSON.stringify(saved)))));
   editor.destroy();
 });
+
+test('a toggle block needs schema version 4, also with tables or task owners inside', async () => {
+  const { schemaVersionFor, isSchemaVersion } = await import('../src/notes/schema-version.ts');
+  const p = id => ({ type: 'paragraph', attrs: { id } });
+  const toggle = { type: 'toggle', attrs: { id: '00000000-0000-4000-8000-0000000000a1' }, content: [p('00000000-0000-4000-8000-0000000000a2'), p('00000000-0000-4000-8000-0000000000a3')] };
+  assert.equal(schemaVersionFor({ type: 'doc', content: [toggle] }), 4);
+  assert.equal(schemaVersionFor({ type: 'doc', content: [{ type: 'taskList', content: [{ type: 'taskItem', attrs: { owner: 'Asha', checked: false }, content: [p('00000000-0000-4000-8000-0000000000a4')] }] }, toggle] }), 4);
+  assert.equal(schemaVersionFor({ type: 'doc', content: [{ type: 'table', content: [] }, { type: 'taskList', content: [{ type: 'taskItem', attrs: { owner: 'Asha', checked: false }, content: [] }] }] }), 3);
+  assert.ok(isSchemaVersion(4));
+  assert.ok(!isSchemaVersion(5));
+});

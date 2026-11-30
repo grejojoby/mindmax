@@ -182,6 +182,13 @@ type Conclusion struct {
 	Condition *string `json:"condition,omitempty"`
 	Replaces  *string `json:"replaces,omitempty"`
 }
+// SpeakerSummary is what one participant said, raised or agreed to. Inferred is true when the transcript had no
+// speaker labels and the model told participants apart from the conversation itself (review, 30 November 2026).
+type SpeakerSummary struct {
+	Speaker  string         `json:"speaker"`
+	Inferred bool           `json:"inferred"`
+	Points   []SummaryPoint `json:"points"`
+}
 type Minutes struct {
 	Provider    string         `json:"provider"`
 	Language    string         `json:"language"`
@@ -189,20 +196,35 @@ type Minutes struct {
 	Summary     []SummaryPoint `json:"summary"`
 	ActionItems []ActionItem   `json:"actionItems"`
 	Conclusions []Conclusion   `json:"conclusions"`
+	// Glance is 2-4 very short lines read in seconds; Speakers is the per-participant summary. Both are optional, so
+	// minutes written before 30 November 2026 (and by the Mac's own engines) stay valid.
+	Glance   []SummaryPoint   `json:"glance,omitempty"`
+	Speakers []SpeakerSummary `json:"speakers,omitempty"`
 }
+
+const (
+	maxGlance          = 4
+	maxSpeakers        = 12
+	maxSpeakerPoints   = 12
+	maxSpeakerNameRune = 80
+)
 
 var (
 	errBadOutput = errors.New("minutes output was not valid JSON")
 	errEvidence  = errors.New("minutes output cited missing or unknown transcript segments")
 )
 
-const minutesSchema = `{"summary":[{"text":"","evidence":["s0001"]}],
+const minutesSchema = `{"glance":[{"text":"","evidence":["s0001"]}],
+ "summary":[{"text":"","evidence":["s0001"]}],
+ "speakers":[{"speaker":"","inferred":true,"points":[{"text":"","evidence":["s0001"]}]}],
  "actionItems":[{"task":"","owner":null,"deadline":null,"review":null,"evidence":["s0001"]}],
  "conclusions":[{"kind":"decision|conditional|rejected|proposal|open","text":"","condition":null,"replaces":null,"evidence":["s0001"]}]}`
 
 const minutesSystem = "You write meeting minutes from a transcript. Write all output text in %s, keeping names, numbers and negations exact. Only state what the transcript says.%s Every item must cite the transcript segment ids it relies on, such as s0003. " +
 	"Never invent an owner or deadline. Action items are only commitments someone accepted; a request, suggestion or hypothetical is not one unless someone agreed to it. The owner is the person who committed, who may not be the speaker; leave owner null unless the transcript makes it clear. Give deadline as YYYY-MM-DD only when the transcript fixes the date unambiguously; otherwise give the words used, such as \"next Friday\", or null. Set review to a short reason whenever the owner, the deadline or the commitment itself is uncertain; otherwise null. " +
-	"Conclusions: an agreed outcome is kind \"decision\"; an agreement that depends on something is \"conditional\", with the dependency in condition; an option that was explicitly turned down is \"rejected\"; a proposal that was neither accepted nor rejected is \"proposal\"; anything unresolved is \"open\". When a later outcome changes or reverses an earlier one, give only the later outcome, describe the earlier one in replaces, and cite both. If the meeting reached no decision, add an \"open\" conclusion that says so. Reply with one JSON object and nothing else."
+	"Conclusions: an agreed outcome is kind \"decision\"; an agreement that depends on something is \"conditional\", with the dependency in condition; an option that was explicitly turned down is \"rejected\"; a proposal that was neither accepted nor rejected is \"proposal\"; anything unresolved is \"open\". When a later outcome changes or reverses an earlier one, give only the later outcome, describe the earlier one in replaces, and cite both. If the meeting reached no decision, add an \"open\" conclusion that says so. " +
+	"glance is 2 to 4 very short lines someone can read in five seconds: the main outcomes and what happens next. " +
+	"speakers lists each participant with short points on what they said, raised, proposed or agreed to. Never invent a participant. Reply with one JSON object and nothing else."
 
 // meetingDateNote tells the model when the meeting happened so it can resolve relative dates.
 const meetingDateNote = " The meeting took place on %s; use it to resolve relative dates."
@@ -212,19 +234,21 @@ var ConclusionKinds = map[string]bool{"decision": true, "conditional": true, "re
 
 // mergeSystem merges per-window minutes of a long meeting (P4.5). Later decisions replace earlier ones; evidence IDs
 // may only come from the parts.
-const mergeSystem = "You merge meeting minutes that were written separately for consecutive parts of one meeting, given in order. Write all output text in %s, keeping names, numbers and negations exact. Combine items that say the same thing into one item that keeps all of their evidence ids. When a later part changes, reverses or decides something that an earlier part proposed or decided, keep only the later outcome and say what changed. Keep anything still unresolved as kind \"open\". Keep each item's owner, deadline, review, condition and replaces. Do not add facts, owners or deadlines that are not in the parts. Use only evidence ids that appear in the parts. Reply with one JSON object and nothing else."
+const mergeSystem = "You merge meeting minutes that were written separately for consecutive parts of one meeting, given in order. Write all output text in %s, keeping names, numbers and negations exact. Combine items that say the same thing into one item that keeps all of their evidence ids. When a later part changes, reverses or decides something that an earlier part proposed or decided, keep only the later outcome and say what changed. Keep anything still unresolved as kind \"open\". Keep each item's owner, deadline, review, condition and replaces. Rewrite glance as 2 to 4 short lines for the whole meeting. Combine speakers that are clearly the same participant across parts, keeping their points and evidence; inferred names in different parts may refer to different people, so keep them apart unless the conversation shows they are the same, and keep inferred true for any inferred participant. Do not add facts, owners or deadlines that are not in the parts. Use only evidence ids that appear in the parts. Reply with one JSON object and nothing else."
 
 // mergeMessages builds the merge request: the schema, then the parts as JSON in meeting order.
 func mergeMessages(language string, parts []Minutes) (system, user string) {
 	type part struct {
-		Part        int            `json:"part"`
-		Summary     []SummaryPoint `json:"summary"`
-		ActionItems []ActionItem   `json:"actionItems"`
-		Conclusions []Conclusion   `json:"conclusions"`
+		Part        int              `json:"part"`
+		Glance      []SummaryPoint   `json:"glance,omitempty"`
+		Summary     []SummaryPoint   `json:"summary"`
+		Speakers    []SpeakerSummary `json:"speakers,omitempty"`
+		ActionItems []ActionItem     `json:"actionItems"`
+		Conclusions []Conclusion     `json:"conclusions"`
 	}
 	list := make([]part, len(parts))
 	for i, m := range parts {
-		list[i] = part{i + 1, m.Summary, m.ActionItems, m.Conclusions}
+		list[i] = part{i + 1, m.Glance, m.Summary, m.Speakers, m.ActionItems, m.Conclusions}
 	}
 	b, _ := json.Marshal(list)
 	return fmt.Sprintf(mergeSystem, OutputLanguages[language]), minutesSchema + "\n\nParts:\n" + string(b)
@@ -273,7 +297,10 @@ func transcriptLength(segments []Segment) int {
 
 // speakerNote is added to the system message when the transcript has speaker labels: they are anonymous, so they
 // must not become owners.
-const speakerNote = " Lines may start with an anonymous speaker label such as \"Speaker 1\"; never use such a label as an owner's name."
+const speakerNote = " Lines may start with an anonymous speaker label such as \"Speaker 1\"; never use such a label as an owner's name. In speakers, use exactly these labels and set inferred to false."
+
+// inferSpeakersNote is added when the transcript has no labels: participants must be told apart from the text.
+const inferSpeakersNote = " The transcript does not say who is talking. For speakers, tell participants apart from the conversation itself (turn-taking, questions and answers, names people use for each other), call each one by a name the transcript uses for them or else Speaker A, Speaker B and so on, and set inferred to true; leave speakers empty if you cannot tell people apart."
 
 // minutesMessages builds the minutes request. meetingDate (for example "Thursday 26 November 2026, time zone
 // Asia/Kolkata") is optional.
@@ -283,11 +310,14 @@ func minutesMessages(language string, segments []Segment, meetingDate string) (s
 		date = fmt.Sprintf(meetingDateNote, meetingDate)
 	}
 	system = fmt.Sprintf(minutesSystem, OutputLanguages[language], date)
+	labelled := false
 	for _, s := range segments {
-		if s.Speaker != "" {
-			system += speakerNote
-			break
-		}
+		labelled = labelled || s.Speaker != ""
+	}
+	if labelled {
+		system += speakerNote
+	} else {
+		system += inferSpeakersNote
 	}
 	return system, minutesSchema + "\n\nTranscript:\n" + transcriptLines(segments)
 }
@@ -352,6 +382,37 @@ func validateMinutes(m *Minutes, segments []Segment) error {
 	for _, p := range m.Summary {
 		if err := check(p.Text, p.Evidence); err != nil {
 			return err
+		}
+	}
+	if len(m.Glance) > maxGlance {
+		m.Glance = m.Glance[:maxGlance]
+	}
+	for _, p := range m.Glance {
+		if err := check(p.Text, p.Evidence); err != nil {
+			return err
+		}
+	}
+	// Speaker labels in the transcript are the only facts about who spoke. Anything else is inferred.
+	labels := map[string]bool{}
+	for _, s := range segments {
+		if s.Speaker != "" {
+			labels[s.Speaker] = true
+		}
+	}
+	if len(m.Speakers) > maxSpeakers {
+		return errBadOutput
+	}
+	for i := range m.Speakers {
+		sp := &m.Speakers[i]
+		sp.Speaker = strings.TrimSpace(sp.Speaker)
+		if sp.Speaker == "" || utf8.RuneCountInString(sp.Speaker) > maxSpeakerNameRune || len(sp.Points) == 0 || len(sp.Points) > maxSpeakerPoints {
+			return errBadOutput
+		}
+		sp.Inferred = !labels[sp.Speaker]
+		for _, p := range sp.Points {
+			if err := check(p.Text, p.Evidence); err != nil {
+				return err
+			}
 		}
 	}
 	for i := range m.ActionItems {

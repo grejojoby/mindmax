@@ -122,7 +122,7 @@ func TestMinutesMessagesFollowContract(t *testing.T) {
 			t.Errorf("system prompt lacks %q", want)
 		}
 	}
-	if !strings.HasPrefix(user, `{"summary":[{"text":"","evidence":["s0001"]}],`) || !strings.HasSuffix(user, "Transcript:\n[s0001] Ship Friday.\n[s0002] Asha owns it.\n") {
+	if !strings.HasPrefix(user, `{"glance":[{"text":"","evidence":["s0001"]}],`) || !strings.HasSuffix(user, "Transcript:\n[s0001] Ship Friday.\n[s0002] Asha owns it.\n") {
 		t.Fatalf("user message: %q", user)
 	}
 }

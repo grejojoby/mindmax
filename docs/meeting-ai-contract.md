@@ -354,3 +354,16 @@ of at most 25 seconds (Sarvam's own REST API takes about 30 seconds per request;
 response is text only: no speaker labels and estimated times. Speaker labels still need the Sarvam provider with a
 Sarvam key. FastRouter's docs (read 30 November 2026) list no Sarvam chat model, so the minutes use the summary
 model as before; not yet run against a live FastRouter account.
+
+## At a glance, by speaker, folded transcript (30 November 2026)
+
+Minutes JSON gains two optional fields: `glance` (2 to 4 short lines, each with evidence; more are cut to 4) and
+`speakers` (`[{speaker, inferred, points:[{text, evidence}]}]`, at most 12 speakers of at most 12 points). When the
+transcript has speaker labels the prompt asks for exactly those labels; otherwise it asks the model to tell
+participants apart from the conversation and name them by a name the transcript uses or Speaker A, B….
+`inferred` is set by the server, never trusted from the model: true unless the name is a transcript label. Long
+meetings merge both fields. The minutes note now reads: title, facts, At a glance, Summary, By speaker (a heading
+per speaker, "(inferred)" when inferred, with a short caution), Action items, Conclusions, then the transcript
+table inside a toggle titled "Transcript · N lines". Minutes written before this keep their layout until
+regenerated. The Mac app's own minutes engines (Apple, FastRouter from the Mac) do not produce `glance` or
+`speakers` yet (see parity); the server's provider does.

@@ -24,8 +24,9 @@ func TestMinutesActionItemsAreTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	schema, err := notes.ValidateDocument(raw)
-	if err != nil || schema != 3 {
-		t.Fatalf("a note with owner/due is schema 3 and valid: %d %v", schema, err)
+	// Version 4: the transcript folds away in a toggle (owner/due alone would be 3).
+	if err != nil || schema != 4 {
+		t.Fatalf("a minutes note with a transcript toggle is schema 4 and valid: %d %v", schema, err)
 	}
 	if err := notes.ValidateContent(title, schema, raw); err != nil {
 		t.Fatal(err)
@@ -66,5 +67,46 @@ func TestMinutesActionItemsAreTasks(t *testing.T) {
 	}
 	if !strings.Contains(body, "Sam") || items[2]["owner"] != nil {
 		t.Errorf("an owner with control characters must not become an attribute: %v", items[2])
+	}
+}
+
+// At a glance, per-speaker points and a folded transcript (review, 30 November 2026).
+func TestGlanceSpeakersAndTranscriptToggle(t *testing.T) {
+	segs := []Segment{{ID: "s0001", Text: "Login is out for now."}, {ID: "s0002", Text: "Then we use email links."}}
+	raw := `{"glance":[{"text":"No login yet","evidence":["s0001"]},{"text":"a","evidence":["s0001"]},{"text":"b","evidence":["s0001"]},{"text":"c","evidence":["s0001"]},{"text":"d","evidence":["s0002"]}],
+	 "summary":[{"text":"Login deferred","evidence":["s0001"]}],
+	 "speakers":[{"speaker":"Speaker A","inferred":false,"points":[{"text":"Dropped login","evidence":["s0001"]}]},{"speaker":"Speaker B","inferred":true,"points":[{"text":"Proposed email links","evidence":["s0002"]}]}],
+	 "actionItems":[],"conclusions":[{"kind":"open","text":"Nothing final","evidence":["s0002"]}]}`
+	m, err := parseMinutes(raw, segs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Glance) != maxGlance || !m.Speakers[0].Inferred || !m.Speakers[1].Inferred {
+		t.Fatalf("glance is capped and unlabelled speakers are inferred: %+v", m)
+	}
+	labelled := []Segment{{ID: "s0001", Text: "Login is out.", Speaker: "Speaker 1"}}
+	m2, err := parseMinutes(`{"summary":[],"speakers":[{"speaker":"Speaker 1","inferred":true,"points":[{"text":"x","evidence":["s0001"]}]}],"actionItems":[],"conclusions":[]}`, labelled)
+	if err != nil || m2.Speakers[0].Inferred {
+		t.Fatalf("a transcript label is not inferred: %+v %v", m2, err)
+	}
+	if _, err := parseMinutes(`{"summary":[],"speakers":[{"speaker":"Ghost","points":[{"text":"x","evidence":["s0009"]}]}],"actionItems":[],"conclusions":[]}`, segs); err == nil {
+		t.Fatal("a speaker point must cite existing lines")
+	}
+	m.Language = "en"
+	_, note, err := buildMinutesNote(noteMeta{Title: "Plan", Created: time.Unix(0, 0)}, Transcript{Timing: "estimated", Segments: segs}, &m, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(note)
+	for _, want := range []string{`"At a glance"`, `"By speaker"`, `"Speaker A (inferred)"`, `"type":"toggle"`, `"Transcript · 2 lines"`} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("note lacks %s: %s", want, s)
+		}
+	}
+	if v, err := notes.ValidateDocument(note); err != nil || v != 4 {
+		t.Fatalf("note: %d %v", v, err)
+	}
+	if strings.Index(s, `"At a glance"`) > strings.Index(s, `"Summary"`) || strings.Index(s, `"type":"toggle"`) < strings.Index(s, `"Conclusions"`) {
+		t.Fatal("order: At a glance, Summary ... Conclusions, then the folded transcript")
 	}
 }

@@ -64,7 +64,7 @@ const nodeAttrs: Record<string, string[]> = {
   doc: [], text: [], hardBreak: [], paragraph: ['id'], heading: ['id', 'level'],
   blockquote: ['id'], listItem: ['id'], bulletList: ['id'], orderedList: ['id', 'start', 'type'],
   codeBlock: ['id', 'language'], horizontalRule: ['id'], taskList: ['id'], taskItem: ['id', 'checked', 'owner', 'due'],
-  table: [], tableRow: [], tableHeader: ['colspan', 'rowspan', 'colwidth'], tableCell: ['colspan', 'rowspan', 'colwidth'], meetingBlock: ['meetingId'],
+  table: [], tableRow: [], tableHeader: ['colspan', 'rowspan', 'colwidth'], tableCell: ['colspan', 'rowspan', 'colwidth'], meetingBlock: ['meetingId'], toggle: ['id'],
 };
 const MAX_NODES = 200000, MAX_TABLE_COLUMNS = 8, MAX_TABLE_ROWS = 5000, MAX_TABLES = 20;
 const editorMarks = new Set(['bold', 'italic', 'strike', 'code', 'link']);
@@ -81,7 +81,7 @@ function content(value: unknown) {
     const type = node.type;
     const inline = type === 'text' || type === 'hardBreak';
     if ((parent === '' && type !== 'doc') ||
-        (['doc', 'blockquote', 'listItem', 'taskItem'].includes(parent) && (inline || ['doc', 'listItem', 'taskItem'].includes(type))) ||
+        (['doc', 'blockquote', 'listItem', 'taskItem', 'toggle'].includes(parent) && (inline || ['doc', 'listItem', 'taskItem'].includes(type))) ||
         (['paragraph', 'heading'].includes(parent) && !inline) ||
         (parent === 'codeBlock' && type !== 'text') ||
         (['bulletList', 'orderedList'].includes(parent) && type !== 'listItem') ||
@@ -123,6 +123,7 @@ function content(value: unknown) {
       }
     }
     if ((type === 'tableHeader' || type === 'tableCell') && !(Array.isArray(node.content) && node.content.length)) throw invalid();
+    if (type === 'toggle' && !(Array.isArray(node.content) && node.content.length && object(node.content[0]) && node.content[0].type === 'paragraph')) throw invalid();
     if (node.content !== undefined && !Array.isArray(node.content)) throw invalid();
     const children = (node.content ?? []) as unknown[];
     if (type === 'text') {

@@ -48,6 +48,19 @@ func paragraphNode(text string) map[string]any {
 func headingNode(level int, text string) map[string]any {
 	return map[string]any{"type": "heading", "attrs": map[string]any{"id": notes.NewID(), "level": level}, "content": []any{map[string]any{"type": "text", "text": clean(text)}}}
 }
+func bulletList(lines []string) map[string]any {
+	items := []any{}
+	for _, l := range lines {
+		items = append(items, map[string]any{"type": "listItem", "attrs": map[string]any{"id": notes.NewID()}, "content": []any{paragraphNode(l)}})
+	}
+	return map[string]any{"type": "bulletList", "attrs": map[string]any{"id": notes.NewID()}, "content": items}
+}
+
+// toggleNode folds blocks away under a title paragraph (note schema version 4).
+func toggleNode(title string, blocks ...any) map[string]any {
+	return map[string]any{"type": "toggle", "attrs": map[string]any{"id": notes.NewID()}, "content": append([]any{paragraphNode(title)}, blocks...)}
+}
+
 func tableNode(header []string, rows [][]string) map[string]any {
 	cell := func(kind, text string) map[string]any {
 		return map[string]any{"type": kind, "attrs": map[string]any{"colspan": 1, "rowspan": 1, "colwidth": nil}, "content": []any{paragraphNode(text)}}
@@ -186,6 +199,13 @@ func buildMinutesNote(meta noteMeta, t Transcript, m *Minutes, durationSeconds f
 	if m == nil {
 		content = append(content, paragraphNode("Minutes have not been written yet."))
 	} else {
+		if len(m.Glance) > 0 {
+			lines := []string{}
+			for _, p := range m.Glance {
+				lines = append(lines, p.Text)
+			}
+			content = append(content, headingNode(2, "At a glance"), bulletList(lines))
+		}
 		content = append(content, headingNode(2, "Summary"))
 		if len(m.Summary) == 0 {
 			content = append(content, paragraphNode("None found."))
@@ -195,6 +215,27 @@ func buildMinutesNote(meta noteMeta, t Transcript, m *Minutes, durationSeconds f
 				rows = append(rows, []string{fmt.Sprint(i + 1), p.Text, sourceCell(p.Evidence, t)})
 			}
 			content = append(content, tableNode([]string{"#", "Point", "Source"}, rows))
+		}
+		if len(m.Speakers) > 0 {
+			content = append(content, headingNode(2, "By speaker"))
+			inferred := false
+			for _, sp := range m.Speakers {
+				inferred = inferred || sp.Inferred
+			}
+			if inferred {
+				content = append(content, paragraphNode("Speakers marked (inferred) were told apart from the conversation itself, not from voice; check them against the transcript."))
+			}
+			for _, sp := range m.Speakers {
+				name := sp.Speaker
+				if sp.Inferred {
+					name += " (inferred)"
+				}
+				lines := []string{}
+				for _, p := range sp.Points {
+					lines = append(lines, p.Text+" ("+sourceCell(p.Evidence, t)+")")
+				}
+				content = append(content, headingNode(3, name), bulletList(lines))
+			}
 		}
 		content = append(content, headingNode(2, "Action items"))
 		if len(m.ActionItems) == 0 {
@@ -217,9 +258,9 @@ func buildMinutesNote(meta noteMeta, t Transcript, m *Minutes, durationSeconds f
 			content = append(content, tableNode([]string{"Type", "Conclusion", "Source"}, rows))
 		}
 	}
-	content = append(content, headingNode(2, "Transcript"))
+	// The raw transcript folds away under a toggle; the minutes above stay in view (review, 30 November 2026).
 	if len(t.Segments) == 0 {
-		content = append(content, paragraphNode("None found."))
+		content = append(content, headingNode(2, "Transcript"), paragraphNode("None found."))
 	} else {
 		prefix := ""
 		if t.Timing == timingEstimated {
@@ -237,11 +278,13 @@ func buildMinutesNote(meta noteMeta, t Transcript, m *Minutes, durationSeconds f
 				rows = append(rows, []string{prefix + clockText(s.Start), s.Text})
 			}
 		}
+		var table map[string]any
 		if speakers {
-			content = append(content, tableNode([]string{"Time", "Speaker", "Text"}, rows))
+			table = tableNode([]string{"Time", "Speaker", "Text"}, rows)
 		} else {
-			content = append(content, tableNode([]string{"Time", "Text"}, rows))
+			table = tableNode([]string{"Time", "Text"}, rows)
 		}
+		content = append(content, toggleNode(fmt.Sprintf("Transcript · %d lines", len(t.Segments)), table))
 	}
 	raw, err := json.Marshal(map[string]any{"type": "doc", "content": content})
 	return title, raw, err
