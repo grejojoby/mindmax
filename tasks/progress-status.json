@@ -51,7 +51,7 @@
   "P6.1": {"status": "built"},
   "P6.2": {"status": "built", "note": "mindmaxctl linux; checked in a Debian container, VM with systemd owed. Deployed 27 Nov."},
   "P6.3": {"status": "built", "note": "mindmaxctl backup, verify, restore; migrate -check."},
-  "P6.4": {"status": "partial", "note": "320 px and a11y checks done; 8-hour soak running."},
+  "P6.4": {"status": "partial", "note": "320 px and a11y checks done. Soak 27 Nov interrupted by host sleep (252 of 480 min, no drift, failures only at wakes); must rerun on a host that stays awake."},
   "P6.5": {"status": "deferred", "note": "Set aside: stays private, not open source (decision 0008)."},
   "Checkpoint 6": {"status": "todo"},
   "P7.1": {"status": "built", "note": "Deployed 27 Nov; migrated-install walkthrough owed."},
