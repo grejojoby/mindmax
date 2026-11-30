@@ -127,3 +127,23 @@ there is no new server route. Home's card rows are now an even grid.
 The project page also lists the project's open tasks (from its notes and sub-notes, dated ones first, tick to
 complete) and its recent meetings (those among the workspace's 20 most recent whose note is in the project), using
 the note map, tasks and meetings APIs; no new route.
+
+## Nested projects (30 November 2026, migration 0037)
+
+Design and rules: [storyboard](design/nested-projects-storyboard.md). Projects carry `parentId` (null at the top).
+`POST /api/v1/projects` accepts `parentId`; `PATCH /api/v1/projects/{id}` accepts `parentId` (an ID or null) to
+move a project with its branch. The server refuses an unknown, archived or other-owner parent (404/409), a move into
+the project's own branch (409) and nesting deeper than 6 levels (409). Two SQL functions,
+`mindmax_project_branch(id)` and `mindmax_project_lineage(id)`, implement the rules:
+
+1. Read-only project grants cover the branch (shared views, Can read, Ask AI and agent reads through a grant). Move
+   and assign previews count grants on the target and every parent; a project's own grant list stays its own.
+2. Project-scoped search (keyword, meaning, Ask AI) covers the branch.
+3. Archiving or restoring a parent does the same to its branch.
+4. `POST .../delete` on a project with sub-projects needs `subprojects`: `lift` (they move to its parent) or
+   `delete` (the branch, deepest first, each with the same `contents` choice); otherwise 409 `has_subprojects`.
+   The answer adds `projects`, the number deleted.
+
+Note counts, a project's sidebar section and its page list its own notes; sub-projects appear as nested sections and
+cards. Not covered: creating sub-projects offline (offline creation stays top-level) and project archives, which
+still export one project at a time.

@@ -93,7 +93,7 @@ func addGrants(ctx context.Context, q Querier, owner, workspace string, project 
 	if project == nil {
 		return nil
 	}
-	people, err := GrantRecipients(ctx, q, owner, workspace, *project)
+	people, err := EffectiveRecipients(ctx, q, owner, workspace, *project)
 	for _, g := range people {
 		into[g.ID] = g.Name
 	}

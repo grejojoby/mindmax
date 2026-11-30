@@ -501,4 +501,100 @@ func TestProjectsIntegration(t *testing.T) {
 	if got := strings.Join(names(), ","); got != "Zeta,Apex,Mid" {
 		t.Fatalf("another account cannot reorder these projects: %s", got)
 	}
+
+	// Nested projects (30 November 2026): placement rules, shares and archive cover the branch, delete needs a choice.
+	mk := func(name string, parent *string) string {
+		t.Helper()
+		id := notes.NewID()
+		body := `{"id":"` + id + `","name":"` + name + `"`
+		if parent != nil {
+			body += `,"parentId":"` + *parent + `"`
+		}
+		var pr Project
+		if code := call(0, "POST", "/api/v1/projects", body+`}`, &pr); code != 200 || (parent != nil && (pr.ParentID == nil || *pr.ParentID != *parent)) {
+			t.Fatalf("create %s: %d %+v", name, code, pr)
+		}
+		return id
+	}
+	get := func(id string) Project {
+		var out struct {
+			Projects []Project `json:"projects"`
+		}
+		call(0, "GET", "/api/v1/projects", "", &out)
+		for _, pr := range out.Projects {
+			if pr.ID == id {
+				return pr
+			}
+		}
+		t.Fatalf("project %s missing", id)
+		return Project{}
+	}
+	root := mk("Root", nil)
+	mid := mk("Mid", &root)
+	leaf := mk("Leaf", &mid)
+	if code := call(0, "PATCH", "/api/v1/projects/"+root, `{"expectedRevision":1,"parentId":"`+leaf+`"}`, nil); code != 409 {
+		t.Fatalf("a project cannot move under its own descendant: %d", code)
+	}
+	chain := leaf
+	for i := 0; i < 3; i++ {
+		chain = mk(fmt.Sprintf("Deep%d", i), &chain)
+	}
+	if code := call(0, "POST", "/api/v1/projects", `{"id":"`+notes.NewID()+`","name":"TooDeep","parentId":"`+chain+`"}`, nil); code != 409 {
+		t.Fatalf("seven levels are refused: %d", code)
+	}
+	if code := call(1, "POST", "/api/v1/projects", `{"id":"`+notes.NewID()+`","name":"Theirs","parentId":"`+root+`"}`, nil); code != 404 {
+		t.Fatalf("another account cannot nest under this project: %d", code)
+	}
+	// Rule 1: a grant on Root reaches a note in Leaf; the note's move preview counts it.
+	inLeaf := newNote(0, "", "Leaf note")
+	call(0, "POST", "/api/v1/projects/assign", `{"noteId":"`+inLeaf+`","projectId":"`+leaf+`"}`, nil)
+	if code := call(0, "POST", "/api/v1/projects/"+root+"/shares", `{"recipientId":"user1"}`, nil); code != 200 {
+		t.Fatalf("grant on root: %d", code)
+	}
+	var change struct {
+		Lost []string `json:"lost"`
+	}
+	if code := call(0, "GET", "/api/v1/projects/assign-preview?noteId="+inLeaf, "", &change); code != 200 || len(change.Lost) != 1 {
+		t.Fatalf("leaving Leaf loses the Root grant's reader: %d %+v", code, change)
+	}
+	var reaches bool
+	_ = pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.id=$1 AND n.project_id IN (SELECT public.mindmax_project_branch($2::uuid)))`, inLeaf, root).Scan(&reaches)
+	if !reaches {
+		t.Fatal("Root's branch must include Leaf's notes")
+	}
+	// Rule 3: archiving Mid archives Leaf; restoring Mid restores it.
+	m := get(mid)
+	if code := call(0, "PATCH", "/api/v1/projects/"+mid, fmt.Sprintf(`{"expectedRevision":%d,"archived":true}`, m.Revision), nil); code != 200 || !get(leaf).Archived || get(root).Archived {
+		t.Fatalf("archive branch: %d leaf=%v root=%v", code, get(leaf).Archived, get(root).Archived)
+	}
+	m = get(mid)
+	if code := call(0, "PATCH", "/api/v1/projects/"+mid, fmt.Sprintf(`{"expectedRevision":%d,"archived":false}`, m.Revision), nil); code != 200 || get(leaf).Archived {
+		t.Fatalf("restore branch: %d", code)
+	}
+	// Rule 4: deleting Mid needs a choice; "lift" moves Leaf up to Root.
+	m = get(mid)
+	if code := call(0, "POST", "/api/v1/projects/"+mid+"/delete", fmt.Sprintf(`{"expectedRevision":%d,"contents":"unassign"}`, m.Revision), nil); code != 409 {
+		t.Fatalf("delete without a sub-project choice: %d", code)
+	}
+	if code := call(0, "POST", "/api/v1/projects/"+mid+"/delete", fmt.Sprintf(`{"expectedRevision":%d,"contents":"unassign","subprojects":"lift"}`, m.Revision), nil); code != 200 {
+		t.Fatalf("delete lifting: %d", code)
+	}
+	if l := get(leaf); l.ParentID == nil || *l.ParentID != root {
+		t.Fatalf("Leaf moves up to Root: %+v", l)
+	}
+	// "delete" removes the branch: Root, Leaf and the Deep chain; their notes leave the projects.
+	r := get(root)
+	var gone struct {
+		Projects int `json:"projects"`
+	}
+	if code := call(0, "POST", "/api/v1/projects/"+root+"/delete", fmt.Sprintf(`{"expectedRevision":%d,"contents":"unassign","subprojects":"delete"}`, r.Revision), &gone); code != 200 || gone.Projects != 5 {
+		t.Fatalf("delete branch: %d %+v", code, gone)
+	}
+	var left int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_projects WHERE id = ANY($1::uuid[])`, []string{root, leaf, chain}).Scan(&left)
+	var alive2 bool
+	_ = pool.QueryRow(ctx, `SELECT deleted_at IS NULL AND project_id IS NULL FROM public.mindmax_notes WHERE id=$1`, inLeaf).Scan(&alive2)
+	if left != 0 || !alive2 {
+		t.Fatalf("branch deleted, notes kept in no project: %d %v", left, alive2)
+	}
 }

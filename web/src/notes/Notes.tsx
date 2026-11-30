@@ -53,7 +53,7 @@ const ProjectsSettings = lazy(() => import("../projects/ProjectsSettings").then(
 import { listProjects, newNoteProject, projectNoteMap, projectQuery, resolveFilter, type Project, type ProjectFilter } from "../projects/api";
 import { readProjectCache, settleIntents, updateProjectCache, type ProjectCache, type ProjectOp } from "../offline/device-store";
 import { applyOp, applyQueue, baseRevision, flush } from "../projects/offline-queue";
-import { accessText, assignPreview, assignProject, createProject, orderProjects, projectError, updateProject } from "../projects/api";
+import { accessText, assignPreview, assignProject, cleanName, createProject, orderProjects, projectError, projectPath, updateProject } from "../projects/api";
 import type { LocalProjects } from "../projects/ProjectsSettings";
 import { NoteProject } from "../projects/NoteProject";
 import "../projects/projects.css";
@@ -1513,7 +1513,19 @@ export function Notes({
             localRecords={device.records} localOnly={remoteBlocked} openLocal={noteID => void openDevice(noteID)} busy={syncBusy || pending || accountLocked} retainedIds={retainedIds} project=""
             collapsedKey={`mindmax.sidebar.${userId}.${workspaceId}`} createTop={editBlocked ? undefined : () => { focusAfterOpen.current = "title"; create(); }}
             createChild={parent => void createChild(parent)} rowAction={(item, action) => void rowAction(item, action)}
-            projects={projectChoices.filter(p => !p.archived).map(p => ({ id: p.id, name: p.name }))}
+            projects={projectChoices.filter(p => !p.archived).map(p => ({ id: p.id, name: p.name, parentId: (p as Project).parentId ?? null }))}
+            newSubProject={remoteBlocked ? undefined : parent => {
+              const name = cleanName(window.prompt("Name of the new sub-project") ?? "");
+              if (!name) return;
+              void createProject(id(), name, parent).then(() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); toasts.show(`Created “${name}”`); },
+                e => setError(projectError(e, "Could not create the sub-project. Try again.")));
+            }}
+            setProjectParent={remoteBlocked ? undefined : (projectId, parent, order) => {
+              const current = projectChoices.find(p => p.id === projectId) as Project | undefined;
+              if (!current) return;
+              void updateProject(current, { parentId: parent }).then(() => order ? orderProjects(order) : undefined)
+                .then(() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }, e => setError(projectError(e, "Could not move the project. Try again.")));
+            }}
             moveToProject={remoteBlocked || editBlocked ? undefined : (noteId, projectId) => void dropOnProject(noteId, projectId)}
             openProject={remoteBlocked ? undefined : openProject}
             reorderProjects={remoteBlocked ? undefined : ids => void orderProjects(ids).then(() => setProjectsRevision(v => v + 1), e => setError(projectError(e, "Could not reorder projects. Try again.")))}
@@ -1692,7 +1704,10 @@ export function Notes({
           )}
           {!note && projectHome && projectChoices.some(p => p.id === projectHome) ? (() => {
             const p = projectChoices.find(x => x.id === projectHome)!;
+            const live = projectChoices.filter(x => !x.archived) as Project[];
             return <ProjectHome project={{ id: p.id, name: p.name, noteCount: Math.max(0, (p as Project).noteCount ?? 0) }} loadNotes={loadProjectNotes} refresh={navigationRevision}
+              path={projectPath(live, p.id)} subprojects={live.filter(x => x.parentId === p.id).map(x => ({ id: x.id, name: x.name, noteCount: x.noteCount, subprojects: live.filter(y => y.parentId === x.id).length }))}
+              openProject={openProject}
               loadTasks={localMode ? undefined : loadProjectTasks} toggleTask={toggleHomeTask} loadMeetings={localMode ? undefined : loadProjectMeetings}
               openNote={id => meetingHost.openNote(id)} back={goHome} canCreate={!editBlocked}
               createNote={() => { focusAfterOpen.current = "title"; create("", p.id); }}
@@ -1702,7 +1717,8 @@ export function Notes({
             <Home user={user} offline={localMode} refresh={navigationRevision} loadRecents={loadRecents} loadTasks={loadHomeTasks} toggleTask={toggleHomeTask}
               loadMeetings={localMode ? undefined : loadHomeMeetings} openNote={id => meetingHost.openNote(id)} createNote={() => { focusAfterOpen.current = "title"; create(); }}
               importNotes={openImport} canCreate={!editBlocked} today={{ label: "Today's note", open: () => void openDay() }}
-              projects={localMode ? [] : projectChoices.filter(p => !p.archived).map(p => ({ id: p.id, name: p.name, noteCount: Math.max(0, (p as Project).noteCount ?? 0) }))} openProject={openProject} />
+              projects={localMode ? [] : (projectChoices.filter(p => !p.archived) as Project[]).filter(p => !p.parentId || !projectChoices.some(x => x.id === p.parentId && !x.archived))
+                .map(p => ({ id: p.id, name: p.name, noteCount: Math.max(0, p.noteCount ?? 0), subprojects: projectChoices.filter(x => !x.archived && (x as Project).parentId === p.id).length }))} openProject={openProject} />
           ) : (
             <>
               {conflict ? (

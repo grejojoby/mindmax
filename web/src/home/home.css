@@ -94,3 +94,7 @@
 .notes-workspace .project-home-back { min-height: 28px; margin: 0 0 8px; padding: 2px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); font-size: 13px; }
 .notes-workspace .project-home-back:hover { background: var(--selection); color: var(--text); filter: none; }
 .notes-workspace .home-project-card { min-height: 84px; }
+.project-home-path { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-bottom: 8px; color: var(--secondary); font-size: 13px; }
+.notes-workspace .project-home-path .project-home-back { margin: 0; }
+.settings-content .pj .pj-inside { flex: 0 1 200px; margin: 0; }
+.settings-content .pj .pj-inside select { max-width: 200px; }

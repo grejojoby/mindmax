@@ -9,7 +9,7 @@ import { toasts } from '../ui/toast.ts';
 import './home.css';
 
 /** A project's own home (review, 30 November 2026): its notes as cards, newest first, with ways to add to it. */
-export function ProjectHome({ project, loadNotes, loadTasks, toggleTask, loadMeetings, openNote, createNote, createMeeting, search, back, canCreate, refresh }: {
+export function ProjectHome({ project, loadNotes, loadTasks, toggleTask, loadMeetings, openNote, createNote, createMeeting, search, back, canCreate, refresh, path = [], subprojects = [], openProject }: {
   project: { id: string; name: string; noteCount: number };
   /** The project's top-level notes (sub-notes stay with their parent). */
   loadNotes: () => Promise<NavigationItem[]>;
@@ -25,6 +25,10 @@ export function ProjectHome({ project, loadNotes, loadTasks, toggleTask, loadMee
   back: () => void;
   canCreate: boolean;
   refresh: number;
+  /** Parent projects, top first (nested projects). */
+  path?: { id: string; name: string }[];
+  subprojects?: { id: string; name: string; noteCount: number; subprojects: number }[];
+  openProject?: (id: string) => void;
 }) {
   const [notes, setNotes] = useState<NavigationItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -47,7 +51,10 @@ export function ProjectHome({ project, loadNotes, loadTasks, toggleTask, loadMee
     return () => { live = false; };
   }, [loadNotes, project.id, refresh]);
   return <div className="home project-home">
-    <button type="button" className="project-home-back" onClick={back}>← Home</button>
+    <nav className="project-home-path" aria-label="Project path">
+      <button type="button" className="project-home-back" onClick={back}>← Home</button>
+      {openProject && path.map(p => <span key={p.id}><span aria-hidden="true"> / </span><button type="button" className="project-home-back" onClick={() => openProject(p.id)}>{p.name}</button></span>)}
+    </nav>
     <h1 className="home-greeting">{project.name}</h1>
     <p className="home-intro">{project.noteCount === 1 ? '1 note' : `${project.noteCount} notes`}</p>
     <div className="home-actions">
@@ -55,6 +62,16 @@ export function ProjectHome({ project, loadNotes, loadTasks, toggleTask, loadMee
       {createMeeting && <button type="button" onClick={createMeeting} disabled={!canCreate}>● New meeting</button>}
       {search && <button type="button" onClick={search}>Search in project</button>}
     </div>
+    {subprojects.length > 0 && openProject && <section className="home-section" aria-labelledby="project-subprojects">
+      <h2 id="project-subprojects">Sub-projects</h2>
+      <ul className="home-cards">
+        {subprojects.map(p => <li key={p.id}><button type="button" className="home-card home-project-card" onClick={() => openProject(p.id)}>
+          <span className="home-card-icon" aria-hidden="true">▦</span>
+          <span className="home-card-title">{p.name}</span>
+          <span className="home-card-meta">{p.noteCount === 1 ? '1 note' : `${p.noteCount} notes`}{p.subprojects ? ` · ${p.subprojects} sub-projects` : ''}</span>
+        </button></li>)}
+      </ul>
+    </section>}
     {open.length > 0 && <section className="home-section" aria-labelledby="project-tasks">
       <h2 id="project-tasks">Open tasks</h2>
       <ul className="home-tasks">

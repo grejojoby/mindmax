@@ -17,7 +17,7 @@ const liveProjectGrant = ` FROM public.mindmax_project_shares s JOIN public.mind
 // ProjectGrantNoteSQL is an EXISTS condition, for other packages, that a live project grant $share for recipient
 // $recipient covers the note aliased n.
 const ProjectGrantNoteSQL = `EXISTS(SELECT 1` + liveProjectGrant + ` AND s.id=%s AND s.recipient_id=%s
-	AND n.project_id=s.project_id AND n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id AND n.deleted_at IS NULL)`
+	AND n.project_id IN (SELECT public.mindmax_project_branch(s.project_id)) AND n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id AND n.deleted_at IS NULL)`
 
 // projectGrant loads a live project grant by id for its recipient as a share.
 func (h *Handler) projectGrant(ctx context.Context, id, recipient string) (share, error) {
@@ -48,7 +48,7 @@ func (h *Handler) sharedProject(w http.ResponseWriter, r *http.Request, p identi
 		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
 		return
 	}
-	rows, err := h.Pool.Query(ctx, `SELECT id::text,title FROM public.mindmax_notes WHERE project_id=$1 AND owner_id=$2 AND workspace_id=$3 AND parent_id IS NULL AND deleted_at IS NULL
+	rows, err := h.Pool.Query(ctx, `SELECT id::text,title FROM public.mindmax_notes WHERE project_id IN (SELECT public.mindmax_project_branch($1::uuid)) AND owner_id=$2 AND workspace_id=$3 AND parent_id IS NULL AND deleted_at IS NULL
 		ORDER BY lower(title),id LIMIT 501`, s.project, s.owner, s.workspace)
 	if err != nil {
 		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
@@ -87,7 +87,7 @@ func (h *Handler) inheritedGrants(ctx context.Context, p identity.Principal, not
 	if err != nil {
 		return nil, err
 	}
-	people, err := GrantRecipients(ctx, h.Pool, p.UserID, p.WorkspaceID, *project)
+	people, err := EffectiveRecipients(ctx, h.Pool, p.UserID, p.WorkspaceID, *project)
 	if err != nil {
 		return nil, err
 	}
@@ -107,11 +107,22 @@ type Grantee struct {
 	CreatedAt string `json:"createdAt"`
 }
 
-// GrantRecipients lists the active people a project is shared with, by name.
+// GrantRecipients lists the active people a project itself is shared with, by name (its own grants, which the owner
+// can revoke here).
 func GrantRecipients(ctx context.Context, q Querier, owner, workspace, project string) ([]Grantee, error) {
-	rows, err := q.Query(ctx, `SELECT g.id::text, r.id, r.name, r.email, to_char(g.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')
-		FROM (SELECT s.id, s.recipient_id, s.created_at`+liveProjectGrant+` AND s.owner_id=$1 AND s.workspace_id=$2 AND s.project_id=$3) g
-		JOIN public.mindmax_users r ON r.id=g.recipient_id AND r.disabled_at IS NULL ORDER BY lower(r.name), r.id`, owner, workspace, project)
+	return recipients(ctx, q, owner, workspace, project, `s.project_id=$3`)
+}
+
+// EffectiveRecipients lists everyone who can read a note in the project: grants on the project and on every project
+// above it, since sharing a parent includes its sub-projects (nested projects, rule 1). One row per person.
+func EffectiveRecipients(ctx context.Context, q Querier, owner, workspace, project string) ([]Grantee, error) {
+	return recipients(ctx, q, owner, workspace, project, `s.project_id IN (SELECT public.mindmax_project_lineage($3::uuid))`)
+}
+
+func recipients(ctx context.Context, q Querier, owner, workspace, project, which string) ([]Grantee, error) {
+	rows, err := q.Query(ctx, `SELECT DISTINCT ON (lower(r.name), r.id) g.id::text, r.id, r.name, r.email, to_char(g.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')
+		FROM (SELECT s.id, s.recipient_id, s.created_at`+liveProjectGrant+` AND s.owner_id=$1 AND s.workspace_id=$2 AND `+which+`) g
+		JOIN public.mindmax_users r ON r.id=g.recipient_id AND r.disabled_at IS NULL ORDER BY lower(r.name), r.id, g.created_at`, owner, workspace, project)
 	if err != nil {
 		return nil, err
 	}

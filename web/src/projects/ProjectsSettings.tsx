@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import "../meetings/meetings.css";
 import "./projects.css";
-import { cleanName, createProject, deletePreview, deleteProject, grantProject, listGrants, listProjects, projectError, revokeGrant, updateProject, type DeletePreview, type Grantee, type Project } from "./api";
+import { cleanName, createProject, deletePreview, deleteProject, grantProject, listGrants, listProjects, projectError, projectTree, revokeGrant, updateProject, type DeletePreview, type Grantee, type Project } from "./api";
 import { sharesApi, type Contact } from "../sharing/api";
 import type { CachedProject } from "../offline/device-store";
 
@@ -23,7 +23,8 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
     [name, setName] = useState(""),
     [busy, setBusy] = useState(false),
     [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null),
-    [deleting, setDeleting] = useState<{ preview: DeletePreview; contents: "" | "unassign" | "trash" } | null>(null),
+    [deleting, setDeleting] = useState<{ preview: DeletePreview; contents: "" | "unassign" | "trash"; subprojects: "" | "lift" | "delete" } | null>(null),
+    [inside, setInside] = useState(""),
     // Sharing a project read-only (storyboard §6).
     [sharing, setSharing] = useState<{ id: string; people: Grantee[]; contacts: Contact[]; person: string } | null>(null),
     [exporting, setExporting] = useState<string | null>(null);
@@ -55,11 +56,13 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
   const list: Project[] | null = offline
     ? (local ? local.projects.map(p => ({ id: p.id, name: p.name, archived: p.archived, revision: p.revision ?? 1, noteCount: -1, createdAt: "", updatedAt: "" })) : null)
     : projects;
-  const active = list?.filter(p => !p.archived) ?? [];
-  const archived = list?.filter(p => p.archived) ?? [];
+  // Nested projects: rows follow the tree, each indented under its parent.
+  const active = projectTree(list?.filter(p => !p.archived) ?? []);
+  const archived = projectTree(list?.filter(p => p.archived) ?? []);
+  const childCount = (id: string) => (list ?? []).filter(p => p.parentId === id).length;
   const change = (p: Project, c: { name?: string; archived?: boolean }) => queued ? local!.update(p.id, c) : updateProject(p, c).then(() => {});
-  const row = (p: Project) => (
-    <li key={p.id} className="pj-row">
+  const row = (p: Project & { depth?: number }) => (
+    <li key={p.id} className="pj-row" style={p.depth ? { paddingLeft: Math.min(p.depth, 5) * 18 } : undefined}>
       {renaming?.id === p.id ? (
         <form className="pj-rename" onSubmit={e => {
           e.preventDefault();
@@ -84,7 +87,7 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
               setSharing({ id: p.id, people, contacts, person: "" });
             })}>Share…</button>}
             <button type="button" className="secondary" disabled={busy || offline} title={offline ? "Needs a connection" : undefined} aria-expanded={exporting === p.id} onClick={() => setExporting(exporting === p.id ? null : p.id)}>Export…</button>
-            <button type="button" className="secondary" disabled={busy || offline} title={offline ? "Needs a connection" : undefined} onClick={() => void run(async () => { setDeleting({ preview: await deletePreview(p.id), contents: "" }); })}>Delete…</button>
+            <button type="button" className="secondary" disabled={busy || offline} title={offline ? "Needs a connection" : undefined} onClick={() => void run(async () => { setDeleting({ preview: await deletePreview(p.id), contents: "", subprojects: "" }); })}>Delete…</button>
           </span>
         </div>
       )}
@@ -129,17 +132,22 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
           <p><strong>Delete “{p.name}”?</strong> It holds {deleting.preview.project.noteCount === 1 ? "1 note" : `${deleting.preview.project.noteCount} notes`}
             {deleting.preview.meetingNotes ? ` (${deleting.preview.meetingNotes} with meetings)` : ""}.</p>
           {deleting.preview.titles.length > 0 && <ul className="pj-titles">{deleting.preview.titles.map((t, i) => <li key={i}>{t || "Untitled"}</li>)}</ul>}
+          {childCount(p.id) > 0 && <fieldset className="mt-fieldset">
+            <legend>What happens to its {childCount(p.id) === 1 ? "sub-project" : `${childCount(p.id)} sub-projects`}</legend>
+            <label className="mt-check"><input type="radio" name={`pj-sub-${p.id}`} checked={deleting.subprojects === "lift"} onChange={() => setDeleting({ ...deleting, subprojects: "lift" })} /> Move them up a level</label>
+            <label className="mt-check"><input type="radio" name={`pj-sub-${p.id}`} checked={deleting.subprojects === "delete"} onChange={() => setDeleting({ ...deleting, subprojects: "delete" })} /> Delete them too (the choice below applies to their notes)</label>
+          </fieldset>}
           <fieldset className="mt-fieldset">
             <legend>What happens to its notes</legend>
             <label className="mt-check"><input type="radio" name={`pj-del-${p.id}`} checked={deleting.contents === "unassign"} onChange={() => setDeleting({ ...deleting, contents: "unassign" })} /> Keep the notes (they move to No project)</label>
             <label className="mt-check"><input type="radio" name={`pj-del-${p.id}`} checked={deleting.contents === "trash"} onChange={() => setDeleting({ ...deleting, contents: "trash" })} /> Move the notes to Trash</label>
           </fieldset>
           <div className="mt-actions">
-            <button type="button" className="primary" disabled={busy || !deleting.contents} onClick={() => {
+            <button type="button" className="primary" disabled={busy || !deleting.contents || (childCount(p.id) > 0 && !deleting.subprojects)} onClick={() => {
               const contents = deleting.contents;
               if (!contents) return;
               void run(async () => {
-                const n = await deleteProject(deleting.preview.project, contents);
+                const n = await deleteProject(deleting.preview.project, contents, deleting.subprojects || undefined);
                 setDeleting(null);
                 return contents === "trash" ? `Deleted “${p.name}”. ${n === 1 ? "1 note" : `${n} notes`} moved to the Trash.` : `Deleted “${p.name}”. Its notes are now in No project.`;
               });
@@ -162,10 +170,15 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
         if (!next) { setError("Give the project a name of up to 200 characters."); return; }
         void run(async () => {
           if (queued) { await local!.create(next); setName(""); return `Created “${next}”. It will sync when you reconnect.`; }
-          await createProject(crypto.randomUUID(), next); setName(""); return `Created “${next}”.`;
+          await createProject(crypto.randomUUID(), next, inside || null); setName(""); return `Created “${next}”.`;
         });
       }}>
         <label><span className="sh-sr">New project</span><input type="text" value={name} maxLength={200} placeholder="Project name" onChange={e => setName(e.target.value)} disabled={offline && !queued} /></label>
+        {!offline && active.length > 0 && <label className="pj-inside"><span className="sh-sr">Inside</span>
+          <select value={inside} onChange={e => setInside(e.target.value)} aria-label="Inside project">
+            <option value="">Top level</option>
+            {active.filter(p => p.depth < 5).map(p => <option key={p.id} value={p.id}>{"\u2003".repeat(p.depth) + "in " + p.name}</option>)}
+          </select></label>}
         <button type="submit" className="primary" disabled={busy || (offline && !queued) || !name.trim()}>Create</button>
       </form>
       {error && <p role="alert">{error}</p>}

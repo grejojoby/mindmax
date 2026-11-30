@@ -9,6 +9,8 @@ export type Project = {
   noteCount: number;
   createdAt: string;
   updatedAt: string;
+  /** The project this one sits in, or null at the top level (nested projects). Absent from older servers. */
+  parentId?: string | null;
 };
 export type DeletePreview = { project: Project; meetingNotes: number; titles: string[] };
 /** The sidebar filter: "" every note, "none" notes in no project, or a project id. */
@@ -19,7 +21,8 @@ export function validProject(value: unknown): value is Project {
   const p = value as Record<string, unknown>;
   return validID(p.id) && typeof p.name === "string" && p.name.length > 0 && Array.from(p.name).length <= 200 &&
     Number.isSafeInteger(p.revision) && (p.revision as number) > 0 && typeof p.archived === "boolean" &&
-    Number.isSafeInteger(p.noteCount) && (p.noteCount as number) >= 0 && typeof p.createdAt === "string" && typeof p.updatedAt === "string";
+    Number.isSafeInteger(p.noteCount) && (p.noteCount as number) >= 0 && typeof p.createdAt === "string" && typeof p.updatedAt === "string" &&
+    (p.parentId === undefined || p.parentId === null || validID(p.parentId));
 }
 
 /** cleanName mirrors the server: trimmed, 1–200 characters, no control characters. */
@@ -71,13 +74,13 @@ export async function listProjects(): Promise<Project[]> {
   return data.projects;
 }
 
-export async function createProject(id: string, name: string): Promise<Project> {
-  const data = await request("/api/v1/projects", json("POST", { id, name }));
+export async function createProject(id: string, name: string, parentId?: string | null): Promise<Project> {
+  const data = await request("/api/v1/projects", json("POST", { id, name, ...(parentId ? { parentId } : {}) }));
   if (!validProject(data) || data.id !== id) throw new Error("Invalid project response");
   return data;
 }
 
-export async function updateProject(project: Project, change: { name?: string; archived?: boolean }): Promise<Project> {
+export async function updateProject(project: Project, change: { name?: string; archived?: boolean; parentId?: string | null }): Promise<Project> {
   const data = await request("/api/v1/projects/" + project.id, json("PATCH", { expectedRevision: project.revision, ...change }));
   if (!validProject(data) || data.id !== project.id) throw new Error("Invalid project response");
   return data;
@@ -90,8 +93,8 @@ export async function deletePreview(id: string): Promise<DeletePreview> {
   return data as DeletePreview;
 }
 
-export async function deleteProject(project: Project, contents: "unassign" | "trash"): Promise<number> {
-  const data = await request("/api/v1/projects/" + project.id + "/delete", json("POST", { expectedRevision: project.revision, contents }));
+export async function deleteProject(project: Project, contents: "unassign" | "trash", subprojects?: "lift" | "delete"): Promise<number> {
+  const data = await request("/api/v1/projects/" + project.id + "/delete", json("POST", { expectedRevision: project.revision, contents, ...(subprojects ? { subprojects } : {}) }));
   if (data.deleted !== project.id || !Number.isSafeInteger(data.notes)) throw new Error("Invalid delete response");
   return data.notes as number;
 }
@@ -142,4 +145,42 @@ export function projectError(e: unknown, fallback: string): string {
   const err = e as { status?: number; data?: { error?: unknown } };
   if (err?.status && typeof err.data?.error === "string" && err.data.error) return err.data.error;
   return fallback;
+}
+
+/** A project with its depth, in tree order: each parent before its sub-projects, siblings in the given order. */
+export type TreeProject<P extends Pick<Project, "id"> & { parentId?: string | null }> = P & { depth: number };
+export function projectTree<P extends Pick<Project, "id"> & { parentId?: string | null }>(list: P[]): TreeProject<P>[] {
+  const ids = new Set(list.map(p => p.id));
+  const children = new Map<string | null, P[]>();
+  for (const p of list) {
+    const parent = p.parentId && ids.has(p.parentId) ? p.parentId : null; // a parent outside the list: show at the top
+    children.set(parent, [...(children.get(parent) ?? []), p]);
+  }
+  const out: TreeProject<P>[] = [];
+  const walk = (parent: string | null, depth: number) => {
+    for (const p of children.get(parent) ?? []) {
+      if (out.some(o => o.id === p.id)) continue;
+      out.push({ ...p, depth });
+      if (depth < 16) walk(p.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+/** The project and every project under it. */
+export function projectBranch(list: Pick<Project, "id" | "parentId">[], root: string): Set<string> {
+  const out = new Set([root]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const p of list) if (p.parentId && out.has(p.parentId) && !out.has(p.id)) { out.add(p.id); grew = true; }
+  }
+  return out;
+}
+/** Parents from the top down to (not including) the project. */
+export function projectPath(list: Pick<Project, "id" | "parentId" | "name">[], id: string): { id: string; name: string }[] {
+  const byId = new Map(list.map(p => [p.id, p]));
+  const out: { id: string; name: string }[] = [];
+  let at = byId.get(id)?.parentId ?? null;
+  while (at && out.length < 16) { const p = byId.get(at); if (!p) break; out.unshift({ id: p.id, name: p.name }); at = p.parentId ?? null; }
+  return out;
 }

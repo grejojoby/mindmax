@@ -109,7 +109,8 @@ func (s Scope) condition(param int) string {
 	case "none":
 		return "n.project_id IS NULL"
 	}
-	return "n.project_id=$" + strconv.Itoa(param) + "::uuid"
+	// A project's scope is its whole branch: searching a parent includes its sub-projects (nested projects, rule 2).
+	return "n.project_id IN (SELECT public.mindmax_project_branch($" + strconv.Itoa(param) + "::uuid))"
 }
 
 func (s Scope) arg() any {
@@ -283,7 +284,7 @@ func (h *Handler) sharedProjects(ctx context.Context, p identity.Principal, pq, 
 			FROM public.mindmax_project_shares s JOIN public.mindmax_users u ON u.id=s.owner_id
 			WHERE s.recipient_id=$1 AND s.revoked_at IS NULL AND u.disabled_at IS NULL),
 		top AS (SELECT DISTINCT ON (n.id) n.id, g.share_id, g.owner_name, ts_rank_cd(n.search_vector, q.query) AS rank
-			FROM g JOIN public.mindmax_notes n ON n.project_id=g.project_id AND n.owner_id=g.owner_id AND n.workspace_id=g.workspace_id, q
+			FROM g JOIN public.mindmax_notes n ON n.project_id IN (SELECT public.mindmax_project_branch(g.project_id)) AND n.owner_id=g.owner_id AND n.workspace_id=g.workspace_id, q
 			WHERE n.deleted_at IS NULL AND n.search_vector @@ q.query ORDER BY n.id, g.share_id)
 		SELECT n.id::text, n.title, n.updated_at, top.rank, top.share_id::text, top.owner_name, `+headline+`
 		FROM (SELECT * FROM top ORDER BY rank DESC LIMIT $4) top JOIN public.mindmax_notes n ON n.id=top.id, q`,

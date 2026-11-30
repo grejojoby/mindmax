@@ -194,6 +194,11 @@ just been rerun, every platform is qualified, or the app is production-ready.
   Apple transcript-only engine covers Macs where Apple Intelligence is not ready. The meeting block is compact
   (header with status chip and ⋯ menu, one-row controls). Not yet run end to end in the real Mac app.
 
+- **30 November 2026, projects.** Projects can be reordered (migration 0036) and nested up to 6 levels (migration
+  0037): sharing, project search and archiving cover a project's branch; deleting a parent asks what happens to
+  its sub-projects. Home shows project cards; each project has a page with sub-projects, open tasks, recent
+  meetings and notes; Favorites is always shown and accepts dropped notes. See the projects contract.
+
 ## What is not implemented yet
 
 Meeting speaker labels and quality qualification, real-model evaluation of search and answers and of agents, and Projects beyond P7.1 (sharing, scoped search, offline structure, archives) are roadmap work. Evaluation prototypes and

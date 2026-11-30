@@ -24,7 +24,7 @@ export function Home({ user, offline, loadRecents, loadTasks, toggleTask, loadMe
   canCreate: boolean;
   refresh: number;
   /** Active projects, in the sidebar's order, shown as cards that open each project's page. */
-  projects?: { id: string; name: string; noteCount: number }[];
+  projects?: { id: string; name: string; noteCount: number; subprojects?: number }[];
   openProject?: (id: string) => void;
 }) {
   const [recents, setRecents] = useState<PaletteNote[] | null>(null);
@@ -67,7 +67,7 @@ export function Home({ user, offline, loadRecents, loadTasks, toggleTask, loadMe
         {projects.map(p => <li key={p.id}><button type="button" className="home-card home-project-card" onClick={() => openProject(p.id)}>
           <span className="home-card-icon" aria-hidden="true">▦</span>
           <span className="home-card-title">{p.name}</span>
-          <span className="home-card-meta">{p.noteCount === 1 ? '1 note' : `${p.noteCount} notes`}</span>
+          <span className="home-card-meta">{p.noteCount === 1 ? '1 note' : `${p.noteCount} notes`}{p.subprojects ? ` · ${p.subprojects === 1 ? '1 sub-project' : `${p.subprojects} sub-projects`}` : ''}</span>
         </button></li>)}
       </ul>
     </section>}

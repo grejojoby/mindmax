@@ -13,7 +13,7 @@ import {
   type NavigationItem,
   type NavigationDetail,
 } from "./navigation-api";
-import { projectQuery } from "../projects/api";
+import { projectBranch, projectQuery, projectTree } from "../projects/api";
 import { collapsePath, movePreview, previewLines } from "./navigation-api";
 
 type Page = { items: NavigationItem[]; nextCursor: string | null };
@@ -144,7 +144,7 @@ export function SidebarNavigation({
   selected,
   refresh, localRecords = [], localOnly = false, openLocal, busy = false, retainedIds = new Set<string>(), project = "", localFilter,
   createChild, createTop, rowAction, collapsedKey, projects = [], createInProject, searchProject, manageProjects, moveToProject,
-  reorderProjects, favoriteNote, openProject,
+  reorderProjects, favoriteNote, openProject, newSubProject, setProjectParent,
 }: {
   project?: string;
   // Offline, the project filter applies to saved notes through this (P7.5).
@@ -163,7 +163,7 @@ export function SidebarNavigation({
   /** localStorage key for collapsed sections. */
   collapsedKey: string;
   /** Active projects, each shown as its own collapsible section (like Notion's teamspaces). */
-  projects?: { id: string; name: string }[];
+  projects?: { id: string; name: string; parentId?: string | null }[];
   createInProject?: (projectId: string) => void;
   searchProject?: (projectId: string) => void;
   manageProjects?: () => void;
@@ -175,8 +175,62 @@ export function SidebarNavigation({
   favoriteNote?: (noteId: string) => void;
   /** Opens a project's page. */
   openProject?: (projectId: string) => void;
+  /** Creates a sub-project of a project (asks for its name). */
+  newSubProject?: (parentId: string) => void;
+  /** Moves a project under another (null: top level); order, when given, is saved too. */
+  setProjectParent?: (projectId: string, parentId: string | null, order?: string[]) => void;
 }) {
   const [favorites, setFavorites] = useState<NavigationItem[]>([]);
+  // Nested projects (30 November 2026): sections sit inside their parent's; siblings keep the stored order.
+  const [moving, setMoving] = useState<{ id: string; name: string; parentId?: string | null } | null>(null);
+  const ids = new Set(projects.map(p => p.id));
+  const children = new Map<string | null, typeof projects>();
+  for (const p of projects) {
+    const parent = p.parentId && ids.has(p.parentId) ? p.parentId : null;
+    children.set(parent, [...(children.get(parent) ?? []), p]);
+  }
+  const siblingsOf = (p: { parentId?: string | null }) => children.get(p.parentId && ids.has(p.parentId) ? p.parentId : null) ?? [];
+  // Reorders p among its siblings and keeps every other project's slot in the stored order.
+  const reorderSiblings = (p: { id: string; parentId?: string | null }, step: -1 | 1) => {
+    const sib = siblingsOf(p).map(x => x.id);
+    const next = moveBy(sib, p.id, step);
+    const slots = projects.map(x => x.id);
+    let k = 0;
+    reorderProjects?.(slots.map(id => sib.includes(id) ? next[k++] : id));
+  };
+  const renderProject = (p: (typeof projects)[number], depth = 0): ReactNode => {
+    const sib = siblingsOf(p), at = sib.findIndex(x => x.id === p.id);
+    const kids = children.get(p.id) ?? [];
+    return <Section key={p.id} id={"project-" + p.id} title={p.name} collapsed={collapsed.has("project:" + p.id)} toggle={() => toggle("project:" + p.id)}
+      onDropNote={moveToProject && (noteId => moveToProject(noteId, p.id))} topNotesOnly projectId={p.id}
+      onDropProject={reorderProjects && (dragged => {
+        // A heading dropped on a project lands just before it, as its sibling (same parent).
+        const d = projects.find(x => x.id === dragged);
+        if (d && (d.parentId ?? null) !== (p.parentId ?? null)) setProjectParent?.(dragged, p.parentId ?? null, placeBefore(projects.map(x => x.id), dragged, p.id));
+        else reorderProjects(placeBefore(projects.map(x => x.id), dragged, p.id));
+      })}
+      action={<span className="navigation-section-tools">
+        {createInProject && <button className="navigation-row-tool navigation-section-add" aria-label={`New note in ${p.name}`} title={`New note in ${p.name}`} disabled={busy} onClick={() => createInProject(p.id)}>＋</button>}
+        <MenuButton label={`Actions for ${p.name}`} className="navigation-row-menu" items={[
+          ...(openProject ? [{ label: "Open project", onSelect: () => openProject(p.id) }] : []),
+          ...(createInProject ? [{ label: "New note", onSelect: () => createInProject(p.id) }] : []),
+          ...(newSubProject && depth < 5 ? [{ label: "New sub-project…", onSelect: () => newSubProject(p.id) }] : []),
+          ...(searchProject ? [{ label: "Search in this project", onSelect: () => searchProject(p.id) }] : []),
+          ...(reorderProjects && sib.length > 1 ? [
+            { label: "Move up", disabled: at === 0, separatorBefore: true, onSelect: () => reorderSiblings(p, -1) },
+            { label: "Move down", disabled: at === sib.length - 1, onSelect: () => reorderSiblings(p, 1) },
+          ] : []),
+          ...(setProjectParent ? [
+            { label: "Move into…", separatorBefore: !(reorderProjects && sib.length > 1), onSelect: () => setMoving(p) },
+            ...(p.parentId ? [{ label: "Move to top level", onSelect: () => setProjectParent(p.id, null) }] : []),
+          ] : []),
+          ...(manageProjects ? [{ label: "Manage projects…", onSelect: manageProjects, separatorBefore: true }] : []),
+        ]} />
+      </span>}>
+      <TreeLevel parent={null} refresh={refresh} project={p.id} {...rows} />
+      {kids.length > 0 && <div className="navigation-subprojects">{kids.map(k => renderProject(k, depth + 1))}</div>}
+    </Section>;
+  };
   const [collapsed, setCollapsed] = useState<Set<string>>(() => readCollapsed(globalThis.localStorage, collapsedKey));
   const toggle = (id: string) => setCollapsed(old => {
     const next = new Set(old);
@@ -216,24 +270,9 @@ export function SidebarNavigation({
         action={<button className="navigation-row-tool navigation-section-add" aria-label="New project" title="New project" disabled={busy} onClick={manageProjects}>＋</button>}>
         <p className="navigation-hint">Group notes and meetings. <button type="button" className="navigation-hint-link" disabled={busy} onClick={manageProjects}>New project</button></p>
       </Section>}
-      {!localOnly && projects.map((p, i) => <Section key={p.id} id={"project-" + p.id} title={p.name} collapsed={collapsed.has("project:" + p.id)} toggle={() => toggle("project:" + p.id)}
-        onDropNote={moveToProject && (noteId => moveToProject(noteId, p.id))} topNotesOnly projectId={p.id}
-        onDropProject={reorderProjects && (dragged => reorderProjects(placeBefore(projects.map(x => x.id), dragged, p.id)))}
-        action={<span className="navigation-section-tools">
-          {createInProject && <button className="navigation-row-tool navigation-section-add" aria-label={`New note in ${p.name}`} title={`New note in ${p.name}`} disabled={busy} onClick={() => createInProject(p.id)}>＋</button>}
-          <MenuButton label={`Actions for ${p.name}`} className="navigation-row-menu" items={[
-            ...(openProject ? [{ label: "Open project", onSelect: () => openProject(p.id) }] : []),
-            ...(createInProject ? [{ label: "New note", onSelect: () => createInProject(p.id) }] : []),
-            ...(searchProject ? [{ label: "Search in this project", onSelect: () => searchProject(p.id) }] : []),
-            ...(reorderProjects && projects.length > 1 ? [
-              { label: "Move up", disabled: i === 0, separatorBefore: true, onSelect: () => reorderProjects(moveBy(projects.map(x => x.id), p.id, -1)) },
-              { label: "Move down", disabled: i === projects.length - 1, onSelect: () => reorderProjects(moveBy(projects.map(x => x.id), p.id, 1)) },
-            ] : []),
-            ...(manageProjects ? [{ label: "Manage projects…", onSelect: manageProjects, separatorBefore: true }] : []),
-          ]} />
-        </span>}>
-        <TreeLevel parent={null} refresh={refresh} project={p.id} {...rows} />
-      </Section>)}
+      {!localOnly && (children.get(null) ?? []).map(p => renderProject(p))}
+      {moving && <ProjectParentPicker project={moving} projects={projects} busy={busy}
+        onClose={() => setMoving(null)} onPick={parent => { setMoving(null); setProjectParent?.(moving.id, parent); }} />}
       <Section id="notes" title={!localOnly && projects.length ? "Other notes" : "Notes"} collapsed={collapsed.has("notes")} toggle={() => toggle("notes")}
         onDropNote={!localOnly && projects.length && moveToProject ? (noteId => moveToProject(noteId, null)) : undefined} topNotesOnly
         action={createTop && <button className="navigation-row-tool navigation-section-add" aria-label="New note" title="New note" disabled={busy} onClick={createTop}>＋</button>}>
@@ -545,4 +584,29 @@ export function NoteNavigationActions({
       )}
     </div>
   );
+}
+
+/** Move into…: choose a new parent for a project (its own branch is not offered). */
+function ProjectParentPicker({ project, projects, busy, onClose, onPick }: {
+  project: { id: string; name: string; parentId?: string | null };
+  projects: { id: string; name: string; parentId?: string | null }[];
+  busy: boolean; onClose: () => void; onPick: (parent: string | null) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  const branch = projectBranch(projects, project.id);
+  const options = projectTree(projects).filter(p => !branch.has(p.id));
+  const [choice, setChoice] = useState<string>(project.parentId ?? "");
+  return <dialog ref={dialog} className="navigation-dialog" onCancel={e => { e.preventDefault(); onClose(); }}>
+    <h2>Move “{project.name}”</h2>
+    <p className="navigation-move-lead">Choose the project it sits in. Its sub-projects move with it.</p>
+    <select className="navigation-parent-select" value={choice} onChange={e => setChoice(e.target.value)} aria-label="Parent project">
+      <option value="">Top level</option>
+      {options.map(p => <option key={p.id} value={p.id}>{"\u2003".repeat(p.depth) + p.name}</option>)}
+    </select>
+    <div className="navigation-dialog-actions">
+      <button type="button" onClick={onClose}>Cancel</button>
+      <button type="button" className="navigation-move-primary" disabled={busy || choice === (project.parentId ?? "")} onClick={() => onPick(choice || null)}>Move</button>
+    </div>
+  </dialog>;
 }

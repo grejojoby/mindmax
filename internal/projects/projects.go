@@ -38,6 +38,8 @@ type Project struct {
 	Revision  int64     `json:"revision"`
 	Archived  bool      `json:"archived"`
 	NoteCount int       `json:"noteCount"`
+	// ParentID is the project this one sits in, or null at the top level (nested projects, 30 November 2026).
+	ParentID  *string   `json:"parentId"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -141,11 +143,11 @@ func cleanName(s string) (string, bool) {
 
 const projectColumns = `p.id::text,p.name,p.revision,p.archived_at IS NOT NULL,
 	(SELECT count(*) FROM public.mindmax_notes n WHERE n.project_id=p.id AND n.owner_id=p.owner_id AND n.workspace_id=p.workspace_id AND n.deleted_at IS NULL),
-	p.created_at,p.updated_at`
+	p.created_at,p.updated_at,p.parent_id::text`
 
 func scanProject(row pgx.Row) (Project, error) {
 	var pr Project
-	err := row.Scan(&pr.ID, &pr.Name, &pr.Revision, &pr.Archived, &pr.NoteCount, &pr.CreatedAt, &pr.UpdatedAt)
+	err := row.Scan(&pr.ID, &pr.Name, &pr.Revision, &pr.Archived, &pr.NoteCount, &pr.CreatedAt, &pr.UpdatedAt, &pr.ParentID)
 	pr.CreatedAt, pr.UpdatedAt = pr.CreatedAt.UTC(), pr.UpdatedAt.UTC()
 	return pr, err
 }
@@ -175,8 +177,9 @@ func (h *Handler) list(ctx context.Context, w http.ResponseWriter, r *http.Reque
 // create is idempotent on the client-chosen id: repeating the same request returns the project it made.
 func (h *Handler) create(ctx context.Context, w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var in struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
+		ID       string  `json:"id"`
+		Name     string  `json:"name"`
+		ParentID *string `json:"parentId"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -218,7 +221,15 @@ func (h *Handler) create(ctx context.Context, w http.ResponseWriter, r *http.Req
 		fail(w, 409, "limit", "You have reached the limit of 500 projects. Delete one first.")
 		return
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING`, in.ID, p.UserID, p.WorkspaceID, name)
+	if in.ParentID != nil {
+		parent := strings.ToLower(*in.ParentID)
+		in.ParentID = &parent
+		if code, msg := placeable(ctx, tx, p, "", parent); code != 0 {
+			fail(w, code, "invalid_parent", msg)
+			return
+		}
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name,parent_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO NOTHING`, in.ID, p.UserID, p.WorkspaceID, name, in.ParentID)
 	if err != nil {
 		unavailable(w)
 		return
@@ -249,6 +260,8 @@ func (h *Handler) update(ctx context.Context, w http.ResponseWriter, r *http.Req
 		ExpectedRevision int64   `json:"expectedRevision"`
 		Name             *string `json:"name"`
 		Archived         *bool   `json:"archived"`
+		// Parent moves the project: a project ID, or null for the top level. Absent leaves it where it is.
+		Parent json.RawMessage `json:"parentId"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -260,7 +273,17 @@ func (h *Handler) update(ctx context.Context, w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	if in.ExpectedRevision < 1 || (in.Name == nil && in.Archived == nil) {
+	moving, toParent := len(in.Parent) > 0, (*string)(nil)
+	if moving && string(in.Parent) != "null" {
+		var s string
+		if json.Unmarshal(in.Parent, &s) != nil || !validID(strings.ToLower(s)) {
+			fail(w, 400, "invalid", "Invalid request.")
+			return
+		}
+		s = strings.ToLower(s)
+		toParent = &s
+	}
+	if in.ExpectedRevision < 1 || (in.Name == nil && in.Archived == nil && !moving) {
 		fail(w, 400, "invalid", "Invalid request.")
 		return
 	}
@@ -283,7 +306,29 @@ func (h *Handler) update(ctx context.Context, w http.ResponseWriter, r *http.Req
 		changed(w, current)
 		return
 	}
+	if moving && !sameParent(current.ParentID, toParent) {
+		if toParent != nil {
+			if code, msg := placeable(ctx, tx, p, id, *toParent); code != 0 {
+				fail(w, code, "invalid_parent", msg)
+				return
+			}
+		}
+		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_projects SET parent_id=$2, position=NULL, revision=revision+1, updated_at=clock_timestamp() WHERE id=$1`, id, toParent); err != nil {
+			unavailable(w)
+			return
+		}
+		current.Revision++
+	}
 	if (in.Name == nil || name == current.Name) && (in.Archived == nil || *in.Archived == current.Archived) {
+		if moving {
+			pr, err := load(ctx, tx, p, id, false)
+			if err != nil || tx.Commit(ctx) != nil {
+				unavailable(w)
+				return
+			}
+			reply(w, 200, pr)
+			return
+		}
 		reply(w, 200, current)
 		return
 	}
@@ -298,6 +343,15 @@ func (h *Handler) update(ctx context.Context, w http.ResponseWriter, r *http.Req
 			revision=revision+1, updated_at=clock_timestamp() WHERE id=$1`, id, name, archived); err != nil {
 		unavailable(w)
 		return
+	}
+	// Archiving or restoring a parent does the same to its whole branch (rule 3).
+	if in.Archived != nil && archived != current.Archived {
+		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_projects SET archived_at=CASE WHEN $2 THEN coalesce(archived_at,clock_timestamp()) END,
+				revision=revision+1, updated_at=clock_timestamp()
+			WHERE id IN (SELECT public.mindmax_project_branch($1::uuid)) AND id<>$1 AND (archived_at IS NOT NULL)<>$2`, id, archived); err != nil {
+			unavailable(w)
+			return
+		}
 	}
 	pr, err := load(ctx, tx, p, id, false)
 	if err != nil || tx.Commit(ctx) != nil {
@@ -363,11 +417,14 @@ func (h *Handler) delete(ctx context.Context, w http.ResponseWriter, r *http.Req
 	var in struct {
 		ExpectedRevision int64  `json:"expectedRevision"`
 		Contents         string `json:"contents"`
+		// Subprojects is required when the project has sub-projects (rule 4): "lift" moves them up a level, "delete"
+		// deletes the whole branch with the same contents choice.
+		Subprojects string `json:"subprojects"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.ExpectedRevision < 1 || (in.Contents != "unassign" && in.Contents != "trash") {
+	if in.ExpectedRevision < 1 || (in.Contents != "unassign" && in.Contents != "trash") || (in.Subprojects != "" && in.Subprojects != "lift" && in.Subprojects != "delete") {
 		fail(w, 400, "invalid", "Choose whether to keep the notes or move them to the Trash.")
 		return
 	}
@@ -390,42 +447,89 @@ func (h *Handler) delete(ctx context.Context, w http.ResponseWriter, r *http.Req
 		changed(w, current)
 		return
 	}
+	var children int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_projects WHERE parent_id=$1`, id).Scan(&children); err != nil {
+		unavailable(w)
+		return
+	}
+	if children > 0 && in.Subprojects == "" {
+		fail(w, 409, "has_subprojects", "Choose whether to move this project's sub-projects up a level or delete them too.")
+		return
+	}
+	// Deleting the branch: deepest projects first, each with the same choice for its notes.
+	targets := []string{id}
+	if children > 0 && in.Subprojects == "delete" {
+		rows, err := tx.Query(ctx, `WITH RECURSIVE b(id, depth) AS (SELECT $1::uuid, 0 UNION ALL SELECT c.id, b.depth+1 FROM public.mindmax_projects c JOIN b ON c.parent_id=b.id WHERE b.depth < 16)
+			SELECT id::text FROM b ORDER BY depth DESC, id`, id)
+		if err != nil {
+			unavailable(w)
+			return
+		}
+		if targets, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			unavailable(w)
+			return
+		}
+	} else if children > 0 {
+		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_projects SET parent_id=$2, position=NULL, revision=revision+1, updated_at=clock_timestamp() WHERE parent_id=$1`, id, current.ParentID); err != nil {
+			unavailable(w)
+			return
+		}
+	}
 	affected := 0
-	if in.Contents == "trash" {
+	for _, target := range targets {
+		n, err := h.emptyProject(ctx, tx, p, target, in.Contents)
+		if err != nil {
+			unavailable(w)
+			return
+		}
+		affected += n
+		if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_projects WHERE id=$1`, target); err != nil {
+			unavailable(w)
+			return
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		unavailable(w)
+		return
+	}
+	reply(w, 200, map[string]any{"deleted": id, "contents": in.Contents, "notes": affected, "projects": len(targets)})
+}
+
+// emptyProject moves a project's notes to No project ("unassign") or to the Trash ("trash", deepest first so each
+// note can be restored on its own) and reports how many notes changed.
+func (h *Handler) emptyProject(ctx context.Context, tx pgx.Tx, p identity.Principal, id, contents string) (int, error) {
+	affected := 0
+	if contents == "trash" {
 		rows, err := tx.Query(ctx, `WITH RECURSIVE tree AS (
 				SELECT id, 0 AS depth FROM public.mindmax_notes WHERE project_id=$1 AND owner_id=$2 AND workspace_id=$3 AND parent_id IS NULL AND deleted_at IS NULL
 				UNION ALL SELECT c.id, tree.depth+1 FROM public.mindmax_notes c JOIN tree ON c.parent_id=tree.id WHERE c.owner_id=$2 AND c.workspace_id=$3 AND c.deleted_at IS NULL)
 			SELECT id::text FROM tree ORDER BY depth DESC, id`, id, p.UserID, p.WorkspaceID)
 		if err != nil {
-			unavailable(w)
-			return
+			return 0, err
 		}
 		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil {
-			unavailable(w)
-			return
+			return 0, err
 		}
 		for _, noteID := range ids {
 			hash := sha256.Sum256([]byte("project-delete\x00" + id + "\x00" + noteID))
 			if _, _, err = notes.Trash(ctx, tx, p.UserID, p.WorkspaceID, noteID, notes.NewID(), hash[:]); err != nil {
-				unavailable(w)
-				return
+				return 0, err
 			}
 		}
 		affected = len(ids)
 	} else {
 		tag, err := tx.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=NULL WHERE project_id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, p.UserID, p.WorkspaceID)
 		if err != nil {
-			unavailable(w)
-			return
+			return 0, err
 		}
 		affected = int(tag.RowsAffected())
 	}
-	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_projects WHERE id=$1`, id); err != nil || tx.Commit(ctx) != nil {
-		unavailable(w)
-		return
+	// Notes already in the Trash simply leave the project, as before.
+	if _, err := tx.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=NULL WHERE project_id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID); err != nil {
+		return 0, err
 	}
-	reply(w, 200, map[string]any{"deleted": id, "contents": in.Contents, "notes": affected})
+	return affected, nil
 }
 
 // assign moves a top-level note (with its sub-notes) into an active project, or out of every project (null).
@@ -580,4 +684,51 @@ func (h *Handler) order(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return
 	}
 	h.list(ctx, w, r, p)
+}
+
+// maxDepth is how many levels of projects may nest (a top-level project is level 1).
+const maxDepth = 6
+
+func sameParent(a, b *string) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
+
+// placeable checks that project id (empty for a new project) may sit under parent: the parent is the owner's, is not
+// archived, is not the project or inside its branch, and the branch stays within maxDepth. It returns an HTTP status
+// and message, or 0.
+func placeable(ctx context.Context, tx pgx.Tx, p identity.Principal, id, parent string) (int, string) {
+	if !validID(parent) {
+		return 400, "Invalid parent project."
+	}
+	var archived bool
+	err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM public.mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 FOR SHARE`, parent, p.UserID, p.WorkspaceID).Scan(&archived)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 404, "That parent project no longer exists."
+	}
+	if err != nil {
+		return 503, "Projects are unavailable. Try again shortly."
+	}
+	if archived {
+		return 409, "Restore the parent project before putting a project in it."
+	}
+	var depth, height int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_project_lineage($1::uuid)`, parent).Scan(&depth); err != nil {
+		return 503, "Projects are unavailable. Try again shortly."
+	}
+	height = 1
+	if id != "" {
+		var inside bool
+		if err = tx.QueryRow(ctx, `SELECT $2::uuid IN (SELECT public.mindmax_project_branch($1::uuid))`, id, parent).Scan(&inside); err != nil {
+			return 503, "Projects are unavailable. Try again shortly."
+		}
+		if inside {
+			return 409, "A project cannot move into itself or one of its own sub-projects."
+		}
+		if err = tx.QueryRow(ctx, `WITH RECURSIVE b(id, depth) AS (SELECT $1::uuid, 1 UNION ALL SELECT c.id, b.depth+1 FROM public.mindmax_projects c JOIN b ON c.parent_id=b.id WHERE b.depth < 16)
+			SELECT max(depth) FROM b`, id).Scan(&height); err != nil {
+			return 503, "Projects are unavailable. Try again shortly."
+		}
+	}
+	if depth+height > maxDepth {
+		return 409, "Projects can nest at most 6 levels deep."
+	}
+	return 0, ""
 }

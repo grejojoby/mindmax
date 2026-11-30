@@ -119,7 +119,7 @@ func linkHash(token string) []byte {
 func (h *Handler) visible(ctx context.Context, s share, noteID string) (bool, error) {
 	var ok bool
 	if s.project != "" {
-		err := h.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL AND project_id=$4)`, noteID, s.owner, s.workspace, s.project).Scan(&ok)
+		err := h.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL AND project_id IN (SELECT public.mindmax_project_branch($4::uuid)))`, noteID, s.owner, s.workspace, s.project).Scan(&ok)
 		return ok, err
 	}
 	err := h.Pool.QueryRow(ctx, `WITH RECURSIVE up(id,parent_id,depth) AS (

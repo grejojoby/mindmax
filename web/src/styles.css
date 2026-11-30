@@ -419,3 +419,7 @@ footer { padding-top: 64px; }
 /* A project section highlights while a note is dragged over it (review, 30 Nov 2026). */
 .navigation-section.is-drop-target { border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); outline: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: -1px; }
 .notes-sidebar [data-note-entry][draggable=true] { cursor: default; }
+/* Nested projects: sub-project sections sit inside their parent's, one step in (30 Nov 2026). */
+.navigation-subprojects { margin: 2px 0 0 10px; padding-left: 6px; border-left: 1px solid var(--divider); }
+.navigation-subprojects .navigation-section { margin-top: 6px; }
+.notes-workspace .navigation-parent-select { width: 100%; min-height: var(--control-height); margin: 4px 0 16px; padding: 4px 8px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; font-size: 14px; }
