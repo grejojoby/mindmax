@@ -147,3 +147,9 @@ the project's own branch (409) and nesting deeper than 6 levels (409). Two SQL f
 Note counts, a project's sidebar section and its page list its own notes; sub-projects appear as nested sections and
 cards. Not covered: creating sub-projects offline (offline creation stays top-level) and project archives, which
 still export one project at a time.
+
+## Deleting a project moves its notes to the Trash (30 November 2026)
+
+Settings no longer offers to keep a deleted project's notes: they always go to the Trash (each top-level note with
+its sub-notes), after a second confirmation that names the number of notes. The API still accepts
+`contents: "unassign"`; the web app sends `"trash"`.

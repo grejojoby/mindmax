@@ -157,3 +157,10 @@ title and the blocks after it fold away. Any block may be inside, including tabl
 wherever a block may (document, quote, list item, task item, toggle). A document containing one is version 4
 (migration 0035 allows it). Whether a toggle is open is per view and never saved. Exports write the title line and
 then the contents. Insert with `/toggle`. Meeting minutes put the raw transcript in one.
+
+## Links between notes (30 November 2026)
+
+A note link is an ordinary link mark whose `href` is `#note=<uuid>`; a full address of the same server
+(`https://host/#note=<uuid>`, as Copy link writes for chat or email) is treated the same. Clicking one opens the
+note. They are drawn as small tags. They are made with `[[` or `@`, the `/` menu's Link to note, or by pasting a
+copied link: Copy link puts both the address (plain text) and a titled `#note=` link (HTML) on the clipboard.

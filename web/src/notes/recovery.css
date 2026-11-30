@@ -59,3 +59,4 @@
 .recovery-dialog.recovery-compact { width: min(440px, calc(100% - 24px)); }
 .recovery-compact .recovery-actions { flex-wrap: nowrap; align-items: center; }
 .notes-workspace .recovery-dialog button.recovery-primary { background: var(--button); border-color: var(--button); color: var(--on-button); }
+.recovery-sub { color: var(--secondary); font-size: 13px; }

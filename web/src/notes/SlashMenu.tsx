@@ -50,6 +50,7 @@ export function SlashMenu({ editor, requestLink }: {
       case 'codeBlock': chain.toggleCodeBlock().run(); break;
       case 'divider': chain.setHorizontalRule().run(); break;
       case 'toggle': chain.insertToggle().run(); break;
+      case 'noteLink': chain.insertContent('[[').run(); break; // opens the note picker
       case 'table': chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); break;
       case 'meeting': chain.insertContent({ type: 'meetingBlock', attrs: { meetingId: null } }).run(); break;
       case 'bold': chain.toggleBold().run(); break;

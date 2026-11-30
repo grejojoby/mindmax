@@ -14,8 +14,11 @@ export const safeLink = (url: string) =>
   (!/^(?:\/\/|[a-z][a-z0-9+.-]*:)/i.test(url) || /^(?:https?:|mailto:|tel:)/i.test(url));
 
 /** The note ID in an internal link (`#note=<uuid>`, as written by the Markdown import), or null. */
-export const noteLinkTarget = (href: string | null | undefined): string | null => {
-  const m = /^#note=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(href ?? '');
+export const noteLinkTarget = (href: string | null | undefined, origin: string = typeof location === 'undefined' ? '' : location.origin): string | null => {
+  let value = href ?? '';
+  // A full address of this server (as Copy link writes it) is the same link (review, 30 November 2026).
+  if (origin && value.startsWith(origin + '/')) value = value.slice(origin.length + 1);
+  const m = /^#note=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(value);
   return m ? m[1].toLowerCase() : null;
 };
 

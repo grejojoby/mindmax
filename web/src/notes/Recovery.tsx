@@ -55,7 +55,7 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
     if (!purgeTarget) return;
     const token = ++generation.current;
     setPurgeInfo(null); setPurgeReadError('');
-    const load = purgeTarget === 'all' ? trashPurgePreview() : notePurgePreview(purgeTarget.id).then(r => ({ preview: r.preview }));
+    const load = purgeTarget === 'all' ? trashPurgePreview() : notePurgePreview(purgeTarget.id).then(r => ({ preview: r.preview, notes: r.notes }));
     load.then(info => { if (token === generation.current) setPurgeInfo(info); })
       .catch(() => { if (token === generation.current) setPurgeReadError("Couldn't load what will be removed."); });
     return () => { generation.current++; };
@@ -173,7 +173,7 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
       {!!trash?.notes.length && <div className="recovery-table" role="table" aria-label="Notes in trash">
         <div className="recovery-thead" role="row"><span role="columnheader">Note</span><span role="columnheader" className="recovery-when">Moved to trash</span><span role="columnheader" className="recovery-acts">Actions</span></div>
         {trash.notes.map(item => <div className="recovery-trow" role="row" key={item.id}>
-          <span role="cell" className="recovery-title">{item.title || 'Untitled'}<small>{date(item.deletedAt)}</small></span>
+          <span role="cell" className="recovery-title">{item.title || 'Untitled'}{item.subNotes ? <span className="recovery-sub"> · {item.subNotes === 1 ? '1 sub-note' : `${item.subNotes} sub-notes`}</span> : null}<small>{date(item.deletedAt)}</small></span>
           <span role="cell" className="recovery-when">{date(item.deletedAt)}</span>
           <span role="cell" className="recovery-acts">
             <button type="button" className="recovery-icon" aria-label={`Restore “${item.title || 'Untitled'}”`} title="Restore note" disabled={pending || loading} onClick={() => void mutate('restore-trash', item)}><Icon name="restore" /></button>
@@ -190,7 +190,7 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
       {purgeInfo && purgeTarget === 'all' && purgeInfo.notes === 0 && <p>Trash is empty.</p>}
       {purgeInfo && (purgeTarget !== 'all' || !!purgeInfo.notes) && <>
         <p>{purgeTarget === 'all' ? 'Everything in Trash right now:' : 'This removes from the server:'}</p>
-        <ul className="recovery-facts">{purgeFacts(purgeInfo.preview, purgeTarget === 'all' ? purgeInfo.notes : undefined).map(f => <li key={f}>{f}</li>)}</ul>
+        <ul className="recovery-facts">{purgeFacts(purgeInfo.preview, purgeTarget === 'all' ? purgeInfo.notes : undefined, purgeTarget === 'all' ? 0 : Math.max(0, (purgeInfo.notes ?? 1) - 1)).map(f => <li key={f}>{f}</li>)}</ul>
         {purgeTarget === 'all' && <p>Notes moved to trash after you opened this aren't included.</p>}
         <p className="recovery-notice">This can't be undone. Copies in backups, exports and Git history are not removed.</p>
       </>}
@@ -202,8 +202,8 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
       </div>}
     </section>}
     {mode === 'trash-note' && <>
-      <p>“{note?.title || 'Untitled'}” moves to trash. Its direct child notes move to the top level; their own sub-notes stay with them.</p>
-      <p>The note and its files are unavailable until you restore it from Trash.</p>
+      <p>“{note?.title || 'Untitled'}” and all of its sub-notes move to trash.</p>
+      <p>Restoring it from Trash brings its sub-notes back in place.</p>
     </>}
     {loading && <p role="status">{mode === 'trash' ? 'Loading trash…' : 'Loading previous versions…'}</p>}
     {readError && <p role="alert">{readError}</p>}

@@ -23,7 +23,8 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
     [name, setName] = useState(""),
     [busy, setBusy] = useState(false),
     [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null),
-    [deleting, setDeleting] = useState<{ preview: DeletePreview; contents: "" | "unassign" | "trash"; subprojects: "" | "lift" | "delete" } | null>(null),
+    // Deleting a project moves all its notes to the Trash, after a second confirmation (review, 30 November 2026).
+    [deleting, setDeleting] = useState<{ preview: DeletePreview; subprojects: "" | "lift" | "delete"; confirm: boolean } | null>(null),
     [inside, setInside] = useState(""),
     // Sharing a project read-only (storyboard §6).
     [sharing, setSharing] = useState<{ id: string; people: Grantee[]; contacts: Contact[]; person: string } | null>(null),
@@ -87,7 +88,7 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
               setSharing({ id: p.id, people, contacts, person: "" });
             })}>Share…</button>}
             <button type="button" className="secondary" disabled={busy || offline} title={offline ? "Needs a connection" : undefined} aria-expanded={exporting === p.id} onClick={() => setExporting(exporting === p.id ? null : p.id)}>Export…</button>
-            <button type="button" className="secondary" disabled={busy || offline} title={offline ? "Needs a connection" : undefined} onClick={() => void run(async () => { setDeleting({ preview: await deletePreview(p.id), contents: "", subprojects: "" }); })}>Delete…</button>
+            <button type="button" className="secondary" disabled={busy || offline} title={offline ? "Needs a connection" : undefined} onClick={() => void run(async () => { setDeleting({ preview: await deletePreview(p.id), subprojects: "", confirm: false }); })}>Delete…</button>
           </span>
         </div>
       )}
@@ -134,24 +135,19 @@ export function ProjectsSettings({ offline = false, onChanged, local }: { offlin
           {deleting.preview.titles.length > 0 && <ul className="pj-titles">{deleting.preview.titles.map((t, i) => <li key={i}>{t || "Untitled"}</li>)}</ul>}
           {childCount(p.id) > 0 && <fieldset className="mt-fieldset">
             <legend>What happens to its {childCount(p.id) === 1 ? "sub-project" : `${childCount(p.id)} sub-projects`}</legend>
-            <label className="mt-check"><input type="radio" name={`pj-sub-${p.id}`} checked={deleting.subprojects === "lift"} onChange={() => setDeleting({ ...deleting, subprojects: "lift" })} /> Move them up a level</label>
-            <label className="mt-check"><input type="radio" name={`pj-sub-${p.id}`} checked={deleting.subprojects === "delete"} onChange={() => setDeleting({ ...deleting, subprojects: "delete" })} /> Delete them too (the choice below applies to their notes)</label>
+            <label className="mt-check"><input type="radio" name={`pj-sub-${p.id}`} checked={deleting.subprojects === "lift"} onChange={() => setDeleting({ ...deleting, subprojects: "lift", confirm: false })} /> Move them up a level</label>
+            <label className="mt-check"><input type="radio" name={`pj-sub-${p.id}`} checked={deleting.subprojects === "delete"} onChange={() => setDeleting({ ...deleting, subprojects: "delete", confirm: false })} /> Delete them too (their notes move to the Trash as well)</label>
           </fieldset>}
-          <fieldset className="mt-fieldset">
-            <legend>What happens to its notes</legend>
-            <label className="mt-check"><input type="radio" name={`pj-del-${p.id}`} checked={deleting.contents === "unassign"} onChange={() => setDeleting({ ...deleting, contents: "unassign" })} /> Keep the notes (they move to No project)</label>
-            <label className="mt-check"><input type="radio" name={`pj-del-${p.id}`} checked={deleting.contents === "trash"} onChange={() => setDeleting({ ...deleting, contents: "trash" })} /> Move the notes to Trash</label>
-          </fieldset>
+          <p>All of its notes, with their sub-notes, move to the Trash, where you can restore them.</p>
+          {deleting.confirm && <p role="alert" className="mt-alert"><strong>Delete “{p.name}” for sure?</strong> {deleting.preview.project.noteCount === 1 ? "1 note goes" : `${deleting.preview.project.noteCount} notes go`} to the Trash{deleting.subprojects === "delete" ? ", with every sub-project's notes" : ""}. The project itself cannot be restored.</p>}
           <div className="mt-actions">
-            <button type="button" className="primary" disabled={busy || !deleting.contents || (childCount(p.id) > 0 && !deleting.subprojects)} onClick={() => {
-              const contents = deleting.contents;
-              if (!contents) return;
-              void run(async () => {
-                const n = await deleteProject(deleting.preview.project, contents, deleting.subprojects || undefined);
+            {!deleting.confirm
+              ? <button type="button" className="primary" disabled={busy || (childCount(p.id) > 0 && !deleting.subprojects)} onClick={() => setDeleting({ ...deleting, confirm: true })}>Delete project…</button>
+              : <button type="button" className="primary pj-danger" disabled={busy} onClick={() => void run(async () => {
+                const n = await deleteProject(deleting.preview.project, "trash", deleting.subprojects || undefined);
                 setDeleting(null);
-                return contents === "trash" ? `Deleted “${p.name}”. ${n === 1 ? "1 note" : `${n} notes`} moved to the Trash.` : `Deleted “${p.name}”. Its notes are now in No project.`;
-              });
-            }}>Delete project</button>
+                return `Deleted “${p.name}”. ${n === 1 ? "1 note" : `${n} notes`} moved to the Trash.`;
+              })}>Yes, delete “{p.name}”</button>}
             <button type="button" className="secondary" onClick={() => setDeleting(null)}>Cancel</button>
           </div>
         </div>

@@ -13,6 +13,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// trashedBranch selects a trashed note ($3) and every trashed note under it, for owner $1 and workspace $2.
+const trashedBranch = `WITH RECURSIVE tb AS (SELECT t.id FROM public.mindmax_notes t WHERE t.id=$3::uuid AND t.owner_id=$1 AND t.workspace_id=$2 AND t.deleted_at IS NOT NULL
+	UNION SELECT c.id FROM public.mindmax_notes c JOIN tb ON c.parent_id=tb.id WHERE c.owner_id=$1 AND c.workspace_id=$2 AND c.deleted_at IS NOT NULL) SELECT id FROM tb`
+
 // emptyBatch bounds one Empty trash request; the client repeats until nothing remains.
 const emptyBatch = 50
 
@@ -53,7 +57,8 @@ func (h *Handler) purgePreview(w http.ResponseWriter, r *http.Request, p identit
 	var newest *time.Time
 	where, args := "", []any{p.UserID, p.WorkspaceID}
 	if id != "" {
-		where, args = "AND n.id=$3", append(args, id)
+		// The note and the sub-notes trashed with it (they are deleted with it).
+		where, args = "AND n.id IN ("+trashedBranch+")", append(args, id)
 	}
 	err := h.pool.QueryRow(r.Context(), previewSQL(where), args...).Scan(&count, &out.Versions, &out.Files, &out.FileBytes, &out.Meetings, &out.AudioBytes, &out.Shares, &newest)
 	if err != nil {
@@ -61,7 +66,7 @@ func (h *Handler) purgePreview(w http.ResponseWriter, r *http.Request, p identit
 		return
 	}
 	if id != "" {
-		if count != 1 {
+		if count < 1 {
 			fail(w, 404)
 			return
 		}
@@ -76,7 +81,7 @@ func (h *Handler) purgePreview(w http.ResponseWriter, r *http.Request, p identit
 			return
 		}
 		n.UpdatedAt, n.DeletedAt = n.UpdatedAt.UTC(), n.DeletedAt.UTC()
-		reply(w, 200, map[string]any{"note": n, "preview": out})
+		reply(w, 200, map[string]any{"note": n, "preview": out, "notes": count})
 		return
 	}
 	// asOf is the newest deletion time counted. Empty trash removes notes trashed at or before it, so a note moved
@@ -203,7 +208,18 @@ func (h *Handler) purge(w http.ResponseWriter, r *http.Request, p identity.Princ
 		fail(w, 404)
 		return
 	}
-	freed, cleanup, err := h.purgeNotes(ctx, tx, p.UserID, p.WorkspaceID, []string{id}, in.MutationID, hash[:])
+	// The note goes with every sub-note in the trash under it.
+	rows, err := tx.Query(ctx, `SELECT x::text FROM (`+trashedBranch+`) b(x)`, p.UserID, p.WorkspaceID, id)
+	if err != nil {
+		fail(w, 503)
+		return
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(ids) == 0 {
+		fail(w, 503)
+		return
+	}
+	freed, cleanup, err := h.purgeNotes(ctx, tx, p.UserID, p.WorkspaceID, ids, in.MutationID, hash[:])
 	if errors.Is(err, meetings.ErrPurgeBusy) {
 		busy(w)
 		return

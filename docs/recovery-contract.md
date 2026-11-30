@@ -138,3 +138,12 @@ re-created by a late create retry.
 
 Not erased: backups, exports already downloaded, Git sync history (the next export
 removes the file in a new commit). The minutes note of a purged meeting stays.
+
+## Sub-notes go to the trash with their note (30 November 2026)
+
+Replaces "promote its direct children to root" above. Trash moves the note **and every live note under it** to the
+trash with one `deleted_at`; the note leaves its place (as before) and its sub-notes keep their place under it.
+Every affected revision advances (sync feed `trash` events). Restore brings back, in place, exactly the sub-notes
+trashed with it (same `deleted_at`); a sub-note trashed on its own earlier stays in the trash. `GET .../trash` lists
+only the top of each trashed branch and adds `subNotes`. Delete forever on a note removes its trashed branch, and its
+preview counts all of it (`notes`). Deleting a project moves each top-level note to the trash with its branch.

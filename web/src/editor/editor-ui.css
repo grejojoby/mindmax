@@ -35,3 +35,7 @@
 .note-toggle:not(.is-open) > .note-toggle-content > :not(:first-child) { display: none; }
 .note-toggle > .note-toggle-content > :first-child { font-weight: 600; }
 @media (pointer: coarse) { .note-toggle-button { width: 32px; height: 32px; line-height: 32px; left: -6px; top: -3px; } }
+/* Links to other notes read as small tags with a page mark (review, 30 Nov 2026). */
+.notes-page .tiptap a[href^="#note="], .notes-page .tiptap a[href*="/#note="], .shared-note a[href^="#note="] { display: inline-flex; align-items: baseline; gap: 3px; padding: 0 6px 0 4px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); text-decoration: none; font-weight: 500; cursor: pointer; }
+.notes-page .tiptap a[href^="#note="]::before, .notes-page .tiptap a[href*="/#note="]::before, .shared-note a[href^="#note="]::before { content: "↗"; font-size: .8em; opacity: .7; }
+.notes-page .tiptap a[href^="#note="]:hover, .notes-page .tiptap a[href*="/#note="]:hover, .shared-note a[href^="#note="]:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }

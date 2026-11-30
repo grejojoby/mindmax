@@ -82,3 +82,7 @@ test('the confirmation lists only what will actually be removed',async()=>{
  assert.equal(facts.length,4);assert.match(facts[0],/6 kept versions/);assert.match(facts[1],/3 files \(12\.4 MiB\)/);assert.match(facts[2],/1 meeting:/);assert.match(facts[3],/2 people or links/);
  assert.match(purgeFacts({versions:9,files:0,fileBytes:0,meetings:0,audioBytes:0,shares:1},14)[0],/^14 notes/);
 });
+test('deleting a note forever names its sub-notes', async () => {
+  const { purgeFacts } = await import('../src/notes/recovery-api.ts');
+  assert.match(purgeFacts({ versions: 2, files: 0, fileBytes: 0, meetings: 0, audioBytes: 0, shares: 0 }, undefined, 3)[0], /its 3 sub-notes/);
+});

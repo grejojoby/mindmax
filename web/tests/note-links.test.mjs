@@ -22,3 +22,12 @@ test('[[ and @ open the note link picker; emails do not', async () => {
   assert.equal(noteHref('ABCDEF00-0000-4000-8000-000000000001'), '#note=abcdef00-0000-4000-8000-000000000001');
   assert.equal(linkText('  '), 'Untitled');
 });
+
+test('a full address of this server is a note link too', async () => {
+  const { noteLinkTarget } = await import('../src/notes/editor-extensions.ts');
+  const id = '0a0a0a0a-0000-4000-8000-000000000001';
+  assert.equal(noteLinkTarget(`#note=${id}`, 'https://notes.example'), id);
+  assert.equal(noteLinkTarget(`https://notes.example/#note=${id.toUpperCase()}`, 'https://notes.example'), id);
+  assert.equal(noteLinkTarget(`https://elsewhere.example/#note=${id}`, 'https://notes.example'), null);
+  assert.equal(noteLinkTarget('https://notes.example/#note=nope', 'https://notes.example'), null);
+});

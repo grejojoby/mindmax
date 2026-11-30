@@ -17,3 +17,4 @@
 .note-project-confirm { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; }
 .pj .pj-titles li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
 .pj select, .im-into select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.pj button.primary.pj-danger { background: #a43535; border-color: #a43535; color: #fff; }

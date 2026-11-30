@@ -179,18 +179,30 @@ func TestRecoveryIntegration(t *testing.T) {
 		t.Fatal("trash leaked owner")
 	}
 
+	// Sub-notes go to the trash with the note and keep their place under it (30 November 2026); only the top note is
+	// listed. Before, direct sub-notes moved to the top level.
 	var parent *string
 	var revision int
-	if err = pool.QueryRow(ctx, `SELECT parent_id::text,revision FROM public.mindmax_notes WHERE id=$1`, child).Scan(&parent, &revision); err != nil || parent != nil || revision != 1 {
-		t.Fatalf("child promotion %v %v %d", err, parent, revision)
+	var gone bool
+	if err = pool.QueryRow(ctx, `SELECT parent_id::text,revision,deleted_at IS NOT NULL FROM public.mindmax_notes WHERE id=$1`, child).Scan(&parent, &revision, &gone); err != nil || parent == nil || *parent != id || revision != 2 || !gone {
+		t.Fatalf("child trashed in place %v %v %d %v", err, parent, revision, gone)
 	}
-	if err = pool.QueryRow(ctx, `SELECT parent_id::text FROM public.mindmax_notes WHERE id=$1`, grand).Scan(&parent); err != nil || parent == nil || *parent != child {
-		t.Fatal("descendant detached")
+	if err = pool.QueryRow(ctx, `SELECT parent_id::text,deleted_at IS NOT NULL FROM public.mindmax_notes WHERE id=$1`, grand).Scan(&parent, &gone); err != nil || parent == nil || *parent != child || !gone {
+		t.Fatal("grandchild must go to the trash under its parent")
+	}
+	if strings.Contains(page.Body.String(), child) || !strings.Contains(page.Body.String(), `"subNotes":2`) {
+		t.Fatal("trash lists only the top note, with its sub-note count: " + page.Body.String())
 	}
 	check(req("POST", base+"/restore-trash", mutation(3, 25), 0), 409)
 	untrash := mutation(4, 25)
 	check(req("POST", base+"/restore-trash", untrash, 0), 200)
 	check(req("POST", base+"/restore-trash", untrash, 0), 200)
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`, []string{child, grand}).Scan(&count); err != nil || count != 2 {
+		t.Fatal("restoring the note brings its sub-notes back")
+	}
+	if err = pool.QueryRow(ctx, `SELECT parent_id::text FROM public.mindmax_notes WHERE id=$1`, child).Scan(&parent); err != nil || parent == nil || *parent != id {
+		t.Fatal("restored sub-notes keep their place")
+	}
 	check(req("POST", base+"/trash", trash, 0), 409)
 	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_attachments WHERE note_id=$1`, id).Scan(&count); err != nil || count != 1 {
 		t.Fatal("recovery changed file references")

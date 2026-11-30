@@ -20,7 +20,7 @@ test('matches command names and aliases without case sensitivity', () => {
   assert.equal(filterCommands('todo')[0].id, 'task');
   assert.equal(filterCommands('numbered')[0].id, 'ordered');
   assert.equal(filterCommands('not-a-command').length, 0);
-  assert.deepEqual(filterCommands('').map(command => command.id), ['text', 'h1', 'h2', 'h3', 'bullet', 'ordered', 'task', 'quote', 'codeBlock', 'divider', 'toggle', 'table', 'meeting', 'bold', 'italic', 'strike', 'code', 'link']);
+  assert.deepEqual(filterCommands('').map(command => command.id), ['text', 'h1', 'h2', 'h3', 'bullet', 'ordered', 'task', 'quote', 'codeBlock', 'divider', 'noteLink', 'toggle', 'table', 'meeting', 'bold', 'italic', 'strike', 'code', 'link']);
 });
 
 test('clamps the menu above the caret and inside a narrow viewport', () => {

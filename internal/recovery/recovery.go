@@ -31,6 +31,8 @@ func New(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
 type trashSummary struct {
 	notes.Summary
 	DeletedAt time.Time `json:"deletedAt"`
+	// SubNotes went to the trash with it and come back with it.
+	SubNotes int `json:"subNotes"`
 }
 func reply(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
@@ -177,7 +179,13 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 		if cursor != "" {
 			after = cursor
 		}
-		rows, err := h.pool.Query(ctx, `SELECT id::text,title,revision,updated_at,deleted_at FROM public.mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NOT NULL AND ($3::uuid IS NULL OR id>$3) AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2) ORDER BY id LIMIT 51`, p.UserID, p.WorkspaceID, after)
+		// Only the top of each trashed branch is listed; its sub-notes come back with it.
+		rows, err := h.pool.Query(ctx, `SELECT n.id::text,n.title,n.revision,n.updated_at,n.deleted_at,
+				(WITH RECURSIVE sub AS (SELECT c.id FROM public.mindmax_notes c WHERE c.parent_id=n.id AND c.deleted_at=n.deleted_at
+					UNION SELECT c.id FROM public.mindmax_notes c JOIN sub ON c.parent_id=sub.id WHERE c.deleted_at=n.deleted_at) SELECT count(*) FROM sub)
+			FROM public.mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NOT NULL AND ($3::uuid IS NULL OR n.id>$3)
+			AND NOT EXISTS(SELECT 1 FROM public.mindmax_notes p WHERE p.id=n.parent_id AND p.deleted_at IS NOT NULL)
+			AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2) ORDER BY n.id LIMIT 51`, p.UserID, p.WorkspaceID, after)
 		if err != nil {
 			fail(w, 503)
 			return
@@ -186,7 +194,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 		list := make([]trashSummary, 0)
 		for rows.Next() {
 			var n trashSummary
-			if rows.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.DeletedAt) != nil {
+			if rows.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.DeletedAt, &n.SubNotes) != nil {
 				fail(w, 503)
 				return
 			}
@@ -333,6 +341,10 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		n, at, err = notes.Trash(ctx, tx, p.UserID, p.WorkspaceID, id, in.MutationID, hash[:])
 		deleted = &at
 	case "restore-trash":
+		// Sub-notes trashed together with it come back in place under it.
+		if _, err = notes.RestoreSubNotes(ctx, tx, p.UserID, p.WorkspaceID, id, *deleted); err != nil {
+			break
+		}
 		n, err = scan(tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET deleted_at=NULL,parent_id=NULL,favorite=false,last_viewed_at=NULL,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$2,latest_payload_hash=$3 WHERE id=$1 RETURNING `+columns, id, in.MutationID, hash[:]))
 	}
 	if err != nil || tx.Commit(ctx) != nil {

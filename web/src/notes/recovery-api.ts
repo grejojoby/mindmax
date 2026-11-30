@@ -1,7 +1,8 @@
 import { formatBytes } from '../meetings/format.ts';
 import { request, validID, validList, validNote, validSummary, type Note, type Summary } from './api.ts';
 export type RecoveryAction = 'restore-version' | 'trash' | 'restore-trash';
-export type TrashSummary = Summary & { deletedAt: string };
+/** subNotes: sub-notes that went to the trash with it (absent from older servers). */
+export type TrashSummary = Summary & { deletedAt: string; subNotes?: number };
 export type TrashPage = { notes: TrashSummary[]; nextCursor: string | null };
 export type RecoveryIntent = Readonly<{ action: RecoveryAction; noteID: string; expectedRevision: number; body: string }>;
 const timestamp = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) && Number.isFinite(Date.parse(value));
@@ -53,12 +54,12 @@ export function validPurgePreview(value: unknown): value is PurgePreview {
   const p = value as Record<string, unknown>;
   return ['versions', 'files', 'fileBytes', 'meetings', 'audioBytes', 'shares'].every(key => count(p[key]));
 }
-export async function notePurgePreview(id: string): Promise<{ note: TrashSummary; preview: PurgePreview }> {
+export async function notePurgePreview(id: string): Promise<{ note: TrashSummary; preview: PurgePreview; notes: number }> {
   if (!validID(id)) throw new Error('Invalid note ID');
   const data = await request(`/api/v1/recovery/${id}/purge-preview`);
   const note = data.note as TrashSummary;
   if (!validSummary(note) || note.id !== id || !timestamp(note.deletedAt) || !validPurgePreview(data.preview)) throw new Error('Invalid preview response');
-  return { note, preview: data.preview };
+  return { note, preview: data.preview, notes: count(data.notes) && data.notes > 0 ? data.notes : 1 };
 }
 export async function trashPurgePreview(): Promise<{ notes: number; preview: PurgePreview; asOf: string | null }> {
   const data = await request('/api/v1/recovery/trash/purge-preview');
@@ -90,8 +91,10 @@ export async function sendPurge(intent: PurgeIntent): Promise<PurgeResult> {
 
 export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 // What deleting forever removes, as the confirmation lists it (storyboard step 2/4).
-export function purgeFacts(p: PurgePreview, notes?: number): string[] {
-  const facts = [notes === undefined ? (p.versions ? `The note and its ${plural(p.versions, 'kept version')}` : 'The note') : `${plural(notes, 'note')} and their kept versions`];
+export function purgeFacts(p: PurgePreview, notes?: number, subNotes = 0): string[] {
+  const facts = [notes !== undefined ? `${plural(notes, 'note')} and their kept versions`
+    : subNotes ? `The note, its ${plural(subNotes, 'sub-note')} and their kept versions`
+    : p.versions ? `The note and its ${plural(p.versions, 'kept version')}` : 'The note'];
   if (p.files) facts.push(`${plural(p.files, 'file')} (${formatBytes(p.fileBytes)}); this frees that much storage`);
   if (p.meetings) facts.push(`${plural(p.meetings, 'meeting')}: audio, transcript and minutes data. Minutes notes stay.`);
   if (p.shares) facts.push(notes === undefined ? `Shared with ${plural(p.shares, 'person or link', 'people or links')}, who lose access` : `${plural(p.shares, 'share')} with people or links, who lose access`);

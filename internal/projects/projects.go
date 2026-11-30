@@ -500,10 +500,13 @@ func (h *Handler) delete(ctx context.Context, w http.ResponseWriter, r *http.Req
 func (h *Handler) emptyProject(ctx context.Context, tx pgx.Tx, p identity.Principal, id, contents string) (int, error) {
 	affected := 0
 	if contents == "trash" {
-		rows, err := tx.Query(ctx, `WITH RECURSIVE tree AS (
-				SELECT id, 0 AS depth FROM public.mindmax_notes WHERE project_id=$1 AND owner_id=$2 AND workspace_id=$3 AND parent_id IS NULL AND deleted_at IS NULL
-				UNION ALL SELECT c.id, tree.depth+1 FROM public.mindmax_notes c JOIN tree ON c.parent_id=tree.id WHERE c.owner_id=$2 AND c.workspace_id=$3 AND c.deleted_at IS NULL)
-			SELECT id::text FROM tree ORDER BY depth DESC, id`, id, p.UserID, p.WorkspaceID)
+		// Each top-level note goes to the trash with its sub-notes (notes.Trash takes the branch), so restoring one
+		// brings its sub-notes back in place. The count below includes the sub-notes.
+		var total int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE project_id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, p.UserID, p.WorkspaceID).Scan(&total); err != nil {
+			return 0, err
+		}
+		rows, err := tx.Query(ctx, `SELECT id::text FROM public.mindmax_notes WHERE project_id=$1 AND owner_id=$2 AND workspace_id=$3 AND parent_id IS NULL AND deleted_at IS NULL ORDER BY id`, id, p.UserID, p.WorkspaceID)
 		if err != nil {
 			return 0, err
 		}
@@ -517,7 +520,7 @@ func (h *Handler) emptyProject(ctx context.Context, tx pgx.Tx, p identity.Princi
 				return 0, err
 			}
 		}
-		affected = len(ids)
+		affected = total
 	} else {
 		tag, err := tx.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=NULL WHERE project_id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, p.UserID, p.WorkspaceID)
 		if err != nil {

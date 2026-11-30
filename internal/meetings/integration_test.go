@@ -401,7 +401,7 @@ func TestMeetingsIntegration(t *testing.T) {
 		return n
 	}
 	first := readNote(*m.MinutesNoteID)
-	if first.Parent == nil || *first.Parent != noteA || first.Schema != 2 || first.Title != "Weekly product discussion — minutes" {
+	if first.Parent == nil || *first.Parent != noteA || first.Schema != 4 || first.Title != "Weekly product discussion — minutes" {
 		t.Fatalf("%+v", first)
 	}
 	if projectOf(*m.MinutesNoteID) != projectA {
@@ -410,7 +410,7 @@ func TestMeetingsIntegration(t *testing.T) {
 	if err := notes.ValidateContent(first.Title, first.Schema, json.RawMessage(first.Content)); err != nil {
 		t.Fatalf("the generated note must pass the note validator: %v", err)
 	}
-	for _, want := range []string{`"Summary"`, `"Action items"`, `"Conclusions"`, `"Transcript"`, `"Source"`, "~00:00", "Times are estimated", "Output language English", "Spoken language auto", "We ship on Friday."} {
+	for _, want := range []string{`"Summary"`, `"Action items"`, `"Conclusions"`, `"Transcript · `, `"type": "toggle"`, `"Source"`, "~00:00", "Times are estimated", "Output language English", "Spoken language auto", "We ship on Friday."} {
 		if !strings.Contains(first.Content, want) {
 			t.Errorf("minutes note lacks %s", want)
 		}
@@ -482,7 +482,7 @@ func TestMeetingsIntegration(t *testing.T) {
 		t.Fatalf("%+v", nm)
 	}
 	natNote := readNote(*nm.MinutesNoteID)
-	if natNote.Schema != 3 || !strings.HasPrefix(natNote.Title, "Meeting ") || strings.Contains(natNote.Content, "~0") || strings.Contains(natNote.Content, "Times are estimated") {
+	if natNote.Schema != 4 || !strings.HasPrefix(natNote.Title, "Meeting ") || strings.Contains(natNote.Content, "~0") || strings.Contains(natNote.Content, "Times are estimated") {
 		t.Fatalf("exact timing must not be marked estimated: %+v", natNote)
 	}
 	again2 := js("POST", "/"+nat+"/results", good, 0)

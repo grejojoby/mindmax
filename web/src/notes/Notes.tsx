@@ -1220,7 +1220,16 @@ export function Notes({
       return;
     }
     if (action === "copy-link") {
-      try { await navigator.clipboard.writeText(`${location.origin}/#note=${item.id}`); toasts.show("Link copied"); } catch { setError("Could not copy the link."); }
+      // Plain text keeps the full address (for chat or email); HTML carries a titled note link, so pasting into a note
+      // makes a link tag that opens the note.
+      const url = `${location.origin}/#note=${item.id}`;
+      const title = (item.title || "Untitled").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+      try {
+        if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
+          await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([url], { type: "text/plain" }), "text/html": new Blob([`<a href="#note=${item.id}">${title}</a>`], { type: "text/html" }) })]);
+        } else await navigator.clipboard.writeText(url);
+        toasts.show("Link copied · paste it into a note to link it");
+      } catch { setError("Could not copy the link."); }
       return;
     }
 
