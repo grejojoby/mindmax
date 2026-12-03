@@ -377,6 +377,7 @@ Detailed tasks and dependencies are in [the backlog](todo.md). Each phase produc
 | 5. Make approved changes | Agent proposals, preview/approval/undo, supported provider and subscription adapters | Stale-change rejection, isolation, quotas, and cancellation verified | 3–4 engineer-weeks |
 | 6. Release self-hosting | Docker, native installer, upgrades, backup/restore, accessibility and load hardening | Fresh-machine installation and documented release criteria pass | 2–3 engineer-weeks |
 | 7. Organize projects (next release) | Project-scoped nested notes, meetings, search, and inherited permissions | Safe migration and permission/move, offline, and scoped-search tests pass | Estimate after design |
+| D. Developer and PM workflows (proposed) | Code highlighting, task owner/due in the editor, templates, decision log, task filters, diagrams, project fields, callouts, images, opt-in tracker push | Per-item gates in the backlog; owner review of the [product doc](../docs/dev-pm-workflows.md) first | S–L per item |
 
 Total planning estimate: **19–27 engineer-weeks**, plus bilingual annotation/review and product design support. This is not a calendar commitment. Two engineers can overlap some independent work after interfaces stabilize, but offline correctness, model evaluation, and release hardening remain critical-path work. Provider approval delays are external to the estimate. Phase 7 follows the first release and is not included in that estimate; native Apple clients follow the project phase. The hosted offering is a separate release.
 
@@ -417,3 +418,21 @@ Every implementation task carries acceptance and verification. Record measured r
 - Exact supported Linux releases, codecs, package versions, retention defaults, and storage quotas based on installation and quality tests.
 
 These items do not block writing the plan. They are explicit early checks with outcomes that can change the implementation before significant downstream work is committed.
+
+## 15. Developer and PM workflows
+
+Proposed 3 December 2026, awaiting the owner's review. The owner asked what would make Mindmax more useful to someone
+who both writes code and manages product, and chose the focus: tasks and follow-ups, specs and decisions, and
+developer-centric notes, with outside integrations only when opted in. The [product doc](../docs/dev-pm-workflows.md)
+holds the problems, ranking, principles and open questions; the backlog items D1–D14 hold acceptance and verification.
+
+- **Shape:** reuse notes wherever possible. Templates are notes, the decision log and task filters are derived views
+  over notes and meeting minutes (like P2.9), and diagrams are code blocks with language `mermaid`. New note nodes
+  (callout, decision, image, owner id) share one schema bump when they land together.
+- **Order:** first the small changes with no schema change (D3, D1, D2, D12); then specs and decisions (D11 with D5,
+  D4, D6); then D7, D8, D9 and D13. D10 waits on [decision 0011](../docs/decisions/0011-lightweight-databases.md);
+  D14 belongs to L5 connectors and needs the owner's go-ahead.
+- **Constraints:** storyboard before UI, web/Mac parity, offline and Markdown export keep working, libraries bundled,
+  nothing sent outside the server unless the person turns it on (D14 only).
+- **Not in this set:** personal API tokens, a notes CLI and an MCP server for coding agents. This was the largest gap
+  found but outside the chosen focus; it would need its own security review.
