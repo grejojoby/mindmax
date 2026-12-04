@@ -1,0 +1,26 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000018",
+        "kind": "danger"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000017"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "x"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

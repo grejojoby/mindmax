@@ -51,6 +51,8 @@ type documentMark struct {
 // 3 adds the optional taskItem owner and due attributes (a null or absent value does
 // not need version 3).
 // 4 adds the toggle block (its first paragraph is the title; the rest folds away).
+// 5 adds the callout block (a kind plus paragraphs and lists) and the decision block
+// (a kind, optional condition, replaces and date, with inline text).
 // A document's version is derived from its content and must be stated exactly, so a
 // client that only knows version 1 refuses to open (and therefore cannot rewrite
 // without) tables or meeting blocks, instead of silently dropping them.
@@ -100,7 +102,15 @@ func documentSchema(raw json.RawMessage) (int, error) {
 			if inline || n.Type == "doc" || n.Type == "listItem" || n.Type == "taskItem" {
 				return false
 			}
-		case "paragraph", "heading":
+			// A callout sits only at the top level or inside a toggle.
+			if n.Type == "callout" && parent != "doc" && parent != "toggle" {
+				return false
+			}
+		case "callout":
+			if n.Type != "paragraph" && n.Type != "bulletList" && n.Type != "orderedList" && n.Type != "taskList" {
+				return false
+			}
+		case "paragraph", "heading", "decision":
 			if !inline {
 				return false
 			}
@@ -149,7 +159,7 @@ func documentSchema(raw json.RawMessage) (int, error) {
 			if len(n.Attrs) > 0 || len(n.Content) > 0 || n.Text != nil {
 				return false
 			}
-		case "paragraph", "heading", "blockquote", "listItem", "bulletList", "orderedList", "codeBlock", "horizontalRule", "taskList", "taskItem", "toggle":
+		case "paragraph", "heading", "blockquote", "listItem", "bulletList", "orderedList", "codeBlock", "horizontalRule", "taskList", "taskItem", "toggle", "callout", "decision":
 			allowed["id"] = true
 			var id string
 			if json.Unmarshal(n.Attrs["id"], &id) != nil || !validUUID(id) || ids[strings.ToLower(id)] {
@@ -186,6 +196,41 @@ func documentSchema(raw json.RawMessage) (int, error) {
 						return false
 					}
 				}
+			case "callout":
+				allowed["kind"] = true
+				var kind string
+				if json.Unmarshal(n.Attrs["kind"], &kind) != nil || (kind != "note" && kind != "tip" && kind != "warning" && kind != "risk") {
+					return false
+				}
+				if len(n.Content) == 0 || n.Content[0].Type != "paragraph" {
+					return false
+				}
+				version = max(version, 5)
+			case "decision":
+				allowed["kind"], allowed["condition"], allowed["replaces"], allowed["date"] = true, true, true, true
+				var kind string
+				if json.Unmarshal(n.Attrs["kind"], &kind) != nil || (kind != "decision" && kind != "conditional" && kind != "rejected" && kind != "proposal" && kind != "open") {
+					return false
+				}
+				if v, ok := n.Attrs["condition"]; ok && string(v) != "null" {
+					var condition string
+					if json.Unmarshal(v, &condition) != nil || !validDecisionText(condition, 1) {
+						return false
+					}
+				}
+				if v, ok := n.Attrs["replaces"]; ok && string(v) != "null" {
+					var replaces string
+					if json.Unmarshal(v, &replaces) != nil || !validDecisionText(replaces, 0) {
+						return false
+					}
+				}
+				if v, ok := n.Attrs["date"]; ok && string(v) != "null" {
+					var date string
+					if json.Unmarshal(v, &date) != nil || !validTaskDue(date) {
+						return false
+					}
+				}
+				version = max(version, 5)
 			case "taskItem":
 				allowed["checked"] = true
 				var checked bool
@@ -366,6 +411,12 @@ func ValidTaskDue(s string) bool   { return validTaskDue(s) }
 
 func validTaskOwner(s string) bool {
 	return s != "" && strings.TrimSpace(s) == s && utf8.ValidString(s) && utf8.RuneCountInString(s) <= 100 && !strings.ContainsFunc(s, unicode.IsControl)
+}
+
+// validDecisionText accepts text of min to 500 characters without control characters.
+func validDecisionText(s string, min int) bool {
+	n := utf8.RuneCountInString(s)
+	return utf8.ValidString(s) && n >= min && n <= 500 && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
 // validTaskDue accepts only a real calendar date written YYYY-MM-DD.

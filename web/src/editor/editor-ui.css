@@ -39,3 +39,45 @@
 .notes-page .tiptap a[href^="#note="], .notes-page .tiptap a[href*="/#note="], .shared-note a[href^="#note="] { display: inline-flex; align-items: baseline; gap: 3px; padding: 0 6px 0 4px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); text-decoration: none; font-weight: 500; cursor: pointer; }
 .notes-page .tiptap a[href^="#note="]::before, .notes-page .tiptap a[href*="/#note="]::before, .shared-note a[href^="#note="]::before { content: "↗"; font-size: .8em; opacity: .7; }
 .notes-page .tiptap a[href^="#note="]:hover, .notes-page .tiptap a[href*="/#note="]:hover, .shared-note a[href^="#note="]:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+/* Callouts and decisions (schema v5; storyboard approved 4 Dec 2026). Tip and warning need two extra tones. */
+:root { --tip: #2f6b3a; --warn: #8f4500; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --tip: #9fd3a8; --warn: #f0b97a; } }
+:root[data-theme=dark] { --tip: #9fd3a8; --warn: #f0b97a; }
+.note-callout { --k: var(--accent); margin: 8px 0; padding: 8px 12px; border-left: 4px solid var(--k); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--k) 10%, var(--canvas)); }
+.note-callout[data-callout=tip] { --k: var(--tip); }
+.note-callout[data-callout=warning] { --k: var(--warn); }
+.note-callout[data-callout=risk] { --k: var(--danger); }
+.note-callout-head, .note-decision-head { position: relative; display: flex; gap: 6px; align-items: center; font-size: 14px; font-weight: 600; color: var(--k, var(--text)); }
+.notes-workspace .note-callout-glyph { min-width: 26px; min-height: 26px; padding: 0 6px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--k); font: inherit; font-size: 13px; cursor: pointer; }
+.notes-workspace .note-callout-glyph:disabled { cursor: default; opacity: 1; }
+.note-callout-content > ul, .note-callout-content > ol { margin: 2px 0; padding-left: 22px; }
+.note-callout-content > p { margin: 2px 0; }
+.note-callout-content > p:first-child:has(> .ProseMirror-trailingBreak:only-child)::before { content: 'Write a note'; float: left; height: 0; color: var(--secondary); pointer-events: none; }
+.note-callout[data-callout=tip] .note-callout-content > p:first-child:has(> .ProseMirror-trailingBreak:only-child)::before { content: 'Write a tip'; }
+.note-callout[data-callout=warning] .note-callout-content > p:first-child:has(> .ProseMirror-trailingBreak:only-child)::before { content: 'Write a warning'; }
+.note-callout[data-callout=risk] .note-callout-content > p:first-child:has(> .ProseMirror-trailingBreak:only-child)::before { content: 'Write a risk'; }
+.kind-menu { position: absolute; top: 100%; left: 0; z-index: 20; display: flex; flex-direction: column; min-width: 140px; margin-top: 4px; padding: 4px; border: 1px solid var(--divider); border-radius: 8px; background: var(--canvas); box-shadow: 0 6px 20px #0002; font-weight: 400; }
+.notes-workspace .kind-menu-item { min-height: 32px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.notes-workspace .kind-menu-item:hover, .notes-workspace .kind-menu-item:focus-visible, .kind-menu-item[aria-current] { background: var(--selection); }
+.note-decision { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 8px; background: var(--navigation); }
+.note-decision[data-kind=decision] { --k: var(--tip); }
+.note-decision[data-kind=conditional] { --k: var(--warn); }
+.note-decision[data-kind=rejected] { --k: var(--danger); }
+.note-decision[data-kind=proposal], .note-decision[data-kind=open] { --k: var(--secondary); }
+.notes-workspace .note-decision-pill { min-height: 24px; padding: 0 10px; border: 1px solid var(--k); border-radius: 12px; background: transparent; color: var(--k); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.notes-workspace .note-decision-pill:disabled { cursor: default; opacity: 1; }
+.note-decision-text { margin: 4px 0; }
+.note-decision-text:has(> .ProseMirror-trailingBreak:only-child)::before { content: 'What was decided'; float: left; height: 0; color: var(--secondary); pointer-events: none; }
+.note-decision-fields { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.note-decision-field { display: flex; align-items: center; gap: 6px; max-width: 100%; font-size: 12px; color: var(--secondary); }
+.note-decision-field.is-wide { flex: 1 1 220px; }
+.note-decision-field.is-empty { opacity: 0; }
+.note-decision:hover .note-decision-field.is-empty, .note-decision:focus-within .note-decision-field.is-empty { opacity: 1; }
+.notes-workspace .note-decision-input { min-width: 0; flex: 1; min-height: 26px; padding: 0 6px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; font-size: 13px; }
+.note-decision-field.is-empty .note-decision-input { border-style: dashed; }
+@media (pointer: coarse) {
+  .note-decision-field.is-empty { opacity: 1; }
+  .notes-workspace .note-callout-glyph, .notes-workspace .kind-menu-item, .notes-workspace .note-decision-pill, .notes-workspace .note-decision-input { min-height: 44px; }
+}
+@media (max-width: 480px) { .note-callout { padding: 8px; } }
+@media (forced-colors: active) { .note-callout { border-left-color: CanvasText; } .note-decision { border-color: CanvasText; } }

@@ -1,0 +1,21 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "decision",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000042",
+        "kind": "decision",
+        "condition": null,
+        "replaces": null,
+        "date": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Use PostgreSQL"
+        }
+      ]
+    }
+  ]
+}

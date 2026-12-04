@@ -1,0 +1,19 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "decision",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000047",
+        "kind": "decision",
+        "owner": "Asha"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ship the retry change"
+        }
+      ]
+    }
+  ]
+}

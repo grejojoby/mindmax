@@ -300,6 +300,47 @@ func (w writer) block(n node) string {
 			}
 		}
 		return strings.Join(lines, "\n")
+	case "callout":
+		marker := map[string]string{"note": "NOTE", "tip": "TIP", "warning": "WARNING", "risk": "CAUTION"}[str(attrs(n)["kind"])]
+		if marker == "" {
+			marker = "NOTE"
+		}
+		var parts []string
+		for _, c := range kids(n) {
+			parts = append(parts, w.block(c))
+		}
+		lines := []string{"[!" + marker + "]"}
+		if len(parts) > 0 {
+			lines = append(lines, strings.Split(strings.Join(parts, "\n\n"), "\n")...)
+		}
+		for i, l := range lines {
+			if l == "" {
+				lines[i] = ">"
+			} else {
+				lines[i] = "> " + l
+			}
+		}
+		return strings.Join(lines, "\n")
+	case "decision":
+		label := map[string]string{"decision": "Decision", "conditional": "Conditional decision", "rejected": "Rejected decision", "proposal": "Proposal", "open": "Open question"}[str(attrs(n)["kind"])]
+		if label == "" {
+			label = "Decision"
+		}
+		if d := str(attrs(n)["date"]); d != "" {
+			label += " (" + d + ")"
+		}
+		lead := "**" + label + ":**"
+		if t := w.inline(n); t != "" {
+			lead += " " + t
+		}
+		lines := []string{lead}
+		if c := str(attrs(n)["condition"]); c != "" {
+			lines = append(lines, "On condition: "+escape(c))
+		}
+		if r := str(attrs(n)["replaces"]); r != "" {
+			lines = append(lines, "Replaces: "+escape(r))
+		}
+		return strings.Join(lines, "  \n")
 	case "horizontalRule":
 		return "---"
 	case "table":

@@ -7,10 +7,10 @@ import type { JSONContent } from '@tiptap/core';
 // that only knows an older version therefore refuses such a note instead of loading it
 // into an editor that would silently drop what it does not understand. A null or absent
 // owner/due needs no more than version 1, so ordinary task lists stay readable by older clients.
-// 4 adds the toggle block.
+// 4 adds the toggle block. 5 adds the callout and decision blocks.
 export const SCHEMA_V2_NODES: ReadonlySet<string> = new Set(['table', 'tableRow', 'tableHeader', 'tableCell', 'meetingBlock']);
-export type SchemaVersion = 1 | 2 | 3 | 4;
-export const isSchemaVersion = (v: unknown): v is SchemaVersion => v === 1 || v === 2 || v === 3 || v === 4;
+export type SchemaVersion = 1 | 2 | 3 | 4 | 5;
+export const isSchemaVersion = (v: unknown): v is SchemaVersion => v === 1 || v === 2 || v === 3 || v === 4 || v === 5;
 
 /** An owner is already-trimmed text of 1-100 characters without control characters. */
 export const validTaskOwner = (v: unknown): v is string =>
@@ -34,10 +34,11 @@ export function schemaVersionFor(content: JSONContent): SchemaVersion {
   let version: SchemaVersion = 1;
   while (stack.length) {
     const node = stack.pop()!;
-    if (++visited > 1_000_000) return 4; // fail towards the stricter version
-    if (node.type === 'toggle') return 4; // 4 adds the toggle block; nothing needs more
+    if (++visited > 1_000_000) return 5; // fail towards the stricter version
+    if (node.type === 'callout' || node.type === 'decision') return 5; // 5 adds both; nothing needs more
+    if (node.type === 'toggle' && version < 4) version = 4;
     if (node.type && SCHEMA_V2_NODES.has(node.type) && version < 2) version = 2;
-    if (taskAttrSet(node)) version = 3;
+    if (taskAttrSet(node) && version < 3) version = 3;
     if (node.content) for (const child of node.content) stack.push(child);
   }
   return version;

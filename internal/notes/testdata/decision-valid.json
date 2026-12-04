@@ -1,0 +1,33 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "decision",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000040",
+        "kind": "conditional",
+        "condition": "The load test passes.",
+        "replaces": "Retry only on 503.",
+        "date": "2026-12-03"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ship the retry change"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000041"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "After."
+        }
+      ]
+    }
+  ]
+}

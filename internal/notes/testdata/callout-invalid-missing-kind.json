@@ -1,0 +1,25 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000019"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000020"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "x"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,18 @@ export function meetingLabel(node: JSONContent, meetings?: MeetingLookup): { tit
   return { title: (info?.title ?? '').replace(/\s+/g, ' ').trim() || (id ? 'Meeting' : 'Meeting (not started)'), minutesNoteId: info?.minutesNoteId ?? null };
 }
 
+const calloutLabels: Record<string, string> = { note: 'Note', tip: 'Tip', warning: 'Warning', risk: 'Risk' };
+const decisionLabels: Record<string, string> = { decision: 'Decision', conditional: 'Conditional decision', rejected: 'Rejected decision', proposal: 'Proposal', open: 'Open question' };
+export const calloutLabel = (node: JSONContent) => calloutLabels[String(node.attrs?.kind)] ?? 'Note';
+export const decisionLabel = (node: JSONContent) => decisionLabels[String(node.attrs?.kind)] ?? 'Decision';
+const attrText = (node: JSONContent, name: string) => typeof node.attrs?.[name] === 'string' ? node.attrs[name] as string : '';
+
+/** The lead text and the "On condition:" / "Replaces:" lines of a decision, shared by the exports. */
+export function decisionLines(node: JSONContent, escape: (value: string) => string = value => value): { label: string; date: string; lines: string[] } {
+  const lines = [attrText(node, 'condition') && `On condition: ${escape(attrText(node, 'condition'))}`, attrText(node, 'replaces') && `Replaces: ${escape(attrText(node, 'replaces'))}`].filter(Boolean);
+  return { label: decisionLabel(node), date: attrText(node, 'date'), lines };
+}
+
 const oneLine = (value: string) => value.replace(/[\t\r\n]+/g, ' ').trim();
 
 /** " (owner: X, due: 2026-12-01)" for a task item that has either; otherwise "". */
@@ -29,6 +41,11 @@ export function plainText(node: JSONContent, meetings?: MeetingLookup): string {
   if (node.type === 'table') return children.map(row => plainText(row, meetings)).join('\n');
   if (node.type === 'tableRow') return (node.content || []).map(cell => oneLine(plainText(cell, meetings))).join('\t');
   if (node.type === 'tableCell' || node.type === 'tableHeader') return children.map(child => plainText(child, meetings)).join(' ');
+  if (node.type === 'callout') return `${calloutLabel(node)}: ${children.map(child => plainText(child, meetings)).join('\n')}`;
+  if (node.type === 'decision') {
+    const { label, date, lines } = decisionLines(node);
+    return [`${label}${date ? ` (${date})` : ''}: ${children.map(child => plainText(child, meetings)).join('')}`, ...lines].join('\n');
+  }
   const blockContainer = ['doc', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem', 'blockquote'].includes(node.type || '');
   if (node.type === 'taskItem') {
     // The owner and due date follow the task's first line, before any nested items.

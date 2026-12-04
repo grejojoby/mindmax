@@ -87,6 +87,7 @@ type converter struct {
 	links    map[string]bool
 	warned   map[string]bool
 	headings int
+	depth    int // block nesting while converting quotes and list items; callouts only form at depth 0
 }
 
 // Convert turns one Markdown file into a note document.
@@ -253,9 +254,17 @@ func (c *converter) block(n ast.Node) []*node {
 	case *ast.Paragraph, *ast.TextBlock:
 		return []*node{c.paragraph(c.inlines(v, nil))}
 	case *ast.Blockquote:
+		top := c.depth == 0
+		c.depth++
 		inner := c.blocks(v)
+		c.depth--
 		if len(inner) == 0 {
 			inner = []*node{c.paragraph(nil)}
+		}
+		if top {
+			if callout := c.callout(inner); callout != nil {
+				return []*node{callout}
+			}
 		}
 		return []*node{{Type: "blockquote", Attrs: map[string]any{"id": c.id()}, Content: inner}}
 	case *ast.FencedCodeBlock:
@@ -274,6 +283,40 @@ func (c *converter) block(n ast.Node) []*node {
 	}
 	c.warn("unsupported-block", fmt.Sprintf("A %s block was not imported as structure.", n.Kind()))
 	return []*node{c.paragraph(c.inlines(n, nil))}
+}
+
+var admonition = regexp.MustCompile(`(?i)^\[!(NOTE|TIP|WARNING|CAUTION|IMPORTANT)\][ \t]*`)
+
+// callout turns a quote that starts with a GitHub-style marker into a callout. [!CAUTION] is a risk and
+// [!IMPORTANT] a warning. An unknown marker is not matched, and a quote holding anything but paragraphs and
+// lists stays a quote (with a warning), so nothing is flattened silently.
+func (c *converter) callout(inner []*node) *node {
+	first := inner[0]
+	if first.Type != "paragraph" || len(first.Content) == 0 || first.Content[0].Type != "text" || first.Content[0].Text == nil || len(first.Content[0].Marks) > 0 {
+		return nil
+	}
+	m := admonition.FindStringSubmatch(*first.Content[0].Text)
+	if m == nil {
+		return nil
+	}
+	for _, b := range inner {
+		switch b.Type {
+		case "paragraph", "bulletList", "orderedList", "taskList":
+		default:
+			c.warn("callout-content", "A quote with a callout marker holds more than paragraphs and lists, so it was kept as a quote.")
+			return nil
+		}
+	}
+	kind := map[string]string{"NOTE": "note", "TIP": "tip", "WARNING": "warning", "CAUTION": "risk", "IMPORTANT": "warning"}[strings.ToUpper(m[1])]
+	rest := first.Content[1:]
+	var content []*node
+	if t := (*first.Content[0].Text)[len(m[0]):]; t != "" {
+		content = append(content, textNode(t, nil))
+	} else if len(rest) > 0 && rest[0].Type == "hardBreak" {
+		rest = rest[1:]
+	}
+	first.Content = append(content, rest...)
+	return &node{Type: "callout", Attrs: map[string]any{"id": c.id(), "kind": kind}, Content: inner}
 }
 
 func (c *converter) lines(n ast.Node) string {
@@ -309,7 +352,9 @@ func (c *converter) list(l *ast.List) *node {
 		if item == "taskItem" {
 			li.Attrs["checked"] = checkboxChecked(it)
 		}
+		c.depth++
 		children := c.blocks(it)
+		c.depth--
 		if item == "listItem" {
 			children = c.markCheckboxes(it, children)
 		}

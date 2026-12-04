@@ -1,0 +1,165 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000002",
+        "kind": "note"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000001"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Only the payments worker is affected."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000012",
+        "kind": "warning"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000003"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Do not deploy during:"
+            }
+          ]
+        },
+        {
+          "type": "bulletList",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000004"
+          },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": {
+                "id": "cccccccc-cccc-4ccc-8ccc-000000000005"
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "id": "cccccccc-cccc-4ccc-8ccc-000000000006"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Fridays after 16:00"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "id": "cccccccc-cccc-4ccc-8ccc-000000000007"
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "id": "cccccccc-cccc-4ccc-8ccc-000000000008"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Month end"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "taskList",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000009"
+          },
+          "content": [
+            {
+              "type": "taskItem",
+              "attrs": {
+                "id": "cccccccc-cccc-4ccc-8ccc-000000000010",
+                "checked": false
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "id": "cccccccc-cccc-4ccc-8ccc-000000000011"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Tell support"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "toggle",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000013"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000014"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Details"
+            }
+          ]
+        },
+        {
+          "type": "callout",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000016",
+            "kind": "risk"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "cccccccc-cccc-4ccc-8ccc-000000000015"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "No rollback path."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

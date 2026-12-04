@@ -1,0 +1,47 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000031",
+        "kind": "note"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000028"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "x"
+            }
+          ]
+        },
+        {
+          "type": "callout",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000030",
+            "kind": "tip"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "cccccccc-cccc-4ccc-8ccc-000000000029"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "y"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

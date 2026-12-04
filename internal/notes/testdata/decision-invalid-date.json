@@ -1,0 +1,19 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "decision",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000044",
+        "kind": "decision",
+        "date": "2026-02-30"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ship the retry change"
+        }
+      ]
+    }
+  ]
+}

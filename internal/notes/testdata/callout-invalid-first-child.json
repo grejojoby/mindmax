@@ -1,0 +1,42 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000027",
+        "kind": "note"
+      },
+      "content": [
+        {
+          "type": "bulletList",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000024"
+          },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": {
+                "id": "cccccccc-cccc-4ccc-8ccc-000000000025"
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "id": "cccccccc-cccc-4ccc-8ccc-000000000026"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "x"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

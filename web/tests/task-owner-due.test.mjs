@@ -125,5 +125,6 @@ test('a toggle block needs schema version 4, also with tables or task owners ins
   assert.equal(schemaVersionFor({ type: 'doc', content: [{ type: 'taskList', content: [{ type: 'taskItem', attrs: { owner: 'Asha', checked: false }, content: [p('00000000-0000-4000-8000-0000000000a4')] }] }, toggle] }), 4);
   assert.equal(schemaVersionFor({ type: 'doc', content: [{ type: 'table', content: [] }, { type: 'taskList', content: [{ type: 'taskItem', attrs: { owner: 'Asha', checked: false }, content: [] }] }] }), 3);
   assert.ok(isSchemaVersion(4));
-  assert.ok(!isSchemaVersion(5));
+  assert.ok(isSchemaVersion(5));
+  assert.ok(!isSchemaVersion(6));
 });

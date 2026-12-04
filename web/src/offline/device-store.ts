@@ -65,6 +65,7 @@ const nodeAttrs: Record<string, string[]> = {
   blockquote: ['id'], listItem: ['id'], bulletList: ['id'], orderedList: ['id', 'start', 'type'],
   codeBlock: ['id', 'language'], horizontalRule: ['id'], taskList: ['id'], taskItem: ['id', 'checked', 'owner', 'due'],
   table: [], tableRow: [], tableHeader: ['colspan', 'rowspan', 'colwidth'], tableCell: ['colspan', 'rowspan', 'colwidth'], meetingBlock: ['meetingId'], toggle: ['id'],
+  callout: ['id', 'kind'], decision: ['id', 'kind', 'condition', 'replaces', 'date'],
 };
 const MAX_NODES = 200000, MAX_TABLE_COLUMNS = 8, MAX_TABLE_ROWS = 5000, MAX_TABLES = 20;
 const editorMarks = new Set(['bold', 'italic', 'strike', 'code', 'link']);
@@ -82,7 +83,9 @@ function content(value: unknown) {
     const inline = type === 'text' || type === 'hardBreak';
     if ((parent === '' && type !== 'doc') ||
         (['doc', 'blockquote', 'listItem', 'taskItem', 'toggle'].includes(parent) && (inline || ['doc', 'listItem', 'taskItem'].includes(type))) ||
-        (['paragraph', 'heading'].includes(parent) && !inline) ||
+        (['paragraph', 'heading', 'decision'].includes(parent) && !inline) ||
+        (parent === 'callout' && !['paragraph', 'bulletList', 'orderedList', 'taskList'].includes(type)) ||
+        (type === 'callout' && !['doc', 'toggle'].includes(parent)) ||
         (parent === 'codeBlock' && type !== 'text') ||
         (['bulletList', 'orderedList'].includes(parent) && type !== 'listItem') ||
         (parent === 'taskList' && type !== 'taskItem') ||
@@ -109,6 +112,14 @@ function content(value: unknown) {
     }
     if ('colwidth' in attrs && attrs.colwidth !== null && (!Array.isArray(attrs.colwidth) || attrs.colwidth.length < 1 || attrs.colwidth.length > MAX_TABLE_COLUMNS ||
         attrs.colwidth.some(w => !Number.isInteger(w) || w < 1 || w > 10000))) throw invalid();
+    if (type === 'callout' && !['note', 'tip', 'warning', 'risk'].includes(attrs.kind as string)) throw invalid();
+    if (type === 'decision') {
+      if (!['decision', 'conditional', 'rejected', 'proposal', 'open'].includes(attrs.kind as string)) throw invalid();
+      const text = (v: unknown, min: number) => typeof v === 'string' && Array.from(v).length >= min && Array.from(v).length <= 500 && !/[\p{Cc}]/u.test(v);
+      if (attrs.condition != null && !text(attrs.condition, 1)) throw invalid();
+      if (attrs.replaces != null && !text(attrs.replaces, 0)) throw invalid();
+      if (attrs.date != null && !validTaskDue(attrs.date)) throw invalid();
+    }
     if ('meetingId' in attrs && attrs.meetingId !== null && !uuid(attrs.meetingId)) throw invalid();
     if (type === 'table' || type === 'tableRow') {
       const kids = Array.isArray(node.content) ? node.content : [];
@@ -123,7 +134,7 @@ function content(value: unknown) {
       }
     }
     if ((type === 'tableHeader' || type === 'tableCell') && !(Array.isArray(node.content) && node.content.length)) throw invalid();
-    if (type === 'toggle' && !(Array.isArray(node.content) && node.content.length && object(node.content[0]) && node.content[0].type === 'paragraph')) throw invalid();
+    if ((type === 'toggle' || type === 'callout') && !(Array.isArray(node.content) && node.content.length && object(node.content[0]) && node.content[0].type === 'paragraph')) throw invalid();
     if (node.content !== undefined && !Array.isArray(node.content)) throw invalid();
     const children = (node.content ?? []) as unknown[];
     if (type === 'text') {

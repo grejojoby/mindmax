@@ -1,0 +1,39 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000052",
+        "kind": "note"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000050"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "x"
+            }
+          ]
+        },
+        {
+          "type": "decision",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000051",
+            "kind": "decision"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Ship the retry change"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

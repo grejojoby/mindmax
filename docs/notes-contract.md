@@ -164,3 +164,24 @@ A note link is an ordinary link mark whose `href` is `#note=<uuid>`; a full addr
 (`https://host/#note=<uuid>`, as Copy link writes for chat or email) is treated the same. Clicking one opens the
 note. They are drawn as small tags. They are made with `[[` or `@`, the `/` menu's Link to note, or by pasting a
 copied link: Copy link puts both the address (plain text) and a titled `#note=` link (HTML) on the clipboard.
+
+## Callout blocks (schema version 5, 4 December 2026)
+
+`{"type":"callout","attrs":{"id":UUID,"kind":"note|tip|warning|risk"},"content":[paragraph, (paragraph|bulletList|orderedList|taskList)*]}`:
+a tinted block for emphasis. The first child is a paragraph; headings, code, tables, toggles, quotes and other
+callouts are refused inside. It may sit only at the top level of a note or inside a toggle. A document containing
+one is version 5 (migration 0039 allows it). Markdown export writes a GitHub-style admonition (`> [!NOTE]`,
+`[!TIP]`, `[!WARNING]`, `risk` as `[!CAUTION]`); the Markdown import reads those markers back (`[!IMPORTANT]`
+becomes a warning; an unknown marker, or a quote holding other blocks, stays a quote and the import warns).
+Plain text writes `Kind: text`. Insert with `/callout`, `/note`, `/tip`, `/warning` or `/risk`.
+
+## Decision blocks (schema version 5, 4 December 2026)
+
+`{"type":"decision","attrs":{"id":UUID,"kind":"decision|conditional|rejected|proposal|open","condition":text|null,"replaces":text|null,"date":"YYYY-MM-DD"|null},"content":[inline]}`:
+one line of inline text (like a paragraph). `condition` is 1-500 characters, `replaces` at most 500, neither with
+control characters; `date` is a real calendar date as for a task's `due`. Null or absent means not set; no other
+attribute is accepted. A decision may not sit inside a callout. A document containing one is version 5.
+Exports write a bold lead line (`**Conditional decision (2026-12-03):** text`) then `On condition:` and `Replaces:`
+lines; there is no Markdown import for decisions. Insert with `/decision` (date defaults to today). Shared fixtures
+`internal/notes/testdata/callout-*.json` and `decision-*.json` are validated by both the Go validator and the web
+validators. The Decisions view is not part of this stage.

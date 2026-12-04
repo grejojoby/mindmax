@@ -1,0 +1,54 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "bulletList",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000035"
+      },
+      "content": [
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "cccccccc-cccc-4ccc-8ccc-000000000036"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "cccccccc-cccc-4ccc-8ccc-000000000037"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "a"
+                }
+              ]
+            },
+            {
+              "type": "callout",
+              "attrs": {
+                "id": "cccccccc-cccc-4ccc-8ccc-000000000039",
+                "kind": "note"
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "id": "cccccccc-cccc-4ccc-8ccc-000000000038"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "x"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

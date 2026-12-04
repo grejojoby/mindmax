@@ -201,3 +201,22 @@ func TestBlockIDsAreUniqueAndRandomByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAdmonitionQuotesBecomeCallouts(t *testing.T) {
+	res := convert(t, "> [!CAUTION]\n> No rollback.\n\n> [!important]\n> Read this\n\n> [!BOGUS]\n> stays\n\n> [!NOTE]\n> # heading\n", nil)
+	has(t, res, `"kind":"risk"`)
+	has(t, res, `"kind":"warning"`)
+	if n := strings.Count(string(res.Doc), `"type":"callout"`); n != 2 {
+		t.Fatalf("callouts: %d in %s", n, res.Doc)
+	}
+	if n := strings.Count(string(res.Doc), `"type":"blockquote"`); n != 2 {
+		t.Fatalf("quotes: %d in %s", n, res.Doc)
+	}
+	warned := false
+	for _, w := range res.Warnings {
+		warned = warned || w.Kind == "callout-content"
+	}
+	if !warned {
+		t.Fatal("expected a callout-content warning")
+	}
+}

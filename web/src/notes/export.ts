@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 import type { Note } from './api';
-import { meetingLabel, plainText, taskDetails, type MeetingLookup } from './plain-text.ts';
+import { decisionLines, meetingLabel, plainText, taskDetails, type MeetingLookup } from './plain-text.ts';
 
 export type ExportFormat = 'json' | 'markdown' | 'text';
 const extensions: Record<ExportFormat, string> = { json: 'json', markdown: 'md', text: 'txt' };
@@ -96,6 +96,15 @@ function block(node: JSONContent): string {
     case 'heading': return '#'.repeat(Math.min(3, Math.max(1, Number(node.attrs?.level) || 1))) + ' ' + inline(node);
     case 'bulletList': case 'orderedList': case 'taskList': return list(node);
     case 'blockquote': return children.map(block).join('\n\n').split('\n').map(line => line ? `> ${line}` : '>').join('\n');
+    case 'callout': {
+      const marker = ({ note: 'NOTE', tip: 'TIP', warning: 'WARNING', risk: 'CAUTION' } as Record<string, string>)[String(node.attrs?.kind)] ?? 'NOTE';
+      return [`[!${marker}]`, ...(children.length ? children.map(block).join('\n\n').split('\n') : [])].map(line => line ? `> ${line}` : '>').join('\n');
+    }
+    case 'decision': {
+      const { label, date, lines } = decisionLines(node, escapeText);
+      const text = inline(node);
+      return [`**${label}${date ? ` (${date})` : ''}:**${text ? ` ${text}` : ''}`, ...lines].join('  \n');
+    }
     case 'horizontalRule': return '---';
     case 'table': return table(node);
     case 'meetingBlock': {

@@ -1,0 +1,19 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "decision",
+      "attrs": {
+        "id": "cccccccc-cccc-4ccc-8ccc-000000000045",
+        "kind": "conditional",
+        "condition": ""
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ship the retry change"
+        }
+      ]
+    }
+  ]
+}
