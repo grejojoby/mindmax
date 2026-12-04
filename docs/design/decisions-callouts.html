@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Callouts and decisions mockup</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9e8e2;color:#292c2d;font:14px/1.5 ui-sans-serif,-apple-system,system-ui,"Segoe UI Variable Display","Segoe UI",Helvetica,"Noto Sans Devanagari",Arial,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:32px 0 8px}p.note{margin:0 0 12px;color:#4a4d50;max-width:760px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.cap{font-size:12px;color:#4a4d50;margin:8px 0 4px}
+.light{--canvas:#fcfbf8;--nav:#f3f2ed;--text:#292c2d;--sec:#62666a;--accent:#41647b;--div:#dddcd6;--sel:#e6e5df;--danger:#a43535;--tip:#2f6b3a;--warn:#8f4500}
+.dark{--canvas:#202222;--nav:#282a29;--text:#e8e7e1;--sec:#b2b5b3;--accent:#8cb2cb;--div:#444846;--sel:#363a37;--danger:#ffaaaa;--tip:#9fd3a8;--warn:#f0b97a}
+.frame{background:var(--canvas);color:var(--text);border:1px solid var(--div);border-radius:8px;padding:16px 24px;font-size:16px;line-height:24px;min-width:0}
+.frame.phone{width:320px;padding:16px}
+.tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--sec);margin:0 0 8px}
+.frame p{margin:2px 0;padding:2px}
+.callout{--k:var(--accent);margin:8px 0;padding:8px 12px;border-left:4px solid var(--k);border-radius:0 6px 6px 0;background:color-mix(in srgb,var(--k) 10%,var(--canvas))}
+.callout.tip{--k:var(--tip)}.callout.warning{--k:var(--warn)}.callout.risk{--k:var(--danger)}
+.callout .head{display:flex;gap:6px;align-items:center;font-weight:600;font-size:14px;color:var(--k)}
+.callout .glyph{border:1px solid var(--div);background:var(--canvas);color:var(--k);border-radius:6px;min-width:26px;min-height:26px;font:inherit;font-size:13px;padding:0 6px}
+.callout ul{margin:2px 0;padding-left:22px}
+.phone .callout{padding:8px}.phone .callout .glyph{min-height:44px;min-width:44px}
+.menu{border:1px solid var(--div);border-radius:8px;background:var(--canvas);padding:4px;width:300px;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.menu .g{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--sec);padding:4px 8px}
+.menu .o{display:flex;gap:8px;align-items:center;padding:4px 8px;border-radius:6px;font-size:14px;line-height:20px}
+.menu .o small{color:var(--sec);margin-left:auto;font-size:12px}
+.menu .o.sel{background:var(--sel)}
+.menu .i{width:22px;text-align:center;font-weight:600}
+.focus{box-shadow:0 0 0 1px var(--accent),0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent)}
+.dec{margin:8px 0;border:1px solid var(--div);border-radius:8px;background:var(--nav);padding:10px 14px}
+.dec .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-block;font-size:12px;font-weight:600;line-height:1.4;padding:1px 10px;border-radius:999px;border:1px solid var(--div);background:var(--canvas);color:var(--text)}
+.pill.d{border-color:var(--tip);color:var(--tip)}.pill.c{border-color:var(--warn);color:var(--warn)}.pill.r{border-color:var(--danger);color:var(--danger)}.pill.o{color:var(--sec)}
+.dec .txt{margin:4px 0 2px}
+.fld{font-size:13px;color:var(--sec);line-height:22px}.fld b{color:var(--text);font-weight:600}
+.chip{min-height:26px;padding:1px 8px;border:1px solid var(--div);border-radius:999px;background:var(--canvas);color:var(--sec);font:500 12px/1.4 inherit;font-family:inherit}
+.chip.empty{border-style:dashed}.chip.on{background:var(--sel);color:var(--text)}
+.phone .chip{min-height:44px}
+.edit{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.edit input{font:14px/1.4 inherit;font-family:inherit;padding:4px 8px;border:1px solid var(--accent);border-radius:6px;background:var(--canvas);color:var(--text);min-height:32px;flex:1 1 200px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.view h3{font-size:20px;margin:0 0 8px}
+.grp{font-size:12px;font-weight:600;color:var(--sec);margin:12px 0 4px}
+.row{padding:8px 0;border-top:1px solid var(--div)}
+.row .l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row .l1 .when{margin-left:auto;font-size:13px;color:var(--sec)}
+.row .txt{margin:2px 0}
+.row .src{font-size:13px;color:var(--sec)}.row .src a{color:var(--accent);text-decoration:underline}
+.row.old{opacity:.8}.row.old .txt{text-decoration:line-through;color:var(--sec)}
+.chain{margin:4px 0 0 12px;padding-left:12px;border-left:2px solid var(--div)}
+.empty{padding:24px 0;text-align:center;color:var(--sec)}
+.empty button{margin-top:8px;font:inherit;font-size:14px;padding:4px 12px;border:1px solid var(--div);border-radius:6px;background:var(--canvas);color:var(--text);min-height:32px}
+.phone .empty button{min-height:44px}
+table{border-collapse:collapse;width:100%;font-size:13px;background:#fcfbf8;color:#292c2d}td,th{border:1px solid #dddcd6;padding:4px 8px;text-align:left;vertical-align:top}
+code{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+@media(max-width:760px){.pair{grid-template-columns:1fr}.frame.phone{width:100%;max-width:320px}}
+</style></head><body>
+<h1>Callouts and decisions: D11, D5</h1>
+<p class="note"><b>Awaiting the owner's review. Nothing is built.</b> Static composition with fictional content, no scripts and no network requests. Sizes and colours are proposals, not measurements; contrast and keyboard behaviour are checked in the running app. See <a href="decisions-callouts-storyboard.md">the storyboard</a>.</p>
+
+<h2>1. The four callouts in a note</h2>
+<p class="note">A tinted band with a left bar, a glyph button (changes kind) and the kind word. Colour is never the only cue.</p>
+<div class="pair">
+<div class="light"><div class="cap">Light</div><div class="frame"><p class="tag">Spec</p>
+<div class="callout" role="group" aria-label="Note"><div class="head"><button class="glyph focus" aria-label="Callout kind: Note, change">ℹ</button>Note</div><p>The retry change only affects the payments worker.</p></div>
+<div class="callout tip" role="group" aria-label="Tip"><div class="head"><button class="glyph" aria-label="Callout kind: Tip, change">✦</button>Tip</div><p>Run the dry-run flag before the real migration.</p></div>
+<div class="callout warning" role="group" aria-label="Warning"><div class="head"><button class="glyph" aria-label="Callout kind: Warning, change">!</button>Warning</div><p>Do not deploy during the billing window:</p><ul><li>Fridays after 16:00</li><li>Month end</li></ul></div>
+<div class="callout risk" role="group" aria-label="Risk"><div class="head"><button class="glyph" aria-label="Callout kind: Risk, change">▲</button>Risk</div><p>No rollback path once the column is dropped.</p></div>
+</div></div>
+<div class="dark"><div class="cap">Dark</div><div class="frame"><p class="tag">Spec</p>
+<div class="callout" role="group" aria-label="Note"><div class="head"><button class="glyph" aria-label="Callout kind: Note, change">ℹ</button>Note</div><p>The retry change only affects the payments worker.</p></div>
+<div class="callout tip" role="group" aria-label="Tip"><div class="head"><button class="glyph" aria-label="Callout kind: Tip, change">✦</button>Tip</div><p>Run the dry-run flag before the real migration.</p></div>
+<div class="callout warning" role="group" aria-label="Warning"><div class="head"><button class="glyph" aria-label="Callout kind: Warning, change">!</button>Warning</div><p>Do not deploy during the billing window:</p><ul><li>Fridays after 16:00</li><li>Month end</li></ul></div>
+<div class="callout risk" role="group" aria-label="Risk"><div class="head"><button class="glyph" aria-label="Callout kind: Risk, change">▲</button>Risk</div><p>No rollback path once the column is dropped.</p></div>
+</div></div>
+</div>
+<div class="cap">Phone at 320 px (light): padding 8 px, 44 px glyph target</div>
+<div class="light"><div class="frame phone"><div class="callout warning" role="group" aria-label="Warning"><div class="head"><button class="glyph" aria-label="Callout kind: Warning, change">!</button>Warning</div><p>Do not deploy during the billing window.</p></div></div></div>
+
+<h2>2. Slash menu and kind menu</h2>
+<p class="note">The slash menu filters by the typed words. The kind menu opens from the glyph and changes only the kind.</p>
+<div class="pair">
+<div class="light"><div class="cap">Light: typing <code>/call</code></div><div class="frame"><p>/call</p>
+<div class="menu" role="listbox" aria-label="Editor commands"><div class="g">Commands · call</div>
+<div class="o sel" role="option" aria-selected="true"><span class="i">ℹ</span>Callout: Note<small>Set a passage apart</small></div>
+<div class="o" role="option"><span class="i">✦</span>Callout: Tip</div>
+<div class="o" role="option"><span class="i">!</span>Callout: Warning</div>
+<div class="o" role="option"><span class="i">▲</span>Callout: Risk</div></div></div></div>
+<div class="light"><div class="cap">Light: kind menu from the glyph</div><div class="frame">
+<div class="callout warning"><div class="head"><button class="glyph focus" aria-haspopup="menu" aria-expanded="true" aria-label="Callout kind: Warning, change">!</button>Warning</div><p>Do not deploy during the billing window.</p></div>
+<div class="menu" role="menu" style="width:200px"><div class="o" role="menuitem"><span class="i">ℹ</span>Note</div><div class="o" role="menuitem"><span class="i">✦</span>Tip</div><div class="o sel" role="menuitemradio" aria-checked="true"><span class="i">!</span>Warning</div><div class="o" role="menuitem"><span class="i">▲</span>Risk</div></div></div></div>
+</div>
+<div class="light"><div class="cap">Light: typing <code>/dec</code> offers the decision block</div><div class="frame"><p>/dec</p>
+<div class="menu" role="listbox" aria-label="Editor commands"><div class="g">Commands · dec</div>
+<div class="o sel" role="option" aria-selected="true"><span class="i">✔</span>Decision<small>Record what was decided</small></div></div></div></div>
+
+<h2>3. Decision block</h2>
+<p class="note">A bordered card on the navigation surface with a kind pill. Different shape and weight from a callout.</p>
+<div class="pair">
+<div class="light"><div class="cap">Editing: conditional, Replaces field open</div><div class="frame">
+<div class="dec focus"><div class="top"><button class="pill c" aria-haspopup="menu" aria-label="Decision kind: Conditional, change">Conditional ▾</button><button class="chip on">3 Dec 2026</button></div>
+<p class="txt">Ship the retry change to the payments worker.</p>
+<div class="fld"><b>On condition:</b> the load test passes.</div>
+<div class="edit"><input aria-label="Replaces" value="Retry only on 503"><span class="fld">Enter saves · Esc cancels</span></div>
+<div class="bar"><button class="chip">Pick an earlier decision</button><button class="chip empty">＋ Condition</button></div></div></div></div>
+<div class="light"><div class="cap">Read state (shared view): fields are text, no controls</div><div class="frame">
+<div class="dec"><div class="top"><span class="pill c">Conditional</span><span class="fld">3 Dec 2026</span></div>
+<p class="txt">Ship the retry change to the payments worker.</p>
+<div class="fld"><b>On condition:</b> the load test passes.</div>
+<div class="fld"><b>Replaces:</b> Retry only on 503.</div></div></div></div>
+</div>
+<div class="pair">
+<div class="dark"><div class="cap">Dark: editing, a plain decision with empty fields</div><div class="frame">
+<div class="dec"><div class="top"><button class="pill d">Decision ▾</button><button class="chip on">4 Dec 2026</button></div>
+<p class="txt">Use PostgreSQL advisory locks for task adds.</p>
+<div class="bar"><button class="chip empty">＋ Replaces</button></div></div></div></div>
+<div class="light"><div class="cap">Phone at 320 px: 44 px targets</div><div class="frame phone">
+<div class="dec"><div class="top"><span class="pill r">Rejected</span><span class="fld">2 Dec</span></div>
+<p class="txt">Do not add a board view.</p><div class="bar"><button class="chip empty">＋ Replaces</button></div></div></div></div>
+</div>
+
+<h2>4. Decisions view with filters</h2>
+<p class="note">Laid out like the Tasks view. Rows come from hand-written blocks and from meeting conclusions; nothing is copied. Default kinds: Decision, Conditional, Rejected.</p>
+<div class="pair">
+<div class="light"><div class="cap">Light</div><div class="frame view"><h3>Decisions</h3>
+<div class="bar" role="group" aria-label="Kind"><button class="chip on" aria-pressed="true">Decision</button><button class="chip on" aria-pressed="true">Conditional</button><button class="chip on" aria-pressed="true">Rejected</button><button class="chip" aria-pressed="false">Proposal</button><button class="chip" aria-pressed="false">Open</button></div>
+<div class="bar"><button class="chip">Project: Payments ▾</button><button class="chip">Last 30 days ▾</button><label class="fld"><input type="checkbox"> Show replaced decisions</label></div>
+<div class="grp">December 2026</div>
+<div class="row"><div class="l1"><span class="pill c">Conditional</span><span class="when">3 Dec</span></div><p class="txt">Ship the retry change to the payments worker.</p><div class="fld">On condition: the load test passes.</div><div class="fld"><b>Replaces:</b> Retry only on 503. · <a href="#" style="color:var(--accent)">Replaces 1 earlier</a></div><div class="src">Meeting: <a href="#">Payments sync</a></div></div>
+<div class="row"><div class="l1"><span class="pill d">Decision</span><span class="when">1 Dec</span></div><p class="txt">Use advisory locks for task adds.</p><div class="src">Note: <a href="#">Tasks design</a> · also in the meeting minutes</div></div>
+<div class="row"><div class="l1"><span class="pill r">Rejected</span><span class="when">28 Nov</span></div><p class="txt">Do not add a board view.</p><div class="src">Note: <a href="#">Roadmap review</a></div></div>
+<p class="fld" role="status">3 decisions</p></div></div>
+<div class="dark"><div class="cap">Dark</div><div class="frame view"><h3>Decisions</h3>
+<div class="bar"><button class="chip on" aria-pressed="true">Decision</button><button class="chip on" aria-pressed="true">Conditional</button><button class="chip on" aria-pressed="true">Rejected</button><button class="chip" aria-pressed="false">Proposal</button><button class="chip" aria-pressed="false">Open</button></div>
+<div class="bar"><button class="chip">Project: Payments ▾</button><button class="chip">Last 30 days ▾</button></div>
+<div class="grp">December 2026</div>
+<div class="row"><div class="l1"><span class="pill c">Conditional</span><span class="when">3 Dec</span></div><p class="txt">Ship the retry change to the payments worker.</p><div class="fld">On condition: the load test passes.</div><div class="src">Meeting: <a href="#">Payments sync</a></div></div>
+<div class="row"><div class="l1"><span class="pill d">Decision</span><span class="when">1 Dec</span></div><p class="txt">Use advisory locks for task adds.</p><div class="src">Note: <a href="#">Tasks design</a></div></div></div></div>
+</div>
+<div class="cap">Phone at 320 px: one column, Filters button opens a sheet</div>
+<div class="light"><div class="frame phone view"><h3>Decisions</h3><div class="bar"><button class="chip">Filters (2)</button></div>
+<div class="row"><div class="l1"><span class="pill d">Decision</span><span class="when">1 Dec</span></div><p class="txt">Use advisory locks for task adds.</p><div class="src">Note: <a href="#">Tasks design</a></div></div></div></div>
+
+<h2>5. Empty states</h2>
+<div class="pair">
+<div class="light"><div class="cap">No decisions at all</div><div class="frame view"><h3>Decisions</h3><div class="empty">No decisions yet. Type /decision in any note, or generate minutes from a meeting.</div></div></div>
+<div class="light"><div class="cap">Nothing matches the filters</div><div class="frame view"><h3>Decisions</h3><div class="bar"><button class="chip on">Rejected</button><button class="chip">Last 7 days ▾</button></div><div class="empty">No decisions match these filters.<br><button>Clear filters</button></div></div></div>
+</div>
+
+<h2>6. A replaced-decision chain</h2>
+<p class="note">The current decision shows what it replaces, oldest first. Earlier rows are muted and struck through, with "Replaced by". A <code>replaces</code> that matches nothing stays as text.</p>
+<div class="pair">
+<div class="light"><div class="cap">Light: switch on, disclosure open</div><div class="frame view"><div class="bar"><label class="fld"><input type="checkbox" checked> Show replaced decisions</label></div>
+<div class="row"><div class="l1"><span class="pill c">Conditional</span><span class="when">3 Dec</span></div><p class="txt">Ship the retry change to the payments worker.</p><div class="fld"><b>Replaces 2 earlier</b> ▾</div>
+<div class="chain">
+<div class="row old"><div class="l1"><span class="pill d">Decision</span><span class="when">12 Nov</span></div><p class="txt">Retry only on 503.</p><div class="fld">Replaced by Ship the retry change… · 3 Dec</div></div>
+<div class="row old"><div class="l1"><span class="pill d">Decision</span><span class="when">2 Nov</span></div><p class="txt">Never retry payments.</p><div class="fld">Replaced by Retry only on 503. · 12 Nov</div></div></div>
+<div class="fld" style="margin-top:6px">Also replaces: "the old timeout policy" (earlier outcome not in the log)</div></div></div></div>
+<div class="dark"><div class="cap">Dark: same</div><div class="frame view"><div class="bar"><label class="fld"><input type="checkbox" checked> Show replaced decisions</label></div>
+<div class="row"><div class="l1"><span class="pill c">Conditional</span><span class="when">3 Dec</span></div><p class="txt">Ship the retry change to the payments worker.</p><div class="fld"><b>Replaces 2 earlier</b> ▾</div>
+<div class="chain">
+<div class="row old"><div class="l1"><span class="pill d">Decision</span><span class="when">12 Nov</span></div><p class="txt">Retry only on 503.</p><div class="fld">Replaced by Ship the retry change… · 3 Dec</div></div>
+<div class="row old"><div class="l1"><span class="pill d">Decision</span><span class="when">2 Nov</span></div><p class="txt">Never retry payments.</p><div class="fld">Replaced by Retry only on 503. · 12 Nov</div></div></div></div></div></div>
+</div>
+
+<h2>Markdown mapping</h2>
+<table><tr><th>Block</th><th>Markdown export</th></tr>
+<tr><td>Callout note / tip / warning</td><td><code>&gt; [!NOTE]</code> / <code>&gt; [!TIP]</code> / <code>&gt; [!WARNING]</code></td></tr>
+<tr><td>Callout risk</td><td><code>&gt; [!CAUTION]</code> (proposed)</td></tr>
+<tr><td>Decision</td><td><code>**Conditional decision (2026-12-03):** text</code>, then <code>On condition: …</code> and <code>Replaces: …</code> lines; no import back</td></tr></table>
+</body></html>

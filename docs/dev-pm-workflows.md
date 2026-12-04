@@ -53,8 +53,8 @@ leaves the server).
   [parity](parity.md) the same day.
 - **Offline and export keep working.** Libraries are bundled, never loaded from a CDN, and every new node has a
   Markdown export (and import, where Markdown has an equivalent).
-- **One schema bump at a time.** D5, D7, D11 and D13 change the note document. Changes that land together share note
-  schema version 4; later ones take the next number. Server validator, editor, device store and shared fixtures change
+- **One schema bump at a time.** D5, D7, D11 and D13 change the note document. Changes that land together share the next
+  note schema version (5; version 4 is already the toggle block); later ones take the next number. Server validator, editor, device store and shared fixtures change
   together, as in schema version 3.
 
 ## The items, ranked

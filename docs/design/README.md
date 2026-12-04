@@ -26,6 +26,7 @@ Start with [the visual gallery and storyboard](index.html). It is a local review
 - [Permanent deletion mockup](permanent-deletion.html) and [storyboard](permanent-deletion-storyboard.md) (R1.1) — **approved 29 November 2026**; includes the draft API and sync changes
 - [Tasks view storyboard (web, inherited by macOS)](tasks-storyboard.md) — built in the web app, **awaiting review**; no mockup image yet
 - [Developer notes storyboard: code blocks, task chips, development links (D1, D2, D12; web, inherited by macOS)](dev-notes-storyboard.md) and [mockup](dev-notes.html) — **awaiting review**; nothing built
+- [Decisions and callouts storyboard (D5, D11; web, inherited by macOS)](decisions-callouts-storyboard.md) and [mockup](decisions-callouts.html) — **awaiting review**; nothing built
 
 The five images are separate full-size references. Generated navigation/type variations are corrected in the design system. The storyboard covers first-release journeys and a separate future Projects flow: project → nested notes and meetings → scoped search.
 
