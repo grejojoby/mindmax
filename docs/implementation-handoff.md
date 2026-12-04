@@ -256,9 +256,9 @@ provider connection works without its required eligibility and verification.
    databases, simultaneous team editing, and paid hosting remain later work.
 8. **Developer and PM workflows (D1–D14), proposed 3 December 2026.** Code highlighting,
    task owner/due in the editor, action items that survive minutes regeneration, templates,
-   a decision log, task filters, Mermaid, project fields, callouts, development-link labels,
-   images in notes and an opt-in tracker push. Awaiting the owner's review of the
-   [product doc](dev-pm-workflows.md); D10 waits on decision 0011 and D14 on L5.
+   a decision log, task filters, Mermaid, callouts, development-link labels, images in notes
+   and an opt-in tracker push ([product doc](dev-pm-workflows.md)). The owner answered its
+   questions on 4 December 2026 and set aside project and task status (D9, D10); D14 waits on L5.
 
 Search evaluation, meeting corpus preparation, provider eligibility, and design can
 proceed in parallel when their dependencies and data permissions allow; do not

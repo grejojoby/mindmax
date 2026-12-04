@@ -1,6 +1,6 @@
 # Developer and PM workflows
 
-3 December 2026 · **Status: proposed by Claude, awaiting the owner's review. Nothing is built.**
+3 December 2026 · **Status: proposed by Claude; the owner answered its questions on 4 December 2026 (see below). Nothing is built.**
 Backlog: D1–D14 in [the backlog](../tasks/todo.md#developer-and-pm-workflows-d). Plan: [§15](../tasks/plan.md#15-developer-and-pm-workflows).
 
 ## Who this is for
@@ -72,8 +72,8 @@ L ≈ a small project.
 | D6 | Tasks view filters: project, owner, due range | S–M | No | P2.9, P7.1 |
 | D7 | Task owners linked to the people directory | M | Yes (owner id) | D2, D6 |
 | D8 | Mermaid diagrams | M | No (code block, language `mermaid`) | D1 |
-| D9 | Project fields: status, owner, target date, description | M | No (migration) | P7.1, P7.5, P7.6 |
-| D10 | Task status beyond open/done, and a board | M–L | Depends on 0011 | decision 0011 |
+| D9 | Project fields: status, owner, target date, description (**set aside**) | M | No (migration) | — |
+| D10 | Task status beyond open/done, and a board (**set aside**) | M–L | — | — |
 | D11 | Callouts (note, tip, warning, risk) | S | Yes (callout node) | — |
 | D12 | Short labels for MR, issue and commit links | S | No | — |
 | D13 | Images inside notes | M | Yes (image node) | P1.5 |
@@ -93,7 +93,7 @@ styling. Saved through the normal note save, so it works offline with no new API
 
 ### D3 — Action items survive regeneration
 
-Confirm the duplicate first with an integration test. Proposed rule: a minutes note whose only changes since it was
+Confirm the duplicate first with an integration test. Rule (confirmed by the owner on 4 December 2026): a minutes note whose only changes since it was
 generated are task-item state (checked, owner, due) still counts as unedited, so regeneration replaces it in place and
 carries that state to matching items (same normalised text, or the same cited transcript lines). Text edits keep
 today's rule: never overwritten, a sibling is created.
@@ -102,13 +102,14 @@ today's rule: never overwritten, a sibling is created.
 
 Templates are ordinary notes under a top-level **Templates** note. **New from template** in ⌘K creates a note from
 one; `/template` inserts one into the current note. Block IDs are regenerated and only `{{date}}` and `{{title}}` are
-filled. A starter set (PRD, ADR, 1:1, retro, meeting prep, bug report) is offered on first use, not created silently.
+filled. A starter set (PRD, ADR, 1:1, retro, meeting prep, bug report) is offered on first use (confirmed by the owner), not
+created silently.
 The journal can use a chosen template, closing the open journal-template item.
 
 ### D5 — Decision log
 
 A **Decisions** view derived like Tasks: conclusions from meeting minutes plus `/decision` blocks written in any
-note. Each row shows kind, text, condition, source note, date and what replaced it. Filters by kind, project and date.
+note (both sources confirmed by the owner). Each row shows kind, text, condition, source note, date and what replaced it. Filters by kind, project and date.
 Nothing is copied; the view reads from where decisions live.
 
 ### D6 — Tasks filters
@@ -131,11 +132,15 @@ and Git sync produce a normal ```` ```mermaid ```` fence.
 
 ### D9 — Project fields
 
+**Set aside 4 December 2026 by the owner: Mindmax is not meant to be a full project tracker.** Kept for the record:
+
 Optional status (proposed, active, paused, done), owner (a person), target date and one-line description, with
 revision-checked edits, shown on the project page and Home cards, included in project archives and queued offline like
 other project changes.
 
 ### D10 — Task status and board
+
+**Set aside 4 December 2026 by the owner: Mindmax is not meant to be a full project tracker.** Kept for the record:
 
 Statuses open, in progress, blocked and done, and a board grouped by status where dragging changes status through a
 revision-checked save. **Blocked on the owner's answers to decision 0011** (board first? Tasks reading database
@@ -168,17 +173,17 @@ and no status sync in the first stage. Part of L5.
 
 1. **No schema change, small:** D3, D1, D2, D12.
 2. **Specs and decisions:** D11 and D5 together (one schema bump), D4, D6.
-3. **Larger:** D7, D8, D9, D13.
-4. **Waiting:** D10 on decision 0011; D14 on L5 and the owner's go-ahead.
+3. **Larger:** D7, D8, D13.
+4. **Waiting:** D14 on L5 and the owner's go-ahead.
+5. **Set aside:** D9 and D10.
 
-## Questions for the owner
+## Owner's answers (4 December 2026)
 
-1. **Project and task status (D9, D10):** add fixed project fields now and wait on task status until decision 0011 is
-   answered? Proposed: yes.
-2. **Decision log scope (D5):** meeting conclusions only, or also `/decision` blocks written by hand? Proposed: both,
-   since hand-written ADRs are the main source.
-3. **Starter templates (D4):** offer the starter set on first use, or start with an empty Templates note?
-4. **Regeneration rule (D3):** should changes to task state alone leave a minutes note "unedited"? Proposed: yes.
+1. **Project and task status (D9, D10):** not needed. Mindmax is not meant to be a full project tracker, so both are
+   set aside.
+2. **Decision log scope (D5):** both meeting conclusions and `/decision` blocks written by hand.
+3. **Starter templates (D4):** offered on first use.
+4. **Regeneration rule (D3):** changes to task state alone (checked, owner, due) leave a minutes note "unedited".
 
 ## Considered, not in this set
 
