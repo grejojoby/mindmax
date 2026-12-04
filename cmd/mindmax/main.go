@@ -25,6 +25,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/app"
 	"github.com/grejojoby/mindmax/internal/attachments"
 	"github.com/grejojoby/mindmax/internal/database"
+	"github.com/grejojoby/mindmax/internal/decisions"
 	"github.com/grejojoby/mindmax/internal/filetext"
 	"github.com/grejojoby/mindmax/internal/gitsync"
 	"github.com/grejojoby/mindmax/internal/identity"
@@ -211,6 +212,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	taskRoutes := api.RequireSession(tasks.New(store.IdentityPool()))
 	apiRoutes.Handle("/api/v1/tasks", taskRoutes)
 	apiRoutes.Handle("/api/v1/tasks/", taskRoutes)
+	apiRoutes.Handle("/api/v1/decisions", api.RequireSession(decisions.New(store.IdentityPool())))
 	apiRoutes.Handle("/api/v1/navigation", api.RequireSession(navigation.New(store.IdentityPool())))
 	apiRoutes.Handle("/api/v1/navigation/", api.RequireSession(navigation.New(store.IdentityPool())))
 	fileHandler := attachments.New(store.IdentityPool(), files)

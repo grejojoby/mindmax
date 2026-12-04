@@ -18,6 +18,7 @@ import { defaultMeetingTitle } from "../meetings/format.ts";
 import { changeRecord, tasksFromRecords } from "../tasks/device";
 import { flushQueue, newQueued } from "../tasks/queue";
 import { tasksApi } from "../tasks/api";
+import { decisionsFromRecords } from "../decisions/device";
 import { readTaskQueue, updateTaskQueue, type QueuedTask } from "../offline/device-store";
 import { SlashMenu } from './SlashMenu';
 import { Attachments } from './Attachments';
@@ -40,6 +41,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { EditorContent, useEditor } from "@tiptap/react";
 const AiSettings = lazy(() => import("../meetings/AiSettings").then(m => ({ default: m.AiSettings })));
 const TasksView = lazy(() => import("../tasks/TasksView").then(m => ({ default: m.TasksView })));
+const DecisionsView = lazy(() => import("../decisions/DecisionsView").then(m => ({ default: m.DecisionsView })));
 const AgentView = lazy(() => import("../agents/AgentView").then(m => ({ default: m.AgentView })));
 import { search, searchCached, searchWith, type Meaning, type SearchResult } from "../search/api";
 import { SearchResults } from "../search/SearchResults";
@@ -139,9 +141,10 @@ export function Notes({
     [error, setError] = useState(""),
     [conflict, setConflict] = useState<Note | null>(null),
     [drawer, setDrawer] = useState(false),
-    [area, setArea] = useState<"notes" | "settings" | "tasks" | "shared" | "search" | "agent">("notes"),
+    [area, setArea] = useState<"notes" | "settings" | "tasks" | "decisions" | "shared" | "search" | "agent">("notes"),
     [settingsVisited, setSettingsVisited] = useState(false),
     [tasksVisited, setTasksVisited] = useState(false),
+    [decisionsVisited, setDecisionsVisited] = useState(false),
     [agentVisited, setAgentVisited] = useState(false),
     [agentContext, setAgentContext] = useState<{ id: string; title: string } | null>(null),
     [sharedVisited, setSharedVisited] = useState(false),
@@ -155,7 +158,7 @@ export function Notes({
     [meaning, setMeaning] = useState<Meaning | undefined>(undefined),
     [sharedTarget, setSharedTarget] = useState<{ shareId: string; noteId: string; ownerName: string; at: number } | undefined>(undefined);
   const recordingMeeting = useSyncExternalStore(watchSessions, recordingActive);
-  const showArea = (next: "notes" | "settings" | "tasks" | "shared" | "search" | "agent") => { if (next === "settings") setSettingsVisited(true); if (next === "tasks") setTasksVisited(true); if (next === "agent") setAgentVisited(true); if (next === "shared") setSharedVisited(true); setArea(next); setDrawer(false); };
+  const showArea = (next: "notes" | "settings" | "tasks" | "decisions" | "shared" | "search" | "agent") => { if (next === "settings") setSettingsVisited(true); if (next === "tasks") setTasksVisited(true); if (next === "decisions") setDecisionsVisited(true); if (next === "agent") setAgentVisited(true); if (next === "shared") setSharedVisited(true); setArea(next); setDrawer(false); };
   const openImport = () => {
     showArea("settings");
     // The import section loads lazily; wait for its heading, then move focus there.
@@ -1420,6 +1423,7 @@ export function Notes({
     { id: "shortcuts", label: "Keyboard shortcuts", keywords: "keys help hotkeys", shortcut: shortcutLabel("shortcuts", isMac()), run: () => setSheetOpen(true) },
     { id: "new-meeting", label: "New meeting", keywords: "record call", disabled: localMode || meetingStarting || editBlocked, run: () => void newMeeting() },
     { id: "go-tasks", label: "Go to Tasks", keywords: "todo checklist", disabled: remoteBlocked && !deviceTasksReady, run: () => showArea("tasks") },
+    { id: "go-decisions", label: "Go to Decisions", keywords: "decision log agreed adr", disabled: remoteBlocked && !deviceTasksReady, run: () => showArea("decisions") },
     { id: "go-shared", label: "Go to Shared with me", keywords: "sharing", disabled: remoteBlocked, run: () => showArea("shared") },
     { id: "go-agent", label: "Go to Agent", keywords: "ai assistant", disabled: remoteBlocked, run: () => showArea("agent") },
     { id: "go-settings", label: "Go to Settings", keywords: "preferences options", disabled: remoteBlocked, run: () => showArea("settings") },
@@ -1514,6 +1518,7 @@ export function Notes({
           <button type="button" className="notes-link" aria-current={area === "notes" && !note && !projectHome ? "page" : undefined} onClick={goHome}><Icon name="home" />Home</button>
           <button type="button" className="notes-link" aria-current={area === "notes" && !!journalDay && journalDay === dayKey(new Date()) ? "page" : undefined} disabled={editBlocked} onClick={() => void openDay()}><Icon name="today" />Today</button>
           <button type="button" className="notes-link" aria-current={area === "tasks" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("tasks")}><Icon name="tasks" />Tasks</button>
+          <button type="button" className="notes-link" aria-current={area === "decisions" ? "page" : undefined} disabled={remoteBlocked && !deviceTasksReady} onClick={() => showArea("decisions")}><Icon name="decisions" />Decisions</button>
           <button type="button" className="notes-link" aria-current={area === "shared" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("shared")}><Icon name="shared" />Shared with me</button>
           <button type="button" className="notes-link" aria-current={area === "agent" ? "page" : undefined} disabled={remoteBlocked} onClick={() => showArea("agent")}><Icon name="agent" />Agent</button>
         </div>
@@ -1604,6 +1609,18 @@ export function Notes({
         </header>
         <main tabIndex={-1} className="notes-page">
           <LoadBoundary what="Tasks"><Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} device={deviceTasksReady ? deviceTasks : undefined} reloadKey={tasksReload} openNote={id => meetingHost.openNote(id)} /></Suspense></LoadBoundary>
+        </main>
+      </section>}
+      {decisionsVisited && <section className="notes-main" hidden={area !== "decisions"} aria-label="Decisions">
+        <header className="notes-top">
+          <button className="notes-menu" aria-label="Toggle notes list" aria-expanded={drawer} aria-controls="notes-sidebar" onClick={toggleMenu}>☰</button>
+          <span>Decisions</span>
+        </header>
+        <main tabIndex={-1} className="notes-page">
+          <LoadBoundary what="Decisions"><Suspense fallback={<p role="status">Loading decisions…</p>}><DecisionsView active={area === "decisions"} offline={localMode}
+            device={deviceTasksReady ? { decisions: decisionsFromRecords(device.records, current.current?.id ?? null) } : undefined}
+            projects={projectChoices.filter(p => !p.archived).map(p => ({ id: p.id, name: p.name, parentId: (p as Project).parentId ?? null }))}
+            openNote={id => meetingHost.openNote(id)} /></Suspense></LoadBoundary>
         </main>
       </section>}
       {agentVisited && <section className="notes-main" hidden={area !== "agent"} aria-label="Agent">

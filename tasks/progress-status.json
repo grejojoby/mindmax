@@ -67,7 +67,7 @@
   "D2": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},
   "D3": {"status": "built", "note": "Ticks, owners and due dates survive regeneration (migration 0038); browser pass owed. Not deployed."},
   "D4": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},
-  "D5": {"status": "partial", "note": "Decision block built (schema version 5); Decisions view and API not started."},
+  "D5": {"status": "built", "note": "Decision block, Decisions view and API (GET /api/v1/decisions); browser and Mac pass owed. Not deployed (migration 0039)."},
   "D6": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},
   "D7": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},
   "D8": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},

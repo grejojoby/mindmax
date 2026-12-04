@@ -94,6 +94,8 @@ just been rerun, every platform is qualified, or the app is production-ready.
     with a person or a secret link, optionally with sub-notes, and revoked at once ([contract](sharing-contract.md)).
   - **Tasks** (P2.9): a derived Tasks view, owner/due on task items (schema version 3), meeting action items as tasks,
     offline toggle/edit/add ([contract](tasks-contract.md)).
+  - **Decisions view** (D5 stage 2, 4 December 2026): a read-only derived log of `decision` blocks and meeting conclusions
+    (`GET /api/v1/decisions`, [contract](decisions-contract.md)); unchecked until real use.
   Storyboards for Tasks, export, Git sync and sharing are **awaiting review**. Open Phase 2 gates: real-browser
   multi-profile and offline sessions (P2.1–P2.3, Checkpoint 2), 100,000-note measurements, an old-client compatibility
   fixture, a real Notion export, a hosted Git repository, and the Mac app passes. Permanent deletion and purge

@@ -2,7 +2,8 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { attachKindMenu } from './callout-node.ts';
 
 // A decision (note schema version 5): a card with a kind pill, one line of inline text and optional condition,
-// replaces and date fields. The "Replaces" field is plain text in this stage (a picker of earlier decisions is owed).
+// replaces and date fields. "Replaces" is a text field that offers earlier decisions from the Decisions API (a native
+// datalist, so choosing one copies its exact text and the chain matches); offline or on error it stays a plain field.
 export const DECISION_KINDS = [
   { value: 'decision', label: 'Decision' },
   { value: 'conditional', label: 'Conditional' },
@@ -16,6 +17,22 @@ const kindOf = (value: unknown) => DECISION_KINDS.find(k => k.value === value) ?
 /** Today as YYYY-MM-DD in the viewer's own time zone. */
 export function today(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+let pickerSeq = 0;
+let earlierCache: { at: number; texts: string[] } | null = null;
+/** Texts of earlier decisions, newest first, from the Decisions API; empty when offline or on any failure. Cached for a minute. */
+async function earlierTexts(): Promise<string[]> {
+  if (earlierCache && Date.now() - earlierCache.at < 60_000) return earlierCache.texts;
+  try {
+    const r = await fetch('/api/v1/decisions?kind=decision,conditional,rejected,proposal,open', { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
+    const body: unknown = await r.json();
+    const rows = r.ok && body && typeof body === 'object' ? (body as { decisions?: unknown }).decisions : null;
+    if (!Array.isArray(rows)) return [];
+    const texts = [...new Set(rows.map(x => (x as { text?: unknown })?.text).filter((t): t is string => typeof t === 'string' && t.length > 0 && t.length <= 500))].slice(0, 200);
+    earlierCache = { at: Date.now(), texts };
+    return texts;
+  } catch { return []; }
 }
 
 const textAttr = (data: string) => ({
@@ -109,8 +126,19 @@ export const DecisionNode = Node.create({
       const dateInput = Object.assign(document.createElement('input'), { type: 'date' });
       const conditionField = field('condition', 'On condition', conditionInput, true, free);
       const replacesField = field('replaces', 'Replaces', replacesInput, true, free);
+      const list = document.createElement('datalist');
+      list.id = `decision-earlier-${++pickerSeq}`;
+      replacesInput.setAttribute('list', list.id);
+      replacesField.append(list);
+      replacesInput.addEventListener('focus', () => {
+        void earlierTexts().then(texts => {
+          const own = textOf();
+          list.replaceChildren(...texts.filter(t => t !== own).map(t => Object.assign(document.createElement('option'), { value: t })));
+        });
+      });
       const dateField = field('date', 'Date', dateInput, false, value => value || null);
 
+      const textOf = () => (text.textContent ?? '').replace(/\s+/g, ' ').trim();
       const render = () => {
         const kind = kindOf(node.attrs.kind);
         const editable = editor.isEditable;
