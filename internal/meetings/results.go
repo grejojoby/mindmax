@@ -230,11 +230,12 @@ func (h *Handler) publishNote(ctx context.Context, tx pgx.Tx, meetingID string) 
 	var owner, workspace, title, tz string
 	var noteID, minutesID *string
 	var revision *int64
+	var stored []byte
 	var created time.Time
 	var tRaw, mRaw []byte
 	var duration *float64
-	err := tx.QueryRow(ctx, `SELECT owner_id,workspace_id,title,timezone,note_id::text,minutes_note_id::text,minutes_note_revision,created_at,transcript,minutes,duration_seconds FROM public.mindmax_meetings WHERE id=$1 FOR UPDATE`, meetingID).
-		Scan(&owner, &workspace, &title, &tz, &noteID, &minutesID, &revision, &created, &tRaw, &mRaw, &duration)
+	err := tx.QueryRow(ctx, `SELECT owner_id,workspace_id,title,timezone,note_id::text,minutes_note_id::text,minutes_note_revision,minutes_note_fingerprint,created_at,transcript,minutes,duration_seconds FROM public.mindmax_meetings WHERE id=$1 FOR UPDATE`, meetingID).
+		Scan(&owner, &workspace, &title, &tz, &noteID, &minutesID, &revision, &stored, &created, &tRaw, &mRaw, &duration)
 	if err != nil {
 		return err
 	}
@@ -262,21 +263,45 @@ func (h *Handler) publishNote(ctx context.Context, tx pgx.Tx, meetingID string) 
 	if noteID != nil {
 		parent = *noteID
 	}
+	fingerprint := noteFingerprint(noteTitle, content)
 	if minutesID != nil && revision != nil {
-		newRevision, ok, err := notes.ReplaceIfRevision(ctx, tx, owner, workspace, *minutesID, *revision, noteTitle, content)
+		expected, body := *revision, content
+		if stored != nil {
+			// Same lock order as ReplaceIfRevision: member, then note.
+			var member string
+			if err := tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, owner, workspace).Scan(&member); err != nil {
+				return err
+			}
+			var curTitle string
+			var curRevision int64
+			var curBody []byte
+			err := tx.QueryRow(ctx, `SELECT title,revision,content FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL FOR UPDATE`, *minutesID, owner, workspace).Scan(&curTitle, &curRevision, &curBody)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			// Only task-item state differs from what was generated: still unedited. The replace below is
+			// checked against this revision under the row lock taken above.
+			if err == nil && curRevision != expected && bytes.Equal(noteFingerprint(curTitle, curBody), stored) {
+				if carried, cerr := carryTaskState(content, curBody); cerr == nil {
+					expected, body = curRevision, carried
+				}
+			}
+		}
+		newRevision, ok, err := notes.ReplaceIfRevision(ctx, tx, owner, workspace, *minutesID, expected, noteTitle, body)
 		if err != nil {
 			return err
 		}
 		if ok {
-			_, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET minutes_note_revision=$2 WHERE id=$1`, meetingID, newRevision)
+			_, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET minutes_note_revision=$2,minutes_note_fingerprint=$3 WHERE id=$1`, meetingID, newRevision, fingerprint)
 			return err
 		}
 		noteTitle = truncate(strings.TrimSuffix(noteTitle, "")+fmt.Sprintf(" (regenerated %s)", time.Now().In(location(tz)).Format("2006-01-02 15:04")), 300)
 	}
+	fingerprint = noteFingerprint(noteTitle, content) // the sibling's title carries the "(regenerated …)" suffix
 	newID, newRevision, err := notes.CreateChild(ctx, tx, owner, workspace, parent, noteTitle, content)
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET minutes_note_id=$2,minutes_note_revision=$3 WHERE id=$1`, meetingID, newID, newRevision)
+	_, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET minutes_note_id=$2,minutes_note_revision=$3,minutes_note_fingerprint=$4 WHERE id=$1`, meetingID, newID, newRevision, fingerprint)
 	return err
 }

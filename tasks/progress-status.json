@@ -65,7 +65,7 @@
   "R1.1": {"status": "built", "note": "Delete forever and Empty trash; two-device, old-client and Mac checks owed. Not deployed (migration 0034)."},
   "D1": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},
   "D2": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},
-  "D3": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},
+  "D3": {"status": "built", "note": "Ticks, owners and due dates survive regeneration (migration 0038); browser pass owed. Not deployed."},
   "D4": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},
   "D5": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},
   "D6": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},

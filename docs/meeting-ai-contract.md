@@ -144,9 +144,16 @@ When a meeting finishes, a **child note of the note containing the block** is cr
 meeting record; the note carries only the readable form. Empty sections say "None found."
 instead of an empty table. The note is a normal note: editable, searchable, movable, exportable.
 
-**Regeneration** (new output language or retry) rewrites the minutes note only if its
-revision is unchanged since generation; if the user edited it, create a sibling note
-`<title> — minutes (regenerated <local time>)` instead. Never overwrite user edits.
+**Regeneration** (new output language or retry) rewrites the minutes note only if it is still unedited:
+its revision is unchanged since generation, or the only changes are task-item state (`checked`, `owner`, `due`).
+The server stores a fingerprint (sha256 of the title and content with block ids and that task state normalised
+away; migration 0038, `minutes_note_fingerprint`) each time it writes the note and compares it with the note's
+current content. In the second case the replace is checked against the note's current revision in the same
+transaction, and the person's state is carried onto matching items of the new content: same normalised text, or
+else the same cited transcript lines when exactly one item on each side cites them. The person's owner and due win
+over generated ones; an item that is gone from the new minutes loses its state. If the user edited anything else,
+create a sibling note `<title> — minutes (regenerated <local time>)` instead. Never overwrite user edits. A meeting
+without a fingerprint (written before migration 0038) uses the revision rule only.
 
 ### Table schema (new, additive)
 
