@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Templates and Tasks filters mockup</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9e8e2;color:#292c2d;font:14px/1.5 ui-sans-serif,-apple-system,system-ui,"Segoe UI Variable Display","Segoe UI",Helvetica,"Noto Sans Devanagari",Arial,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:32px 0 8px}p.note{margin:0 0 12px;color:#4a4d50;max-width:760px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.cap{font-size:12px;color:#4a4d50;margin:8px 0 4px}
+.light{--canvas:#fcfbf8;--nav:#f3f2ed;--text:#292c2d;--sec:#62666a;--accent:#41647b;--div:#dddcd6;--sel:#e6e5df;--danger:#a43535}
+.dark{--canvas:#202222;--nav:#282a29;--text:#e8e7e1;--sec:#b2b5b3;--accent:#8cb2cb;--div:#444846;--sel:#363a37;--danger:#ffaaaa}
+.frame{background:var(--canvas);color:var(--text);border:1px solid var(--div);border-radius:8px;padding:16px 24px;font-size:16px;line-height:24px;min-width:0}
+.frame.phone{width:320px;padding:16px}
+.frame p{margin:2px 0;padding:2px}
+.tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--sec);margin:0 0 8px}
+.menu{border:1px solid var(--div);border-radius:8px;background:var(--canvas);padding:4px;width:100%;max-width:360px;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.menu .g{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--sec);padding:4px 8px}
+.menu .o{display:flex;gap:8px;align-items:center;padding:4px 8px;border-radius:6px;font-size:14px;line-height:20px}
+.menu .o small{color:var(--sec);margin-left:auto;font-size:12px}
+.menu .o.sel{background:var(--sel)}
+.phone .menu .o{min-height:44px}
+.pal{border:1px solid var(--div);border-radius:8px;background:var(--canvas);width:100%;max-width:420px;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.pal .q{padding:8px 12px;border-bottom:1px solid var(--div);font-size:15px}
+.pal .q span{color:var(--sec)}
+.focus{box-shadow:0 0 0 1px var(--accent),0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent)}
+.dlg{border:1px solid var(--div);border-radius:10px;background:var(--canvas);padding:16px;max-width:420px;box-shadow:0 8px 28px rgba(0,0,0,.18)}
+.dlg h3{font-size:17px;margin:0 0 4px}.dlg p{font-size:14px;line-height:20px;color:var(--sec)}
+.dlg label{display:flex;gap:8px;align-items:center;font-size:14px;min-height:28px}
+.phone .dlg label{min-height:44px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+button,.btn{font:inherit;font-size:14px;padding:4px 12px;border:1px solid var(--div);border-radius:6px;background:var(--canvas);color:var(--text);min-height:32px}
+.btn.pri{background:var(--accent);color:var(--canvas);border-color:var(--accent)}
+.phone button{min-height:44px}
+.lnk{color:var(--accent);text-decoration:underline;font-size:13px;background:none;border:0;padding:0;min-height:0}
+.side{background:var(--nav);border:1px solid var(--div);border-radius:8px;padding:8px 12px;font-size:14px;line-height:26px;max-width:260px}
+.side .i1{padding-left:16px}.side .i2{padding-left:32px}.side .m{color:var(--sec);font-size:12px}
+.chip{min-height:26px;padding:1px 8px;border:1px solid var(--div);border-radius:999px;background:var(--canvas);color:var(--sec);font:500 12px/1.4 inherit;font-family:inherit}
+.chip.on{background:var(--sel);color:var(--text)}
+.chip.od{border-color:var(--danger);color:var(--danger)}
+.phone .chip{min-height:44px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;align-items:center}
+.fld{font-size:13px;color:var(--sec)}
+select,input[type=text]{font:14px/1.4 inherit;font-family:inherit;padding:2px 8px;border:1px solid var(--div);border-radius:6px;background:var(--canvas);color:var(--text);min-height:32px}
+.phone select,.phone input[type=text]{min-height:44px}
+.view h3{font-size:20px;margin:0 0 8px}
+.grp{font-size:14px;font-weight:600;margin:12px 0 4px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--div)}
+.row .t{flex:1 1 160px}.row .src{font-size:13px;color:var(--accent);text-decoration:underline}
+.sheet{border:1px solid var(--div);border-radius:12px 12px 0 0;background:var(--nav);padding:12px}
+.sheet .f{margin:8px 0}.sheet .f label{display:block;font-size:12px;color:var(--sec)}.sheet select,.sheet input[type=text]{width:100%}
+.empty{padding:24px 0;text-align:center;color:var(--sec)}
+.doc h4{font-size:15px;margin:10px 0 2px}.doc ul{margin:2px 0;padding-left:22px}
+table{border-collapse:collapse;width:100%;font-size:13px;background:#fcfbf8;color:#292c2d}td,th{border:1px solid #dddcd6;padding:4px 8px;text-align:left;vertical-align:top}
+code{font-family:ui-monospace,Menlo,monospace;font-size:12px;overflow-wrap:anywhere}
+@media(max-width:760px){.pair{grid-template-columns:1fr}.frame.phone{width:100%;max-width:320px}}
+</style></head><body>
+<h1>Templates and Tasks filters: D4, D6</h1>
+<p class="note"><b>Awaiting the owner's review. Nothing is built.</b> Static composition with fictional content, no scripts and no network requests. Sizes and colours are proposals, not measurements; contrast and keyboard behaviour are checked in the running app. See <a href="templates-task-filters-storyboard.md">the storyboard</a>.</p>
+
+<h2>1. ⌘K: New from template</h2>
+<p class="note">Step 1 finds the command. Step 2 lists templates; the typed text becomes the new note's title.</p>
+<div class="pair">
+<div class="light"><div class="cap">Light: step 1, typing "templ"</div><div class="frame"><div class="pal"><div class="q">templ</div>
+<div class="menu" style="border:0;box-shadow:none;max-width:none"><div class="g">Commands</div>
+<div class="o sel" role="option" aria-selected="true">New from template…</div></div></div></div></div>
+<div class="dark"><div class="cap">Dark: step 2, title typed "Payments retries"</div><div class="frame"><div class="pal"><div class="q"><span>New note title:</span> Payments retries</div>
+<div class="menu" style="border:0;box-shadow:none;max-width:none" role="listbox" aria-label="Templates"><div class="g">Templates · 6</div>
+<div class="o sel" role="option" aria-selected="true">ADR</div><div class="o" role="option">Bug report</div><div class="o" role="option">Meeting prep</div><div class="o" role="option">PRD</div><div class="o" role="option">Retro</div><div class="o" role="option">1:1</div></div></div></div></div>
+</div>
+
+<h2>2. /template in the slash menu</h2>
+<p class="note">Choosing one replaces the slash text, or goes after the current top-level block. Content only, no title.</p>
+<div class="pair">
+<div class="light"><div class="cap">Light: typing <code>/templ</code></div><div class="frame"><p>/templ</p>
+<div class="menu" role="listbox" aria-label="Editor commands"><div class="g">Commands · templ</div><div class="o sel" role="option" aria-selected="true">Template…<small>Insert an outline</small></div></div></div></div>
+<div class="light"><div class="cap">Light: second list, typing "re"</div><div class="frame"><p>/template re</p>
+<div class="menu" role="listbox" aria-label="Templates"><div class="g">Templates · re</div><div class="o sel" role="option" aria-selected="true">Retro</div><div class="o" role="option">Requirements (PRD)</div></div></div></div>
+</div>
+
+<h2>3. First use: the starter set is offered</h2>
+<p class="note">Nothing is created until Add or Create empty. Starters contain no checkboxes.</p>
+<div class="pair">
+<div class="light"><div class="cap">Light</div><div class="frame"><div class="dlg" role="dialog" aria-label="Add starter templates"><h3>No templates yet</h3>
+<p>Add the starter set? These are ordinary notes under a new Templates note. You can edit or delete them.</p>
+<label><input type="checkbox" checked> PRD</label><label><input type="checkbox" checked> ADR</label><label><input type="checkbox" checked> 1:1</label><label><input type="checkbox" checked> Retro</label><label><input type="checkbox" checked> Meeting prep</label><label><input type="checkbox" checked> Bug report</label>
+<div class="btns"><button class="btn pri focus">Add</button><button>Create empty Templates note</button><button>Not now</button></div>
+<div class="btns"><button class="lnk">Don't offer again on this device</button></div></div></div></div>
+<div class="light"><div class="cap">Phone at 320 px: full-width sheet, 44 px rows</div><div class="frame phone"><div class="dlg" style="padding:12px"><h3>No templates yet</h3><p>Add the starter set?</p>
+<label><input type="checkbox" checked> PRD</label><label><input type="checkbox" checked> ADR</label><label><input type="checkbox" checked> 1:1</label>
+<div class="btns"><button class="btn pri">Add</button><button>Not now</button></div></div></div></div>
+</div>
+
+<h2>4. A note made from the ADR template</h2>
+<p class="note">Placeholders filled, fresh block IDs, no checkbox. Light and dark.</p>
+<div class="pair">
+<div class="light"><div class="cap">Light</div><div class="frame doc"><p class="tag">New note</p><h3 style="margin:0">Use advisory locks for task adds</h3>
+<p>Status: Proposed · Date: 4 December 2026</p><h4>Context</h4><p>What forces are at play? What is the problem that needs a decision?</p><h4>Decision</h4><p>We will …</p><h4>Options considered</h4><ul><li>&nbsp;</li></ul><h4>Consequences</h4><ul><li>Good: </li><li>Bad: </li><li>To watch: </li></ul></div></div>
+<div class="dark"><div class="cap">Dark: 1:1 with {{title}} filled</div><div class="frame doc"><p class="tag">New note</p><h3 style="margin:0">Priya</h3>
+<p>1:1 with Priya · 4 December 2026</p><h4>Check-in</h4><p>How are things, in their words?</p><h4>Follow-ups from last time</h4><ul><li>&nbsp;</li></ul><h4>Topics</h4><ul><li>&nbsp;</li></ul></div></div>
+</div>
+
+<h2>5. Sidebar, and templates left out of Tasks</h2>
+<div class="pair">
+<div class="light"><div class="cap">Light: the Templates note and its children</div><div class="side"><div>Home</div><div>Today</div><div>Tasks</div><div class="m" style="margin-top:6px">NOTES</div><div>▾ Templates <span class="m">(templates)</span></div><div class="i2">ADR</div><div class="i2">Bug report</div><div class="i2">Meeting prep</div><div class="i2">PRD</div><div class="i2">Retro</div><div class="i2">1:1</div><div>▸ Journal</div></div></div>
+<div class="light"><div class="cap">Light: Tasks never lists a template's boxes</div><div class="frame view"><h3>Tasks</h3><div class="grp">Retro notes · Q4</div><div class="row"><input type="checkbox" aria-label="Fix flaky test"><span class="t">Fix the flaky payments test</span></div>
+<p class="fld">The "Retro" template holds a checklist item, but it is under Templates, so it is not shown. Tasks in a note copied from it are shown.</p></div></div>
+</div>
+
+<h2>6. Journal template</h2>
+<div class="pair">
+<div class="light"><div class="cap">Light: Settings ▸ General</div><div class="frame"><p class="tag">Settings · General</p><div class="fld" style="margin-bottom:4px"><label for="jt">Journal template (this device)</label></div>
+<select id="jt"><option>None (blank day)</option><option selected>Daily plan</option><option>Retro</option></select>
+<p class="fld">Used when a day is opened for the first time. The note is saved only once you type.</p>
+<p class="fld" style="color:var(--danger)">If missing: "The chosen template is missing. Days open blank."</p></div></div>
+<div class="light"><div class="cap">Light: a new day, unsaved and pre-filled</div><div class="frame doc"><p class="tag">Today · not saved yet</p><h3 style="margin:0">4 December 2026</h3><h4>Plan for 4 December 2026</h4><ul><li>&nbsp;</li></ul><h4>Notes</h4><p>&nbsp;</p></div></div>
+</div>
+
+<h2>7. Tasks with filters, grouped by project</h2>
+<div class="pair">
+<div class="light"><div class="cap">Light</div><div class="frame view"><h3>Tasks</h3>
+<div class="bar"><label class="fld">Project <select><option>Payments (whole branch)</option></select></label><label class="fld">Owner <input type="text" value="Priya" style="width:100px"></label><label class="fld">Due <select><option>This week</option></select></label></div>
+<div class="bar"><label class="fld">Group by <select><option>Project</option></select></label><label class="fld"><input type="checkbox"> Show closed tasks</label><label class="fld"><input type="checkbox"> No owner</label></div>
+<p class="fld" role="status">3 tasks</p>
+<div class="grp">Payments / Billing</div>
+<div class="row"><input type="checkbox" aria-label="Ship retry change"><span class="t">Ship the retry change</span><a class="src" href="#">Payments sync</a><span class="chip">@Priya</span><span class="chip od">Overdue · Yesterday</span></div>
+<div class="row"><input type="checkbox" aria-label="Load test"><span class="t">Run the load test</span><a class="src" href="#">Retry plan</a><span class="chip">@Priya</span><span class="chip">Tomorrow</span></div>
+<div class="grp">Payments</div>
+<div class="row"><input type="checkbox" aria-label="Update runbook"><span class="t">Update the runbook</span><a class="src" href="#">Runbook</a><span class="chip">@Priya</span><span class="chip">Fri</span></div></div></div>
+<div class="dark"><div class="cap">Dark: No project last</div><div class="frame view"><h3>Tasks</h3>
+<div class="bar"><label class="fld">Project <select><option>All projects</option></select></label><label class="fld">Due <select><option>Overdue</option></select></label></div>
+<p class="fld" role="status">2 overdue tasks, grouped by project</p>
+<div class="grp">Payments</div><div class="row"><input type="checkbox" aria-label="Ship"><span class="t">Ship the retry change</span><span class="chip od">Overdue · 2 Dec</span></div>
+<div class="grp">No project</div><div class="row"><input type="checkbox" aria-label="Renew"><span class="t">Renew the domain</span><span class="chip od">Overdue · 28 Nov</span></div></div></div>
+</div>
+
+<h2>8. Open controls</h2>
+<div class="pair">
+<div class="light"><div class="cap">Light: project picker (tree)</div><div class="frame"><div class="menu" role="listbox" aria-label="Project"><div class="o">All projects</div><div class="o">No project</div><div class="o sel" role="option" aria-selected="true">Payments <small>whole branch</small></div><div class="o" style="padding-left:24px">Billing</div><div class="o" style="padding-left:24px">Refunds</div><div class="o">Platform</div></div></div></div>
+<div class="light"><div class="cap">Light: due menu</div><div class="frame"><div class="menu" role="listbox" aria-label="Due" style="max-width:220px"><div class="o">Any</div><div class="o">Overdue</div><div class="o">Today</div><div class="o sel" role="option" aria-selected="true">This week</div><div class="o">No date</div></div></div></div>
+</div>
+
+<h2>9. Phone at 320 px, and the address</h2>
+<p class="note">Quick-add stays on top. Filters collapse into one button opening a sheet; active filters show as removable chips.</p>
+<div class="pair">
+<div class="light"><div class="cap">Phone: Filters (2) and chips</div><div class="frame phone view"><h3>Tasks</h3><div class="bar"><button>Filters (2)</button></div><div class="bar"><button class="chip on">Priya ✕</button><button class="chip on">This week ✕</button></div>
+<div class="row"><input type="checkbox" aria-label="Ship"><span class="t">Ship the retry change</span></div></div></div>
+<div class="light"><div class="cap">Phone: the sheet</div><div class="frame phone"><div class="sheet"><div class="f"><label for="p1">Project</label><select id="p1"><option>Payments</option></select></div><div class="f"><label for="p2">Owner</label><input id="p2" type="text" value="Priya"></div><div class="f"><label for="p3">Due</label><select id="p3"><option>This week</option></select></div><div class="f"><label for="p4">Group by</label><select id="p4"><option>Project</option></select></div><label class="fld"><input type="checkbox"> Show closed tasks</label><div class="btns"><button class="btn pri" style="width:100%">Done</button></div></div></div></div>
+</div>
+<table><tr><th>Address</th><th>Shows</th></tr>
+<tr><td><code>/#tasks</code></td><td>Tasks with no filters (remembered Show closed and Group by apply)</td></tr>
+<tr><td><code>/#tasks?due=overdue</code></td><td>Every open overdue task</td></tr>
+<tr><td><code>/#tasks?project=none&amp;ownerless=1</code></td><td>Open tasks in no project that have no owner</td></tr>
+<tr><td><code>/#tasks?project=&lt;id&gt;&amp;owner=Priya&amp;due=week&amp;closed=1&amp;group=project</code></td><td>Priya's tasks this week in that project's branch, closed included, grouped by project</td></tr></table>
+
+<h2>10. Empty and edge states</h2>
+<div class="pair">
+<div class="light"><div class="cap">Templates: none yet</div><div class="frame"><div class="empty">No templates yet. Add notes under Templates, or add the starter set.<div class="btns" style="justify-content:center"><button>Add starter templates</button></div></div></div></div>
+<div class="light"><div class="cap">Template not on this device (offline)</div><div class="frame"><div class="empty">This template is not saved on this device.</div></div></div>
+</div>
+<div class="pair">
+<div class="light"><div class="cap">Tasks: nothing matches</div><div class="frame view"><h3>Tasks</h3><div class="bar"><span class="chip on">Priya</span><span class="chip on">Overdue</span></div><div class="empty">No tasks match these filters.<div class="btns" style="justify-content:center"><button>Clear filters</button></div></div></div></div>
+<div class="light"><div class="cap">Tasks: stale project and truncated</div><div class="frame view"><h3>Tasks</h3><p class="fld" role="status">That project is no longer available. The project filter was cleared.</p><p class="fld">Only the first 2000 matching tasks are shown. Narrow the filters.</p></div></div>
+</div>
+</body></html>
