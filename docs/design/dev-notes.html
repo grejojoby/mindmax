@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Developer notes mockup</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9e8e2;color:#292c2d;font:14px/1.5 ui-sans-serif,-apple-system,system-ui,"Segoe UI Variable Display","Segoe UI",Helvetica,"Noto Sans Devanagari",Arial,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:32px 0 8px}p.note{margin:0 0 12px;color:#4a4d50;max-width:760px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.cap{font-size:12px;color:#4a4d50;margin:8px 0 4px}
+.light{--canvas:#fcfbf8;--nav:#f3f2ed;--text:#292c2d;--sec:#62666a;--accent:#41647b;--div:#dddcd6;--sel:#e6e5df;--danger:#a43535;--code:#f3f2ed;--k:#7a3e9d;--s:#2f6b3a;--n:#8f4500;--c:#62666a;--t:#41647b;--add:#2f6b3a;--del:#a43535}
+.dark{--canvas:#202222;--nav:#282a29;--text:#e8e7e1;--sec:#b2b5b3;--accent:#8cb2cb;--div:#444846;--sel:#363a37;--danger:#ffaaaa;--code:#2b2d2c;--k:#d6a9f0;--s:#9fd3a8;--n:#f0b97a;--c:#b2b5b3;--t:#8cb2cb;--add:#9fd3a8;--del:#ffaaaa}
+.frame{background:var(--canvas);color:var(--text);border:1px solid var(--div);border-radius:8px;padding:16px 24px;font-size:16px;line-height:24px;min-width:0}
+.frame.phone{width:320px;padding:16px}
+.tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--sec);margin:0 0 8px}
+.frame p{margin:2px 0;padding:2px}
+.code{position:relative;margin:8px 0;border-radius:6px;background:var(--code);border:1px solid var(--div)}
+.code .bar{display:flex;justify-content:flex-end;padding:4px 8px 0;min-height:30px}
+.code pre{margin:0;padding:4px 12px 12px;overflow:auto;font:13px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text)}
+.pick{font:12px/1.2 inherit;font-family:inherit;color:var(--sec);background:transparent;border:1px solid var(--div);border-radius:6px;padding:3px 8px;min-height:24px}
+.pick.focus,.chip.focus,.link.focus{box-shadow:0 0 0 1px var(--accent),0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent)}
+.label{font-size:12px;color:var(--sec);padding:3px 0}
+.k{color:var(--k)}.s{color:var(--s)}.n{color:var(--n)}.c{color:var(--c);font-style:italic}.t{color:var(--t)}.add{color:var(--add)}.del{color:var(--del)}
+.task{display:flex;align-items:center;gap:8px;padding:4px 0;flex-wrap:wrap}
+.task input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.task .text{flex:1 1 160px}
+.chips{display:inline-flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.chip{min-height:26px;padding:1px 8px;border:1px solid var(--div);border-radius:999px;background:var(--canvas);color:var(--sec);font:500 12px/1.4 inherit;font-family:inherit}
+.chip.empty{border-style:dashed}.chip.over{border-color:var(--danger);color:var(--danger)}
+.edit{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 4px 26px}
+.edit input{font:14px/1.4 inherit;font-family:inherit;padding:4px 8px;border:1px solid var(--accent);border-radius:6px;background:var(--canvas);color:var(--text);min-height:32px}
+.edit input.bad{border-color:var(--danger)}
+.msg{color:var(--danger);font-size:13px;margin-left:26px}
+.done .text{text-decoration:line-through;color:var(--sec)}
+.phone .chip{min-height:44px}.phone .pick{min-height:44px;width:100%}.phone .code .bar{justify-content:stretch}
+.link{display:inline-block;padding:0 8px;border-radius:6px;background:var(--sel);color:var(--text);font-size:13px;line-height:22px;text-decoration:none;white-space:nowrap}
+.link b{font-weight:600;color:var(--accent);margin-right:4px}
+a.plain{color:var(--accent);text-decoration:underline;word-break:break-all}
+table{border-collapse:collapse;width:100%;font-size:13px;background:#fcfbf8;color:#292c2d}td,th{border:1px solid #dddcd6;padding:4px 8px;text-align:left;vertical-align:top}
+code{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+@media(max-width:760px){.pair{grid-template-columns:1fr}.frame.phone{width:100%;max-width:320px}}
+</style></head><body>
+<h1>Developer notes: D1, D2, D12</h1>
+<p class="note"><b>Awaiting the owner's review. Nothing is built.</b> Static composition with fictional content, no scripts and no network requests. Sizes and colours are proposals, not measurements; contrast and keyboard behaviour are checked in the running app. See <a href="dev-notes-storyboard.md">the storyboard</a>.</p>
+
+<h2>D1. Code highlighting and language picker</h2>
+<p class="note">Typical state in light and dark. The picker is a quiet native select in the block's top-right corner.</p>
+<div class="pair">
+<div class="light"><div class="cap">Light</div><div class="frame"><p class="tag">Note</p><p>Run the migration check before deploy:</p>
+<div class="code"><div class="bar"><select class="pick focus" aria-label="Language of this code block"><option>Go</option></select></div><pre><span class="k">func</span> <span class="t">Check</span>(n <span class="k">int</span>) <span class="k">error</span> {
+    <span class="c">// pending migrations fail closed</span>
+    <span class="k">if</span> n &gt; <span class="n">0</span> {
+        <span class="k">return</span> fmt.<span class="t">Errorf</span>(<span class="s">"%d pending"</span>, n)
+    }
+    <span class="k">return</span> <span class="k">nil</span>
+}</pre></div></div></div>
+<div class="dark"><div class="cap">Dark</div><div class="frame"><p class="tag">Note</p><p>Run the migration check before deploy:</p>
+<div class="code"><div class="bar"><select class="pick" aria-label="Language of this code block"><option>Go</option></select></div><pre><span class="k">func</span> <span class="t">Check</span>(n <span class="k">int</span>) <span class="k">error</span> {
+    <span class="c">// pending migrations fail closed</span>
+    <span class="k">if</span> n &gt; <span class="n">0</span> {
+        <span class="k">return</span> fmt.<span class="t">Errorf</span>(<span class="s">"%d pending"</span>, n)
+    }
+    <span class="k">return</span> <span class="k">nil</span>
+}</pre></div></div></div>
+</div>
+<div class="pair">
+<div class="light"><div class="cap">Unknown stored language (kept, not coloured)</div><div class="frame"><div class="code"><div class="bar"><select class="pick" aria-label="Language of this code block"><option>rust (no highlighting)</option></select></div><pre>fn main() { println!("hi"); }</pre></div></div></div>
+<div class="light"><div class="cap">Read-only (shared view): label is text, not a control</div><div class="frame"><div class="code"><div class="bar"><span class="label">Diff</span></div><pre><span class="del">- timeout: 5</span>
+<span class="add">+ timeout: 30</span></pre></div></div></div>
+</div>
+<div class="cap">Phone at 320 px (light): label row above code, 44 px select</div>
+<div class="light"><div class="frame phone"><div class="code"><div class="bar"><select class="pick" aria-label="Language of this code block"><option>Bash</option></select></div><pre><span class="t">git</span> commit -m <span class="s">"fix: retry"</span></pre></div></div></div>
+
+<h2>D2. Owner and due date on a task item</h2>
+<p class="note">Chips reuse the Tasks view look. Empty chips are dashed and appear on hover or focus.</p>
+<div class="pair">
+<div class="light"><div class="cap">Light: typical, empty (focused), overdue, done</div><div class="frame">
+<div class="task"><input type="checkbox" aria-label="Send release notes"><span class="text">Send release notes</span><span class="chips"><button class="chip">@Priya</button><button class="chip">Tomorrow</button></span></div>
+<div class="task"><input type="checkbox" aria-label="Update runbook"><span class="text">Update runbook</span><span class="chips"><button class="chip empty focus">＋ Owner</button><button class="chip empty">＋ Due</button></span></div>
+<div class="task"><input type="checkbox" aria-label="Rotate API keys"><span class="text">Rotate API keys</span><span class="chips"><button class="chip">@Arjun</button><button class="chip over">Overdue · 2 Dec</button></span></div>
+<div class="task done"><input type="checkbox" checked aria-label="Book review room"><span class="text">Book review room</span><span class="chips"><button class="chip">@Meera</button><button class="chip">1 Dec</button></span></div>
+</div></div>
+<div class="dark"><div class="cap">Dark: same states</div><div class="frame">
+<div class="task"><input type="checkbox" aria-label="Send release notes"><span class="text">Send release notes</span><span class="chips"><button class="chip">@Priya</button><button class="chip">Tomorrow</button></span></div>
+<div class="task"><input type="checkbox" aria-label="Update runbook"><span class="text">Update runbook</span><span class="chips"><button class="chip empty focus">＋ Owner</button><button class="chip empty">＋ Due</button></span></div>
+<div class="task"><input type="checkbox" aria-label="Rotate API keys"><span class="text">Rotate API keys</span><span class="chips"><button class="chip">@Arjun</button><button class="chip over">Overdue · 2 Dec</button></span></div>
+<div class="task done"><input type="checkbox" checked aria-label="Book review room"><span class="text">Book review room</span><span class="chips"><button class="chip">@Meera</button><button class="chip">1 Dec</button></span></div>
+</div></div>
+</div>
+<div class="pair">
+<div class="light"><div class="cap">Editing owner, invalid value</div><div class="frame">
+<div class="task"><input type="checkbox" aria-label="Update runbook"><span class="text">Update runbook</span></div>
+<div class="edit"><input class="bad" aria-label="Owner of Update runbook" aria-invalid="true" value="   "><span class="label">Enter saves · Esc cancels</span></div>
+<div class="msg" role="alert">That owner is not valid.</div></div></div>
+<div class="light"><div class="cap">Editing due date, with Clear</div><div class="frame">
+<div class="task"><input type="checkbox" aria-label="Update runbook"><span class="text">Update runbook</span></div>
+<div class="edit"><input type="date" aria-label="Due date of Update runbook" value="2026-12-12"><button class="chip">Clear</button></div></div></div>
+</div>
+<div class="pair">
+<div class="light"><div class="cap">Read-only (shared): static text, no buttons</div><div class="frame"><div class="task"><input type="checkbox" disabled aria-label="Rotate API keys"><span class="text">Rotate API keys</span><span class="chips"><span class="chip">@Arjun</span><span class="chip over">Overdue · 2 Dec</span></span></div></div></div>
+<div class="light"><div class="cap">Phone at 320 px: chips wrap under text, Hindi owner</div><div class="frame phone"><div class="task"><input type="checkbox" aria-label="Review the rollout plan with the whole platform team"><span class="text">Review the rollout plan with the whole platform team</span><span class="chips" style="margin-left:26px"><button class="chip">@प्रिया शर्मा</button><button class="chip">12 Dec</button></span></div></div></div>
+</div>
+
+<h2>D12. Development link chips</h2>
+<p class="note">Text is decoration over the stored link; the full address is the tooltip and part of the accessible name. Addresses use the fictional host <code>git.example.test</code>.</p>
+<div class="pair">
+<div class="light"><div class="cap">Light</div><div class="frame"><p>Fix is in <span class="link focus" title="https://git.example.test/platform/payments/-/merge_requests/482" aria-label="Merge request 482 in payments, link"><b>!</b>payments!482</span>, closes <span class="link" title="https://github.com/acme/web/issues/45" aria-label="Issue 45 in web, link"><b>#</b>web#45</span>, shipped in <span class="link" title="https://git.example.test/platform/payments/-/commit/9f2c1ab7d3" aria-label="Commit 9f2c1ab in payments, link"><b>@</b>9f2c1ab</span>. Tracker: <span class="link" title="https://app.clickup.com/t/86abc12" aria-label="ClickUp task 86abc12, link"><b>CU</b>CU-86abc12</span>.</p>
+<p>Not recognised: <a class="plain" href="https://example.test/some/page">https://example.test/some/page</a></p></div></div>
+<div class="dark"><div class="cap">Dark</div><div class="frame"><p>Fix is in <span class="link focus" title="https://git.example.test/platform/payments/-/merge_requests/482" aria-label="Merge request 482 in payments, link"><b>!</b>payments!482</span>, closes <span class="link" title="https://github.com/acme/web/issues/45" aria-label="Issue 45 in web, link"><b>#</b>web#45</span>, shipped in <span class="link" title="https://git.example.test/platform/payments/-/commit/9f2c1ab7d3" aria-label="Commit 9f2c1ab in payments, link"><b>@</b>9f2c1ab</span>. Tracker: <span class="link" title="https://app.clickup.com/t/86abc12" aria-label="ClickUp task 86abc12, link"><b>CU</b>CU-86abc12</span>.</p>
+<p>Not recognised: <a class="plain" href="https://example.test/some/page">https://example.test/some/page</a></p></div></div>
+</div>
+<div class="pair">
+<div class="light"><div class="cap">Caret inside the link: full address shown for editing</div><div class="frame"><p><a class="plain focus" href="https://git.example.test/platform/payments/-/merge_requests/482">https://git.example.test/platform/payments/-/merge_requests/482</a></p></div></div>
+<div class="light"><div class="cap">Phone at 320 px: chips wrap with the text</div><div class="frame phone"><p>See <span class="link" style="min-height:44px;line-height:42px">payments!482</span> and <span class="link" style="min-height:44px;line-height:42px">web#45</span> before the release call.</p></div></div>
+</div>
+<div class="cap">Pattern examples</div>
+<table><tr><th>Address path</th><th>Chip</th></tr>
+<tr><td><code>/g/sub/payments/-/merge_requests/482</code></td><td><code>payments!482</code></td></tr>
+<tr><td><code>/g/payments/-/issues/12</code></td><td><code>payments#12</code></td></tr>
+<tr><td><code>/g/payments/-/commit/9f2c1ab7d3</code></td><td><code>9f2c1ab</code></td></tr>
+<tr><td><code>github.com/acme/web/pull/7</code></td><td><code>web#7</code></td></tr>
+<tr><td><code>app.clickup.com/t/86abc12</code></td><td><code>CU-86abc12</code></td></tr>
+<tr><td>anything else</td><td>ordinary link</td></tr></table>
+</body></html>

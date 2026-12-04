@@ -25,6 +25,7 @@ Start with [the visual gallery and storyboard](index.html). It is a local review
 - [UI refresh storyboard](ui-refresh-storyboard.md), [mockup](ui-refresh.html) and [AFFiNE and Notion pattern study](affine-reference-study.md) — **approved 27 November 2026**; being built in ranked order (status in the storyboard)
 - [Permanent deletion mockup](permanent-deletion.html) and [storyboard](permanent-deletion-storyboard.md) (R1.1) — **approved 29 November 2026**; includes the draft API and sync changes
 - [Tasks view storyboard (web, inherited by macOS)](tasks-storyboard.md) — built in the web app, **awaiting review**; no mockup image yet
+- [Developer notes storyboard: code blocks, task chips, development links (D1, D2, D12; web, inherited by macOS)](dev-notes-storyboard.md) and [mockup](dev-notes.html) — **awaiting review**; nothing built
 
 The five images are separate full-size references. Generated navigation/type variations are corrected in the design system. The storyboard covers first-release journeys and a separate future Projects flow: project → nested notes and meetings → scoped search.
 
