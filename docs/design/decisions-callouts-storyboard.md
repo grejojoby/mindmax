@@ -1,6 +1,6 @@
 # Decisions and callouts storyboard: callouts and the decision log (web, inherited by macOS)
 
-**Awaiting the owner's review.** Nothing is built.
+**Approved by the owner on 4 December 2026:** every recommended answer to the ten open questions below was accepted. Nothing is built yet.
 
 4 December 2026 · Covers backlog items **D11** (callouts) and **D5** (decision log) ([workflows](../dev-pm-workflows.md), [backlog](../../tasks/todo.md)). Written before any UI, as AGENTS.md requires. Reuses the existing tokens, 720 px column and Tasks view layout ([design system](design-system.md), [tasks storyboard](tasks-storyboard.md), [developer notes storyboard](dev-notes-storyboard.md)). See the [static mockup](decisions-callouts.html), which uses fictional content and has no network dependencies. All sizes and colours in the mockup are proposals, not measurements.
 
@@ -228,7 +228,7 @@ Version rules: a note is 5 exactly when it contains a `callout` or a `decision`;
 - **Mac menus:** no new ⌘ keys.
 - **Implementation checks, not done:** keyboard and screen-reader pass, real Hindi text in a decision and a callout, 320 px layout in the running app, offline pass on the built Go server, Mac web view pass, a Go integration test for cross-account isolation and one for dedup and chains.
 
-## Consolidated open questions for the owner
+## Consolidated open questions for the owner (all recommendations accepted, 4 December 2026)
 
 1. **Schema version number.** `dev-pm-workflows.md` says version 4, but 4 is the toggle block (`document.go:220-226`, migration 0035). Recommended: **5**, and correct the wording in the workflows document and plan when this is approved.
 2. **One node or two.** Recommended: a separate `decision` node and a separate `callout` node (reasons in "Node design"), not a callout variant. Confirm.
