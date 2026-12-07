@@ -304,6 +304,7 @@ export function NoteNavigationActions({
   moveRequest = false,
   onMoveRequestHandled,
   onIcon,
+  onDetail,
 }: {
   id: string | null;
   title: string;
@@ -322,6 +323,8 @@ export function NoteNavigationActions({
   onMoveRequestHandled?: () => void;
   /** Reports the note's icon whenever its navigation detail loads (UI refresh 7). */
   onIcon?: (icon: string | null) => void;
+  /** Reports the note's navigation item whenever its detail loads (D4: parent and Templates marker). */
+  onDetail?: (item: NavigationItem) => void;
 }) {
   const [detail, setDetail] = useState<NavigationDetail | null>(null),
     [error, setError] = useState(""),
@@ -479,7 +482,7 @@ export function NoteNavigationActions({
     }
   };
   const ready = !!id && !!detail && !busy && !disabled;
-  useEffect(() => { if (detail && detail.item.id === id) onIcon?.(detail.item.icon ?? null); }, [detail, id]);
+  useEffect(() => { if (detail && detail.item.id === id) { onIcon?.(detail.item.icon ?? null); onDetail?.(detail.item); } }, [detail, id]);
   useEffect(() => {
     if (!moveRequest || !id || !detail || busy) return;
     onMoveRequestHandled?.();

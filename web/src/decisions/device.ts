@@ -28,10 +28,10 @@ const free = (v: unknown) => {
 
 /** Decisions held on this device, newest first. A note in conflict and the note open in the editor are left out.
  *  A block without a date takes the day the cached copy was last changed (the device does not know when the note was created). */
-export function decisionsFromRecords(records: DeviceRecord[], openId: string | null): Decision[] {
+export function decisionsFromRecords(records: DeviceRecord[], openId: string | null, exclude: ReadonlySet<string> = new Set()): Decision[] {
   const out: Decision[] = [];
   for (const r of records) {
-    if (r.conflict || r.note.id === openId) continue;
+    if (r.conflict || r.note.id === openId || exclude.has(r.note.id)) continue;
     for (const block of blocks(r.note.content)) {
       const id = block.attrs?.id;
       const kind = KINDS.find(k => k.value === block.attrs?.kind)?.value;

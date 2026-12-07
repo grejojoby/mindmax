@@ -628,7 +628,7 @@ func (im *Importer) Rollback(ctx context.Context, p identity.Principal, importID
 		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=NULL WHERE parent_id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID); err != nil {
 			return 0, err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=clock_timestamp(),parent_id=NULL,favorite=false,last_viewed_at=NULL,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$4,latest_payload_hash=$5 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, p.UserID, p.WorkspaceID, notes.NewID(), hash[:])
+		tag, err := tx.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=clock_timestamp(),parent_id=NULL,favorite=false,is_templates=false,last_viewed_at=NULL,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$4,latest_payload_hash=$5 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, p.UserID, p.WorkspaceID, notes.NewID(), hash[:])
 		if err != nil {
 			return 0, err
 		}

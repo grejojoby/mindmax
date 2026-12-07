@@ -9,6 +9,8 @@ export type Command = {
   /** Shown at the right, e.g. "⌘N". */
   shortcut?: string;
   disabled?: boolean;
+  /** Opens a second step in the palette instead of closing it ("New from template"). */
+  opensStep?: 'templates';
   run: () => void;
 };
 export type PaletteNote = { id: string; title: string; icon?: string; snippet?: string; updatedAt?: string; shareId?: string; ownerName?: string; file?: string };
@@ -16,7 +18,9 @@ export type Row =
   | { kind: 'note'; key: string; note: PaletteNote }
   | { kind: 'create'; key: string; title: string }
   | { kind: 'command'; key: string; command: Command }
-  | { kind: 'all'; key: string };
+  | { kind: 'all'; key: string }
+  | { kind: 'template'; key: string; id: string; title: string }
+  | { kind: 'starters'; key: string };
 export type Group = { label: string; rows: Row[] };
 
 const lower = (s: string) => s.toLocaleLowerCase();
@@ -87,4 +91,11 @@ export function titleSegments(title: string, query: string): { text: string; hit
     else out.push({ text: title[i], hit: marks[i] });
   }
   return out;
+}
+
+/** The second step of "New from template": the templates, then a link to add the starter set. */
+export function templateGroups(items: { id: string; title: string }[], canAddStarters: boolean): Group[] {
+  const rows: Row[] = items.map(t => ({ kind: 'template', key: 'tpl:' + t.id, id: t.id, title: t.title }));
+  if (canAddStarters) rows.push({ kind: 'starters', key: 'starters' });
+  return rows.length ? [{ label: 'Templates', rows }] : [];
 }

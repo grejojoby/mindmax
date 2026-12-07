@@ -5,9 +5,11 @@ import './slash-menu.css';
 
 type Match = { from: number; to: number; query: string };
 
-export function SlashMenu({ editor, requestLink }: {
+export function SlashMenu({ editor, requestLink, onTemplate }: {
   editor: Editor | null;
   requestLink: () => string | null;
+  /** Opens the template list for /template; the command is hidden when absent (a note that cannot be edited). */
+  onTemplate?: (range: { from: number; to: number }) => void;
 }) {
   const listId = useId();
   const [match, setMatch] = useState<Match | null>(null);
@@ -17,7 +19,8 @@ export function SlashMenu({ editor, requestLink }: {
   const active = useRef<Match | null>(null);
   const dismissed = useRef<number | null>(null);
   const index = useRef(0);
-  const items = match ? filterCommands(match.query) : [];
+  const available = (list: readonly SlashCommand[]) => list.filter(command => command.id !== 'template' || onTemplate);
+  const items = match ? available(filterCommands(match.query)) : [];
   const formatting = ['bold', 'italic', 'strike', 'code', 'link'];
   const groups = [
     { label: 'Blocks', items: items.filter(command => !formatting.includes(command.id)) },
@@ -37,6 +40,7 @@ export function SlashMenu({ editor, requestLink }: {
     const href = command.id === 'link' ? requestLink() : null;
     if (command.id === 'link' && !href) { dismiss(); return; }
     dismiss();
+    if (command.id === 'template') { onTemplate?.({ from: range.from, to: range.to }); return; }
     const chain = editor.chain().focus().deleteRange({ from: range.from, to: range.to });
     switch (command.id) {
       case 'text': chain.clearNodes().setParagraph().unsetAllMarks().run(); break;
@@ -65,6 +69,8 @@ export function SlashMenu({ editor, requestLink }: {
   }
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
+  const availableRef = useRef(available);
+  availableRef.current = available;
 
   useEffect(() => {
     if (!editor) return;
@@ -97,7 +103,7 @@ export function SlashMenu({ editor, requestLink }: {
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey || (event.shiftKey && event.key !== 'Enter')) return;
-      const commands = filterCommands(active.current.query);
+      const commands = availableRef.current(filterCommands(active.current.query));
       if (!commands.length) return;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault(); event.stopPropagation();

@@ -31,6 +31,8 @@ type Item struct {
 	ProjectID *string   `json:"projectId"`
 	// Icon is an optional emoji chosen for the note (UI refresh 7); null when none.
 	Icon *string `json:"icon"`
+	// Templates is true for the member's Templates note (D4): its direct children are the note templates.
+	Templates bool `json:"templates"`
 	// HasChildren is set by list views (UI refresh 4): whether the note has sub-notes outside Trash.
 	HasChildren *bool `json:"hasChildren,omitempty"`
 }
@@ -88,7 +90,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if len(parts) == 2 {
 		action = parts[1]
 	}
-	if action != "" && action != "favorite" && action != "icon" && action != "view" && action != "move-preview" && action != "backlinks" {
+	if action != "" && action != "favorite" && action != "icon" && action != "templates" && action != "view" && action != "move-preview" && action != "backlinks" {
 		fail(w, 404, "Not found.")
 		return
 	}
@@ -149,7 +151,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	method := "PATCH"
-	if action == "favorite" || action == "icon" {
+	if action == "favorite" || action == "icon" || action == "templates" {
 		method = "PUT"
 	}
 	if action == "view" {
@@ -211,7 +213,7 @@ func parseQuery(r *http.Request) (listQuery, error) {
 		}
 		query.Project = strings.ToLower(project[0])
 	}
-	if query.View != "" && query.View != "favorites" && query.View != "recent" {
+	if query.View != "" && query.View != "favorites" && query.View != "recent" && query.View != "templates" {
 		return query, invalid
 	}
 	if parent, ok := q["parentId"]; ok {
@@ -236,7 +238,7 @@ func parseQuery(r *http.Request) (listQuery, error) {
 	return query, nil
 }
 
-const columns = `n.id::text,n.title,n.revision,n.updated_at,n.parent_id::text,n.favorite,n.project_id::text,n.icon`
+const columns = `n.id::text,n.title,n.revision,n.updated_at,n.parent_id::text,n.favorite,n.project_id::text,n.icon,n.is_templates`
 
 type querier interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
@@ -244,7 +246,7 @@ type querier interface {
 
 func scanItem(rows pgx.Rows, tail ...any) (Item, error) {
 	var item Item
-	args := []any{&item.ID, &item.Title, &item.Revision, &item.UpdatedAt, &item.ParentID, &item.Favorite, &item.ProjectID, &item.Icon}
+	args := []any{&item.ID, &item.Title, &item.Revision, &item.UpdatedAt, &item.ParentID, &item.Favorite, &item.ProjectID, &item.Icon, &item.Templates}
 	args = append(args, tail...)
 	err := rows.Scan(args...)
 	item.UpdatedAt = item.UpdatedAt.UTC()
@@ -252,9 +254,9 @@ func scanItem(rows pgx.Rows, tail ...any) (Item, error) {
 }
 func loadDetail(ctx context.Context, q querier, p identity.Principal, id string) (detail, error) {
 	rows, err := q.Query(ctx, `WITH RECURSIVE chain AS (
- SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,n.icon,0 AS depth FROM public.mindmax_notes n
+ SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,n.icon,n.is_templates,0 AS depth FROM public.mindmax_notes n
  WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)
- UNION ALL SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,n.icon,c.depth+1 FROM public.mindmax_notes n JOIN chain c ON n.id=c.parent_id
+ UNION ALL SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,n.icon,n.is_templates,c.depth+1 FROM public.mindmax_notes n JOIN chain c ON n.id=c.parent_id
  WHERE n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND c.depth<32
  ) SELECT `+columns+`,n.depth FROM chain n ORDER BY n.depth DESC`, id, p.UserID, p.WorkspaceID)
 	if err != nil {
@@ -303,6 +305,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 	limit := 51
 	if query.View == "favorites" {
 		where = `n.favorite AND ($3::uuid IS NULL OR true)`
+	}
+	if query.View == "templates" {
+		where = `n.is_templates AND ($3::uuid IS NULL OR true)`
 	}
 	if query.View == "recent" {
 		where = `n.last_viewed_at IS NOT NULL AND ($3::uuid IS NULL OR true)`
@@ -425,6 +430,10 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 			fail(w, 409, "This note has moved. Refresh its location and try again.")
 			return
 		}
+		if current.Item.Templates && in.ParentID != nil {
+			fail(w, 422, "Templates must stay at the top level.")
+			return
+		}
 		destinationDepth := 0
 		if in.ParentID != nil {
 			destination, err := loadDetail(ctx, tx, p, *in.ParentID)
@@ -464,6 +473,22 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		}
 	case "icon":
 		_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET icon=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Icon)
+	case "templates":
+		if current.Item.Revision != in.ExpectedRevision {
+			fail(w, 409, "This note changed. Reload it and try again.")
+			return
+		}
+		if in.Templates {
+			if current.Item.ParentID != nil {
+				fail(w, 422, "Templates must stay at the top level.")
+				return
+			}
+			// One Templates note per member: choosing this one releases any other.
+			_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET is_templates=false WHERE owner_id=$2 AND workspace_id=$3 AND is_templates AND id<>$1`, id, p.UserID, p.WorkspaceID)
+		}
+		if err == nil {
+			_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET is_templates=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Templates)
+		}
 	case "favorite":
 		_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET favorite=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Favorite)
 	case "view":

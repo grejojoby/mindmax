@@ -44,3 +44,7 @@ With device notes enabled the view lists the hand-written decisions in notes cac
 Decisions from meetings need a connection. The project filter needs a connection (the device does not know a cached note's project). A block without a
 date takes the cached copy's last change day, which can differ from the server's created date. The note open in the editor and notes in conflict are left out.
 Not exercised in a real offline browser yet.
+
+## Templates (D4)
+
+Decision blocks, and meetings whose note is in the Templates subtree, are left out of the Decisions view, as for Tasks. Device copies skip the template ids last seen online.

@@ -1,6 +1,6 @@
 // Editor affordances (UI refresh 11; backlog UI1.1–UI1.3). Pure helpers and editor commands, unit-tested
 // with a headless editor.
-import type { Editor } from '@tiptap/core';
+import type { Editor, JSONContent } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 
 /** Index of the top-level block holding a document position. */
@@ -51,4 +51,26 @@ export function focusEnd(editor: Editor): boolean {
   const last = doc.lastChild;
   if (last && last.type.name === 'paragraph' && last.content.size === 0) return editor.chain().setTextSelection(doc.content.size - 1).run();
   return editor.chain().insertContentAt(doc.content.size, { type: 'paragraph' }).command(({ tr }) => { tr.setSelection(TextSelection.atEnd(tr.doc)); return true; }).run();
+}
+
+/** Inserts template blocks as one undo step (D4). The slash text in `range` is removed first; an empty paragraph at the
+ * caret is replaced, otherwise the blocks go after the caret's top-level block. The caret lands at the start of them. */
+export function insertTemplateBlocks(editor: Editor, nodes: JSONContent[], range?: { from: number; to: number }): boolean {
+  if (!nodes.length) return false;
+  return editor.chain().command(({ tr, state }) => {
+    try {
+      const pm = nodes.map(n => state.schema.nodeFromJSON(n));
+      if (range) tr.delete(range.from, range.to);
+      const pos = range ? range.from : state.selection.from;
+      const $pos = tr.doc.resolve(Math.min(pos, tr.doc.content.size));
+      if ($pos.depth < 1) return false;
+      const top = $pos.node(1), start = $pos.before(1);
+      const empty = top.type.name === 'paragraph' && top.content.size === 0;
+      const at = empty ? start : start + top.nodeSize;
+      if (empty) tr.replaceWith(start, start + top.nodeSize, pm); else tr.insert(at, pm);
+      tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(at + 1, tr.doc.content.size))));
+      tr.scrollIntoView();
+      return true;
+    } catch { return false; }
+  }).run();
 }

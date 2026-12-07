@@ -18,6 +18,7 @@ export const slashCommands = [
   { id: 'risk', label: 'Risk callout', detail: 'A highlighted risk', icon: '▲', keywords: 'callout danger' },
   { id: 'decision', label: 'Decision', detail: 'Record what was decided', icon: '✓', keywords: 'decide agreed adr' },
   { id: 'table', label: 'Table', detail: 'Rows and columns of text', icon: '▦', keywords: 'grid rows columns' },
+  { id: 'template', label: 'Template', detail: 'Insert one of your templates', icon: '⎘', keywords: 'insert outline boilerplate' },
   { id: 'meeting', label: 'Meeting', detail: 'Record or upload a conversation', icon: '●', keywords: 'record audio minutes transcript' },
   { id: 'bold', label: 'Bold', detail: 'Type bold text', icon: 'B', keywords: 'strong' },
   { id: 'italic', label: 'Italic', detail: 'Type italic text', icon: 'I', keywords: 'emphasis' },

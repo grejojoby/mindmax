@@ -21,6 +21,13 @@ import { tasksApi } from "../tasks/api";
 import { decisionsFromRecords } from "../decisions/device";
 import { readTaskQueue, updateTaskQueue, type QueuedTask } from "../offline/device-store";
 import { SlashMenu } from './SlashMenu';
+import { TemplatePicker } from '../templates/TemplatePicker';
+import { StarterDialog } from '../templates/StarterDialog';
+import { JournalTemplateSetting } from '../templates/JournalTemplateSetting';
+import { fetchTemplateList, fetchTemplateNote, createTemplatesNote, addStarters, readCachedList, writeCachedList, templateIds, type TemplateList } from '../templates/api';
+import { noteFromTemplate, dayFromTemplate, copyBlocks, missingStarters, readable, readSetting, writeSetting, dontOfferKey, journalTemplateKey } from '../templates/templates';
+import { insertTemplateBlocks } from '../editor/block-ops';
+import { caretIn, setCodeLanguage, openTaskChip } from './palette-actions';
 import { Attachments } from './Attachments';
 import { Recovery, type RecoveryProps } from './Recovery';
 import type { RecoveryAction } from './recovery-api';
@@ -338,7 +345,7 @@ export function Notes({
     })();
   }, [profile?.scope, writer.ready, localMode, sessionPaused, accountLocked, taskQueue.length]);
   const deviceTasks = {
-    tasks: tasksFromRecords(device.records, current.current?.id ?? null),
+    tasks: tasksFromRecords(device.records, current.current?.id ?? null, templateIds(userId, workspaceId)),
     queued: taskQueue,
     add: async (text: string, destination: "shared" | "today", date: string) => {
       if (!profile) return false;
@@ -1144,12 +1151,104 @@ export function Notes({
     : savingShown ? "Saving…"
     : savedFlash ? "Saved" : ""}</span>;
   const download = (format: ExportFormat) => { if (note) void (format === "json" ? Promise.resolve(undefined) : lookupMeetings(note)).then(meetings => downloadNote(note, format, meetings)); };
+  // Note templates (D4, docs/design/templates-task-filters-storyboard.md).
+  const slashRange = useRef<{ from: number; to: number } | null>(null);
+  const [templatePicker, setTemplatePicker] = useState(false);
+  const [starterOffer, setStarterOffer] = useState<{ templatesId: string | null; existing: string[]; origin: "palette" | "slash" | null } | null>(null);
+  const [noteDetailItem, setNoteDetailItem] = useState<NavigationItem | null>(null);
+  const [paletteStep, setPaletteStep] = useState<"templates" | null>(null);
+  const [templateRevision, setTemplateRevision] = useState(0);
+  const writeHeaders = { "Content-Type": "application/json", 'X-Mindmax-User': userId, 'X-Mindmax-Workspace': workspaceId };
+  const loadTemplates = useCallback(async (): Promise<TemplateList> => {
+    if (localMode) {
+      const cached = readCachedList(userId, workspaceId);
+      if (!cached) throw new Error("Templates are not saved on this device.");
+      return cached;
+    }
+    const list = await fetchTemplateList();
+    writeCachedList(userId, workspaceId, list);
+    return list;
+  }, [localMode, userId, workspaceId]);
+  // The list is kept on this device so templates work offline and the offline Tasks and Decisions views leave them out.
+  useEffect(() => {
+    if (localMode) return;
+    fetchTemplateList().then(list => writeCachedList(userId, workspaceId, list), () => {});
+  }, [localMode, userId, workspaceId, templateRevision]);
+  async function readTemplateNote(templateId: string) {
+    if (localMode) {
+      const record = recordsRef.current.find(r => r.note.id === templateId);
+      if (!record) throw new Error("This template is not saved on this device.");
+      return { title: record.note.title, content: record.note.content, schemaVersion: record.note.schemaVersion };
+    }
+    return fetchTemplateNote(templateId);
+  }
+  /** The first-use offer (frame 3). False when it is not offered (the person chose not to be asked on this device). */
+  function offerStarters(origin: "palette" | "slash" | null, list?: TemplateList): boolean {
+    if (!list) {
+      if (readSetting(dontOfferKey(userId, workspaceId)) === "1") return false;
+      if (localMode) { setError("Starter templates need a connection. Reconnect to add them."); return true; }
+    }
+    setStarterOffer({ templatesId: list?.templatesId ?? null, existing: list?.items.map(i => i.title) ?? [], origin });
+    return true;
+  }
+  async function runStarterOffer(titles: string[]) {
+    const offer = starterOffer;
+    setStarterOffer(null);
+    if (!offer || localMode || remoteBlocked) return;
+    try {
+      const parent = offer.templatesId ?? await createTemplatesNote(writeHeaders);
+      await addStarters(parent, missingStarters(offer.existing).filter(s => titles.includes(s.title)), writeHeaders);
+      setTemplateRevision(v => v + 1); setNavigationRevision(v => v + 1);
+      if (offer.origin === "palette") { setPaletteStep("templates"); setPaletteOpen(true); }
+      else if (offer.origin === "slash" && slashRange.current) setTemplatePicker(true);
+    } catch { setError("Could not add the templates. Check the connection and try again."); }
+  }
+  async function newFromTemplate(template: { id: string; title: string }, typed: string) {
+    if (!allow()) return;
+    try {
+      const src = await readTemplateNote(template.id);
+      if (!readable(src.schemaVersion, src.content)) { setError("This template needs a newer version of Mindmax."); return; }
+      const made = noteFromTemplate({ title: template.title, content: src.content }, typed);
+      openGeneration.current++;
+      manualSave.current = false;
+      setArea("notes");
+      focusAfterOpen.current = "body";
+      install({ ...blank(), title: made.title, content: made.content, schemaVersion: made.schemaVersion }, true);
+      setDrawer(false);
+      setError("");
+      if (!typed.trim()) setTimeout(() => titleField.current?.focus(), 50);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not make a note from that template."); }
+  }
+  async function insertTemplate(template: { id: string }, range: { from: number; to: number } | null) {
+    if (!editor || !editor.isEditable) return;
+    try {
+      const src = await readTemplateNote(template.id);
+      if (!readable(src.schemaVersion, src.content)) { setError("This template needs a newer version of Mindmax."); return; }
+      const blocks = copyBlocks(src.content, { date: journalTitle(dayKey(new Date())), title: current.current?.title?.trim() || "Untitled" });
+      if (!insertTemplateBlocks(editor, blocks, range ?? undefined)) setError("Could not insert that template here.");
+      else editor.commands.focus();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not insert the template."); }
+  }
+  async function toggleTemplates() {
+    const item = noteDetailItem;
+    if (!note || !item || item.id !== note.id) return;
+    if (dirty.current || flight.current || pendingPayload.current) { setError("Wait for the note to save, then try again."); return; }
+    const on = !item.templates;
+    const other = readCachedList(userId, workspaceId)?.templatesId;
+    if (on && other && other !== note.id && !window.confirm("Another note is already your Templates note. Use this one instead?")) return;
+    try {
+      await navigationMutation(note.id, "/templates", "PUT", { templates: on, expectedRevision: note.revision });
+      setTemplateRevision(v => v + 1); setNavigationRevision(v => v + 1);
+      toasts.show(on ? "This note is now your Templates note" : "This note is no longer your Templates note");
+    } catch (e: any) { setError(e?.status === 409 ? "This note changed. Reload it and try again." : e?.status === 422 ? "Templates must stay at the top level." : "Could not change that. Check the connection and try again."); }
+  }
   const saved = !!note && note.revision > 0;
   const fullOn = !!note && fullWidth.has(note.id);
   const noteMenu: MenuItem[] = [
     { label: "Add meeting", onSelect: addMeeting, disabled: localMode || !saved || remoteBlocked },
     { label: "Ask agent", onSelect: () => { if (note) { setAgentContext({ id: note.id, title: note.title }); showArea("agent"); } }, disabled: localMode || !saved || remoteBlocked },
     { label: fullOn ? "Normal width" : "Full width", onSelect: () => { if (note) flipFullWidth(note.id); } },
+    { label: noteDetailItem?.templates ? "Stop using as templates" : "Use as templates", onSelect: () => void toggleTemplates(), disabled: localMode || !saved || remoteBlocked || serverMissing.current || !note || noteDetailItem?.id !== note.id || (!noteDetailItem?.templates && noteDetailItem?.parentId !== null) },
     { label: "History", onSelect: () => showRecovery("history"), disabled: !saved || remoteBlocked || serverMissing.current },
     { label: "Download Markdown", onSelect: () => download("markdown"), separatorBefore: true },
     { label: "Download text", onSelect: () => download("text") },
@@ -1165,7 +1264,7 @@ export function Notes({
   // Home (frame 3): stable loaders, so Home reloads only when navigation changes.
   const deviceTasksRef = useRef(deviceTasks);
   deviceTasksRef.current = deviceTasks;
-  const loadHomeTasks = useCallback(async () => localMode ? tasksFromRecords(recordsRef.current, null) : (await taskApi.list()).tasks, [localMode]);
+  const loadHomeTasks = useCallback(async () => localMode ? tasksFromRecords(recordsRef.current, null, templateIds(userId, workspaceId)) : (await taskApi.list()).tasks, [localMode]);
   const toggleHomeTask = useCallback(async (t: Parameters<typeof taskApi.update>[0]) => {
     if (localMode) return deviceTasksRef.current.change(t, { checked: !t.checked });
     await taskApi.update(t, { checked: !t.checked });
@@ -1302,12 +1401,21 @@ export function Notes({
       }
     }
     // Not written yet: open an empty, unsaved day. The first edit saves it; the first save files it under Journal.
+    // With a journal template chosen on this device (D4) the day opens pre-filled; a missing template means a blank day.
+    const day = { ...blank(), id: noteID, title: journalTitle(key) };
+    const journalTemplate = readSetting(journalTemplateKey(userId, workspaceId));
+    if (journalTemplate) {
+      try {
+        const src = await readTemplateNote(journalTemplate);
+        if (readable(src.schemaVersion, src.content)) { day.content = dayFromTemplate(src.content, key); day.schemaVersion = schemaVersionFor(day.content); }
+      } catch { /* the Settings page says the template is missing */ }
+    }
     if (!allow()) return;
     openGeneration.current++;
     manualSave.current = false;
     dayParents.current.set(noteID, parentID);
     focusAfterOpen.current = "body";
-    install({ ...blank(), id: noteID, title: journalTitle(key) }, false, false);
+    install(day, false, false);
     setStatus("");
     setError("");
   }
@@ -1420,6 +1528,10 @@ export function Notes({
   const editBlocked = writerBlocked || deviceAction || pending || syncBusy || accountLocked;
   const paletteCommands: Command[] = [
     { id: "new-note", label: "New note", keywords: "create page add", shortcut: shortcutLabel("new-note", isMac()), disabled: editBlocked, run: () => { focusAfterOpen.current = "title"; setArea("notes"); create(); } },
+    { id: "new-from-template", label: "New from template…", keywords: "template create outline boilerplate", opensStep: "templates", disabled: editBlocked, run: () => {} },
+    { id: "code-language", label: "Set code language…", keywords: "highlight syntax", disabled: editBlocked || !caretIn(editor, "codeBlock"), run: () => { setTimeout(() => { if (editor) setCodeLanguage(editor); }, 60); } },
+    { id: "task-owner", label: "Set owner…", keywords: "task assign", disabled: editBlocked || !caretIn(editor, "taskItem"), run: () => { setTimeout(() => { if (editor) openTaskChip(editor, "owner"); }, 60); } },
+    { id: "task-due", label: "Set due date…", keywords: "task deadline", disabled: editBlocked || !caretIn(editor, "taskItem"), run: () => { setTimeout(() => { if (editor) openTaskChip(editor, "due"); }, 60); } },
     { id: "today", label: "Today's note", keywords: "journal daily diary", shortcut: shortcutLabel("today", isMac()), disabled: editBlocked, run: () => void openDay() },
     { id: "go-home", label: "Go to Home", keywords: "start dashboard", shortcut: shortcutLabel("home", isMac()), run: goHome },
     { id: "toggle-sidebar", label: "Show or hide the sidebar", keywords: "panel navigation", shortcut: shortcutLabel("sidebar", isMac()), run: () => { if (narrow()) setDrawer(d => !d); else setSidebarHidden(!sidebarHidden); } },
@@ -1597,7 +1709,7 @@ export function Notes({
             </nav>
             <div className="settings-content">
               <LoadBoundary what="Settings"><Suspense fallback={<p role="status">Loading settings…</p>}>
-                <section id="settings-general"><StartSettings userId={userId} workspaceId={workspaceId} /></section>
+                <section id="settings-general"><StartSettings userId={userId} workspaceId={workspaceId} /><JournalTemplateSetting userId={userId} workspaceId={workspaceId} load={loadTemplates} /></section>
                 <section id="settings-appearance"><AppearanceSettings /></section>
                 <section id="settings-projects"><ProjectsSettings offline={localMode} local={localMode ? localProjects : undefined} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /></section>
                 <section id="settings-ai"><AiSettings api={settingsApi} /></section>
@@ -1627,7 +1739,7 @@ export function Notes({
         </header>
         <main tabIndex={-1} className="notes-page">
           <LoadBoundary what="Decisions"><Suspense fallback={<p role="status">Loading decisions…</p>}><DecisionsView active={area === "decisions"} offline={localMode}
-            device={deviceTasksReady ? { decisions: decisionsFromRecords(device.records, current.current?.id ?? null) } : undefined}
+            device={deviceTasksReady ? { decisions: decisionsFromRecords(device.records, current.current?.id ?? null, templateIds(userId, workspaceId)) } : undefined}
             projects={projectChoices.filter(p => !p.archived).map(p => ({ id: p.id, name: p.name, parentId: (p as Project).parentId ?? null }))}
             openNote={id => meetingHost.openNote(id)} /></Suspense></LoadBoundary>
         </main>
@@ -1687,7 +1799,7 @@ export function Notes({
             onChanged={() => setNavigationRevision(v => v + 1)} onOpen={item => void open(item)} onActivityChange={onNavigationActivity}
             disabled={!!profile && (device.busy || device.uncommitted() || syncBusy || dirty.current || flight.current || !!pendingPayload.current || !!conflict)}
             status={headerStatus} onShare={!remoteBlocked && !serverMissing.current && note.revision > 0 ? () => setShareOpen(true) : undefined}
-            onIcon={icon => setNoteIcon({ id: note.id, icon })}
+            onIcon={icon => setNoteIcon({ id: note.id, icon })} onDetail={setNoteDetailItem}
             moveRequest={moveRequest === note.id} onMoveRequestHandled={() => setMoveRequest(null)}
             menuItems={noteMenu} menuExtra={note.revision > 0 && !localMode && !remoteBlocked && projects ? <NoteProject noteId={note.id} projects={projects} refresh={navigationRevision} disabled={remoteBlocked || syncBusy}
               onChanged={() => setNavigationRevision(v => v + 1)} onError={setError} /> : undefined} />
@@ -1828,7 +1940,7 @@ export function Notes({
                   <div className="notes-editor-tail" aria-hidden="true" onMouseDown={e => { if (editor?.isEditable) { e.preventDefault(); if (focusEnd(editor)) editor.commands.focus(); } }} />
                   <FormatBubble editor={editor} requestLink={requestLink} />
                   <NoteLinkMenu editor={editor} find={findLinkTargets} createNote={localMode || remoteBlocked ? undefined : createLinkedNote} currentId={note.id} />
-                  <SlashMenu editor={editor} requestLink={requestLink} />
+                  <SlashMenu editor={editor} requestLink={requestLink} onTemplate={editBlocked ? undefined : range => { slashRange.current = range; setTemplatePicker(true); }} />
                 </>
               )}
               {!conflict && !remoteBlocked && !serverMissing.current && note.revision > 0 && <SubNotes noteId={note.id} refresh={navigationRevision} open={item => void open(item)}
@@ -1862,7 +1974,13 @@ export function Notes({
       <Toasts />
       <IconPicker open={iconPicker} current={shownIcon} recentKey={`mindmax.recentIcons.${userId}.${workspaceId}`} onPick={icon => void setIcon(icon)} onClose={() => setIconPicker(false)} />
       <ShortcutSheet open={sheetOpen} onClose={() => setSheetOpen(false)} mac={mac} available={idFor => !!shortcutActions[idFor] || idFor === "new-note" || idFor === "today"} />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} offline={localMode} loadRecents={loadRecents} runSearch={runPaletteSearch}
+      <TemplatePicker open={templatePicker} load={loadTemplates} onClose={() => setTemplatePicker(false)}
+        onPick={t => void insertTemplate(t, slashRange.current)} onNone={() => offerStarters("slash")} onStarters={localMode ? undefined : list => offerStarters("slash", list)} />
+      <StarterDialog open={!!starterOffer} exists={!!starterOffer?.templatesId} onAdd={titles => void runStarterOffer(titles)} onCreateEmpty={() => void runStarterOffer([])}
+        onNotNow={() => setStarterOffer(null)} onNever={() => { writeSetting(dontOfferKey(userId, workspaceId), "1"); setStarterOffer(null); }} />
+      <CommandPalette open={paletteOpen} onClose={() => { setPaletteOpen(false); setPaletteStep(null); }}
+        loadTemplates={loadTemplates} newFromTemplate={(t, title) => void newFromTemplate(t, title)} startersOffer={() => offerStarters("palette")}
+        openStarters={list => offerStarters("palette", list)} canAddStarters={!localMode} startStep={paletteStep} offline={localMode} loadRecents={loadRecents} runSearch={runPaletteSearch}
         commands={paletteCommands} suggested={paletteSuggested} canCreate={!editBlocked}
         openNote={n => { focusAfterOpen.current = "body"; openResult({ noteId: n.id, title: n.title, snippet: "", updatedAt: "", shareId: n.shareId, ownerName: n.ownerName }); }}
         createNote={title => { focusAfterOpen.current = "body"; setArea("notes"); create(title); }}

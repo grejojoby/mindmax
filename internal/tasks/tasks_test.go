@@ -399,3 +399,69 @@ func TestTasksFiltersIntegration(t *testing.T) {
 		t.Fatal("the unfiltered list is truncated")
 	}
 }
+
+// D4: the Templates note and everything below it never list their checklists as real tasks.
+func TestTasksLeaveOutTemplatesIntegration(t *testing.T) {
+	ctx, pool := disposableDB(t)
+	sum := sha256.Sum256([]byte(strings.Repeat("a", 43)))
+	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,'user0','workspace0',CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:]); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.New(pool, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := auth.RequireSession(New(pool))
+	const (
+		tpl   = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+		kid   = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
+		grand = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3"
+		plain = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4"
+	)
+	list := func() string {
+		r := httptest.NewRequest("GET", "http://127.0.0.1:9766/api/v1/tasks", nil)
+		r.AddCookie(&http.Cookie{Name: "mindmax_session", Value: strings.Repeat("a", 43)})
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, r)
+		var out struct {
+			Tasks []struct{ Text string } `json:"tasks"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		var names []string
+		for _, v := range out.Tasks {
+			names = append(names, v.Text)
+		}
+		sort.Strings(names)
+		return strings.Join(names, ",")
+	}
+	body := func(text string) []byte {
+		b, _ := json.Marshal(map[string]any{"type": "doc", "content": []any{map[string]any{"type": "taskList", "content": []any{map[string]any{"type": "taskItem", "attrs": map[string]any{"id": "t-" + text, "checked": false}, "content": []any{map[string]any{"type": "paragraph", "content": []any{map[string]any{"type": "text", "text": text}}}}}}}}})
+		return b
+	}
+	insert := func(id, parent any, text string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,parent_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','workspace0',$2,$3,1,$4,1,'dddddddd-dddd-4ddd-8ddd-dddddddddddd',$5)`, id, parent, text, body(text), make([]byte, 32)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(tpl, nil, "in-templates")
+	insert(kid, tpl, "template-child")
+	insert(grand, kid, "template-grandchild")
+	insert(plain, nil, "ordinary")
+	if got := list(); got != "in-templates,ordinary,template-child,template-grandchild" {
+		t.Fatalf("before marking, everything is listed: %q", got)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET is_templates=true WHERE id=$1`, tpl); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(); got != "ordinary" {
+		t.Fatalf("the Templates subtree must be left out, got %q", got)
+	}
+	// A copy is an ordinary note: moving it out brings its tasks back.
+	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=NULL WHERE id=$1`, kid); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(); got != "ordinary,template-child,template-grandchild" {
+		t.Fatalf("a note moved out of Templates is listed again, got %q", got)
+	}
+}

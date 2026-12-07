@@ -19,11 +19,11 @@ function items(node: JSONContent, out: JSONContent[] = []): JSONContent[] {
   return out;
 }
 
-/** Tasks held on this device. A note with a conflict, and the note open in the editor, are left out. */
-export function tasksFromRecords(records: DeviceRecord[], openId: string | null): Task[] {
+/** Tasks held on this device. A note with a conflict, the note open in the editor and the known templates (D4) are left out. */
+export function tasksFromRecords(records: DeviceRecord[], openId: string | null, exclude: ReadonlySet<string> = new Set()): Task[] {
   const out: Task[] = [];
   for (const r of [...records].sort((a, b) => (b.storedAt ?? '').localeCompare(a.storedAt ?? '') || (a.note.id < b.note.id ? -1 : 1))) {
-    if (r.conflict || r.note.id === openId) continue;
+    if (r.conflict || r.note.id === openId || exclude.has(r.note.id)) continue;
     for (const item of items(r.note.content)) {
       const id = item.attrs?.id;
       if (typeof id !== 'string') continue;

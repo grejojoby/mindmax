@@ -207,6 +207,44 @@ func TestNavigationIntegration(t *testing.T) {
 	if d = readDetail(request("PUT", "/"+root+"/icon", `{"icon":null}`, 0)); d.Item.Icon != nil {
 		t.Fatal("icon not cleared")
 	}
+	// Templates (D4): a marker like the icon, revision-checked, one per member, top level only.
+	const tplTwo = "11111111-1111-4111-8111-1111111111f2"
+	create(tplTwo, 0, nil)
+	child := "11111111-1111-4111-8111-1111111111f3"
+	create(child, 0, ptr(root))
+	for _, body := range []string{`{}`, `{"templates":true}`, `{"templates":null,"expectedRevision":1}`, `{"templates":true,"expectedRevision":0}`, `{"templates":true,"expectedRevision":1,"x":1}`} {
+		assert(request("PUT", "/"+root+"/templates", body, 0), 422)
+	}
+	assert(request("PUT", "/"+root+"/templates", `{"templates":true,"expectedRevision":2}`, 0), 409)
+	assert(request("PUT", "/"+root+"/templates", `{"templates":true,"expectedRevision":1}`, 1), 404)
+	assert(request("PUT", "/"+child+"/templates", `{"templates":true,"expectedRevision":1}`, 0), 422)
+	if d = readDetail(request("PUT", "/"+root+"/templates", `{"templates":true,"expectedRevision":1}`, 0)); !d.Item.Templates || d.Item.Revision != 1 {
+		t.Fatalf("templates not set or revision changed: %+v", d.Item)
+	}
+	assert(request("PUT", "/"+root+"/templates", `{"templates":true,"expectedRevision":1}`, 0), 200)
+	items, _ = readItems(request("GET", "?view=templates", "", 0))
+	if len(items) != 1 || items[0].ID != root {
+		t.Fatal("templates view incorrect")
+	}
+	items, _ = readItems(request("GET", "?view=templates", "", 1))
+	if len(items) != 0 {
+		t.Fatal("another account saw the Templates note")
+	}
+	assert(move(root, nil, ptr(tplTwo)), 422)
+	if d = readDetail(request("PUT", "/"+tplTwo+"/templates", `{"templates":true,"expectedRevision":1}`, 0)); !d.Item.Templates {
+		t.Fatal("marker did not move")
+	}
+	if d = readDetail(request("GET", "/"+root, "", 0)); d.Item.Templates {
+		t.Fatal("two Templates notes for one member")
+	}
+	assert(move(root, nil, ptr(tplTwo)), 200)
+	assert(move(root, ptr(tplTwo), nil), 200)
+	if d = readDetail(request("PUT", "/"+tplTwo+"/templates", `{"templates":false,"expectedRevision":1}`, 0)); d.Item.Templates {
+		t.Fatal("marker not cleared")
+	}
+	if _, err = pool.Exec(ctx, `DELETE FROM public.mindmax_notes WHERE id IN ($1,$2)`, child, tplTwo); err != nil {
+		t.Fatal(err)
+	}
 	assert(request("POST", "/"+root+"/view", `{"extra":true}`, 0), 422)
 	assert(request("POST", "/"+root+"/view", `{}`, 0), 200)
 	items, _ = readItems(request("GET", "?view=recent", "", 0))

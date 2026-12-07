@@ -41,6 +41,9 @@ type saveInput struct {
 	// ProjectID (P7.1) places a new note in one of the person's active projects; it is ignored for an existing note
 	// and an unknown or archived project leaves the note in no project. Omitted, the request hashes as before.
 	ProjectID *string `json:"projectId,omitempty"`
+	// Templates (D4) marks a new top-level note as the member's Templates note; it is ignored for an existing note and
+	// when another note is already marked. Omitted, the request hashes as before.
+	Templates *bool `json:"templates,omitempty"`
 }
 
 func reply(w http.ResponseWriter, status int, v any) {
@@ -266,11 +269,13 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 			failure(w, 404, "Note not found.")
 			return
 		}
-		n, err = scanNote(tx.QueryRow(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash,project_id)
-			SELECT $1,$2,$3,$4,$5,$6,1,$7,$8,(SELECT id FROM public.mindmax_projects WHERE id=$9::uuid AND owner_id=$2 AND workspace_id=$3 AND archived_at IS NULL)
+		templates := in.Templates != nil && *in.Templates
+		n, err = scanNote(tx.QueryRow(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash,project_id,is_templates)
+			SELECT $1,$2,$3,$4,$5,$6,1,$7,$8,(SELECT id FROM public.mindmax_projects WHERE id=$9::uuid AND owner_id=$2 AND workspace_id=$3 AND archived_at IS NULL),
+				($10::boolean AND NOT EXISTS(SELECT 1 FROM public.mindmax_notes o WHERE o.owner_id=$2 AND o.workspace_id=$3 AND o.is_templates))
 			-- A note deleted forever is never re-created by a late retry of its original create (R1.1).
 			WHERE NOT EXISTS(SELECT 1 FROM public.mindmax_purged_notes WHERE owner_id=$2 AND workspace_id=$3 AND note_id=$1::uuid)
-			ON CONFLICT(id) DO NOTHING RETURNING `+noteColumns, id, p.UserID, p.WorkspaceID, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash, in.ProjectID))
+			ON CONFLICT(id) DO NOTHING RETURNING `+noteColumns, id, p.UserID, p.WorkspaceID, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash, in.ProjectID, templates))
 		if errors.Is(err, pgx.ErrNoRows) {
 			failure(w, 404, "Note not found.")
 			return

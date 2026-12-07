@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/grejojoby/mindmax/internal/identity"
+	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -370,7 +371,7 @@ func (h *Handler) load(ctx context.Context, p identity.Principal, project string
 	rows, err := h.pool.Query(ctx, `SELECT n.id::text,n.title,
 		COALESCE((SELECT min(v.updated_at) FROM public.mindmax_note_versions v WHERE v.owner_id=n.owner_id AND v.workspace_id=n.workspace_id AND v.note_id=n.id), n.updated_at),
 		n.content
-		FROM public.mindmax_notes n WHERE n.deleted_at IS NULL AND n.owner_id=$1 AND n.workspace_id=$2 AND n.content::text LIKE '%"decision"%' AND `+member+` AND `+cond+`
+		FROM public.mindmax_notes n WHERE n.deleted_at IS NULL AND n.owner_id=$1 AND n.workspace_id=$2 AND n.content::text LIKE '%"decision"%' AND `+notes.OutsideTemplates("n.id")+` AND `+member+` AND `+cond+`
 		ORDER BY n.updated_at DESC, n.id`, args...)
 	if err != nil {
 		return nil, nil, err
@@ -404,7 +405,7 @@ func (h *Handler) load(ctx context.Context, p identity.Principal, project string
 		LEFT JOIN public.mindmax_notes hn ON hn.id=m.note_id AND hn.owner_id=m.owner_id AND hn.workspace_id=m.workspace_id
 		LEFT JOIN public.mindmax_notes mn ON mn.id=m.minutes_note_id AND mn.owner_id=m.owner_id AND mn.workspace_id=m.workspace_id AND mn.deleted_at IS NULL
 		WHERE m.owner_id=$1 AND m.workspace_id=$2 AND m.minutes IS NOT NULL AND `+member+`
-		AND (m.note_id IS NULL OR hn.deleted_at IS NULL) AND (mn.id IS NOT NULL OR hn.id IS NOT NULL) AND `+cond+`
+		AND (m.note_id IS NULL OR hn.deleted_at IS NULL) AND (mn.id IS NOT NULL OR hn.id IS NOT NULL) AND `+notes.OutsideTemplates("COALESCE(mn.id,hn.id)")+` AND `+cond+`
 		ORDER BY m.created_at DESC, m.id`, args...)
 	if err != nil {
 		return nil, nil, err

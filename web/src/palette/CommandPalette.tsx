@@ -1,12 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { segments } from '../search/api.ts';
 import { relativeTime } from '../notes/time.ts';
-import { flatRows, moveActive, paletteGroups, titleSegments, type Command, type PaletteNote, type Row } from './palette.ts';
+import { flatRows, moveActive, paletteGroups, templateGroups, titleSegments, type Command, type PaletteNote, type Row } from './palette.ts';
+import type { TemplateList } from '../templates/api.ts';
 import { Icon } from '../ui/icons';
 import './palette.css';
 
 /** ⌘K palette (docs/design/ui-refresh-storyboard.md, frame 1): find a note, create one, or run a command. */
-export function CommandPalette({ open, onClose, offline, loadRecents, runSearch, commands, suggested, openNote, createNote, seeAll, canCreate }: {
+export function CommandPalette({ open, onClose, offline, loadRecents, runSearch, commands, suggested, openNote, createNote, seeAll, canCreate, loadTemplates, newFromTemplate, startersOffer, openStarters, canAddStarters, startStep }: {
   open: boolean;
   onClose: () => void;
   offline: boolean;
@@ -18,6 +19,14 @@ export function CommandPalette({ open, onClose, offline, loadRecents, runSearch,
   createNote: (title: string) => void;
   seeAll: (query: string) => void;
   canCreate: boolean;
+  /** "New from template" (D4): the second step lists these; the typed text becomes the new note's title. */
+  loadTemplates: () => Promise<TemplateList>;
+  newFromTemplate: (template: { id: string; title: string }, title: string) => void;
+  /** Opens the first-use starter offer when there is no Templates note; false when it is not offered. */
+  startersOffer: () => boolean;
+  openStarters: (list: TemplateList) => void;
+  canAddStarters: boolean;
+  startStep?: 'templates' | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -30,15 +39,19 @@ export function CommandPalette({ open, onClose, offline, loadRecents, runSearch,
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
   const [active, setActive] = useState(0);
+  const [step, setStep] = useState<'templates' | null>(null);
+  const [tpl, setTpl] = useState<TemplateList | null>(null);
+  const [tplError, setTplError] = useState('');
 
   useLayoutEffect(() => {
     const d = dialog.current;
     if (!d) return;
     if (open && !d.open) {
       restore.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setQuery(''); setResults([]); setResultsFor(''); setError(''); setActive(0);
+      setQuery(''); setResults([]); setResultsFor(''); setError(''); setActive(0); setStep(null); setTpl(null); setTplError('');
       d.showModal();
       input.current?.focus();
+      if (startStep === 'templates') enterStep();
     } else if (!open && d.open) d.close();
   }, [open]);
   useEffect(() => {
@@ -50,7 +63,7 @@ export function CommandPalette({ open, onClose, offline, loadRecents, runSearch,
   useEffect(() => {
     if (!open) return;
     const q = query.trim();
-    if (!q) { setResults([]); setResultsFor(''); setSearching(false); setError(''); return; }
+    if (!q || step) { setResults([]); setResultsFor(''); setSearching(false); setError(''); return; }
     const controller = new AbortController();
     setSearching(true);
     const timer = setTimeout(() => {
@@ -59,10 +72,10 @@ export function CommandPalette({ open, onClose, offline, loadRecents, runSearch,
       }).finally(() => { if (!controller.signal.aborted) setSearching(false); });
     }, 150);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, open, runSearch]);
+  }, [query, open, runSearch, step]);
 
   const shown = resultsFor === query.trim() ? results : [];
-  const groups = useMemo(() => paletteGroups(query, recents, shown, commands, suggested, { canCreate, seeAll: !offline }), [query, recents, shown, commands, suggested, canCreate, offline]);
+  const groups = useMemo(() => step ? templateGroups(tpl?.items ?? [], canAddStarters && !!tpl) : paletteGroups(query, recents, shown, commands, suggested, { canCreate, seeAll: !offline }), [query, recents, shown, commands, suggested, canCreate, offline, step, tpl, canAddStarters]);
   const rows = flatRows(groups);
   useEffect(() => { setActive(a => (a >= rows.length ? Math.max(0, rows.length - 1) : a)); }, [rows.length]);
   useEffect(() => { setActive(0); }, [query]);
@@ -74,10 +87,20 @@ export function CommandPalette({ open, onClose, offline, loadRecents, runSearch,
     onClose();
     if (returnFocus) setTimeout(() => restore.current?.focus?.({ preventScroll: true }), 0);
   };
+  const enterStep = () => {
+    setStep('templates'); setQuery(''); setTpl(null); setTplError(''); setActive(0);
+    loadTemplates().then(l => {
+      if (l.templatesId === null && startersOffer()) { close(false); return; }
+      setTpl(l);
+    }, e => setTplError(e instanceof Error ? e.message : 'Could not load templates.'));
+  };
   const choose = (row: Row | undefined) => {
     if (!row) return;
+    if (row.kind === 'command' && row.command.opensStep) { enterStep(); return; }
     close(false);
-    if (row.kind === 'note') openNote(row.note);
+    if (row.kind === 'template') newFromTemplate({ id: row.id, title: row.title }, query.trim());
+    else if (row.kind === 'starters') { if (tpl) openStarters(tpl); }
+    else if (row.kind === 'note') openNote(row.note);
     else if (row.kind === 'create') createNote(row.title);
     else if (row.kind === 'command') row.command.run();
     else seeAll(query.trim());
@@ -85,17 +108,17 @@ export function CommandPalette({ open, onClose, offline, loadRecents, runSearch,
   let index = -1;
   const q = query.trim();
   return <dialog ref={dialog} className="palette" aria-label="Search and commands"
-    onCancel={e => { e.preventDefault(); close(); }}
+    onCancel={e => { e.preventDefault(); if (step) { setStep(null); setQuery(''); setActive(0); } else close(); }}
     onClick={e => { if (e.target === dialog.current) close(); }}>
     <div className="palette-panel">
       <input ref={input} className="palette-input" role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
         aria-activedescendant={rows.length ? `${listId}-${active}` : undefined}
-        placeholder="Search notes or type a command" value={query} maxLength={500} autoComplete="off" spellCheck={false}
+        placeholder={step ? 'Type a title for the new note, then choose a template' : 'Search notes or type a command'} value={query} maxLength={500} autoComplete="off" spellCheck={false}
         onChange={e => setQuery(e.target.value)}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(a => moveActive(a, e.key === 'ArrowDown' ? 1 : -1, rows.length)); }
-          else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && q && !offline) { e.preventDefault(); close(false); seeAll(q); }
+          else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && q && !offline && !step) { e.preventDefault(); close(false); seeAll(q); }
           else if (e.key === 'Enter') { e.preventDefault(); choose(rows[active]); }
         }} />
       {offline && <p className="palette-note" role="status">Offline · searching this device</p>}
@@ -121,6 +144,12 @@ export function CommandPalette({ open, onClose, offline, loadRecents, runSearch,
                 <span className="palette-icon" aria-hidden="true">›</span>
                 <span className="palette-text"><span className="palette-title">{row.command.label}</span></span>
                 {row.command.shortcut && <kbd className="palette-right">{row.command.shortcut}</kbd>}
+              </> : row.kind === 'template' ? <>
+                <span className="palette-icon" aria-hidden="true">⎘</span>
+                <span className="palette-text"><span className="palette-title">{row.title}</span></span>
+              </> : row.kind === 'starters' ? <>
+                <span className="palette-icon" aria-hidden="true">＋</span>
+                <span className="palette-text"><span className="palette-title">Add starter templates</span></span>
               </> : <>
                 <span className="palette-icon" aria-hidden="true">⌕</span>
                 <span className="palette-text"><span className="palette-title">See all results for “{q}”</span></span>
@@ -129,9 +158,13 @@ export function CommandPalette({ open, onClose, offline, loadRecents, runSearch,
             </div>;
           })}
         </div>)}
-        {q && !searching && resultsFor === q && !shown.length && !error && <p className="palette-note" role="status">No notes match “{q}”.</p>}
-        {q && searching && <p className="palette-note" role="status">Searching…</p>}
-        {error && <p className="palette-note" role="alert">{error}</p>}
+        {step && tplError && <p className="palette-note" role="alert">{tplError}</p>}
+        {step && !tplError && !tpl && <p className="palette-note" role="status">Loading templates…</p>}
+        {step && tpl && !tpl.items.length && <p className="palette-note" role="status">No templates yet. Add notes under Templates, or add the starter set.</p>}
+        {step && tpl && !!tpl.items.length && <p className="sr-only" role="status">{tpl.items.length} templates</p>}
+        {!step && q && !searching && resultsFor === q && !shown.length && !error && <p className="palette-note" role="status">No notes match “{q}”.</p>}
+        {!step && q && searching && <p className="palette-note" role="status">Searching…</p>}
+        {!step && error && <p className="palette-note" role="alert">{error}</p>}
       </div>
       <p className="palette-footer" aria-hidden="true">↑↓ to move · ↵ to open{offline ? '' : ' · ⌘↵ open in search'} · esc to close</p>
     </div>

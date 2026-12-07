@@ -134,7 +134,8 @@ func Move(ctx context.Context, tx pgx.Tx, owner, workspace, id string, expectedP
 		return err
 	}
 	var current *string
-	err := tx.QueryRow(ctx, `SELECT parent_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL FOR UPDATE`, id, owner, workspace).Scan(&current)
+	var isTemplates bool
+	err := tx.QueryRow(ctx, `SELECT parent_id::text,is_templates FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL FOR UPDATE`, id, owner, workspace).Scan(&current, &isTemplates)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrMoveInvalid
 	}
@@ -147,6 +148,9 @@ func Move(ctx context.Context, tx pgx.Tx, owner, workspace, id string, expectedP
 	}
 	if same(current, newParent) {
 		return nil
+	}
+	if isTemplates && newParent != nil {
+		return ErrMoveInvalid // the Templates note stays at the top level (D4)
 	}
 	destinationDepth := 0
 	if newParent != nil {

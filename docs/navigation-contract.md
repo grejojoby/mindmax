@@ -75,3 +75,7 @@ Existing notes migrate as root notes, not favorites, with no recent-open time.
 
 This slice does not add sharing, inherited permissions, project membership or
 offline hierarchy changes. Favorites and recent visits belong to the current owner.
+
+## Templates marker (D4)
+
+`NavigationItem` also carries `templates:boolean`. `PUT /api/v1/navigation/{UUID}/templates` with `{templates,expectedRevision}` sets or clears it (see the notes contract); `?view=templates` lists the marked note. A marked note cannot be moved under another note.

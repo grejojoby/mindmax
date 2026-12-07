@@ -24,6 +24,8 @@ type input struct {
 	ParentID         *string
 	Favorite         bool
 	Icon             *string
+	Templates        bool
+	ExpectedRevision int64
 }
 
 // validIcon accepts one short emoji-like symbol: 1–16 code points, at most 64 bytes,
@@ -94,6 +96,13 @@ func parseInput(raw []byte, action string) (input, error) {
 				return in, invalid
 			}
 			in.Icon = &icon
+		}
+	case "templates":
+		v, ok := fields["templates"]
+		r, rok := fields["expectedRevision"]
+		if len(fields) != 2 || !ok || !rok || string(v) == "null" || json.Unmarshal(v, &in.Templates) != nil ||
+			json.Unmarshal(r, &in.ExpectedRevision) != nil || in.ExpectedRevision < 1 {
+			return in, invalid
 		}
 	case "view":
 		if len(fields) != 0 {

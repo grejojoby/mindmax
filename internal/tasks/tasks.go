@@ -261,7 +261,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 		args = append(args, f.project)
 		cond = " AND project_id IN (SELECT public.mindmax_project_branch($3::uuid))"
 	}
-	rows, err := h.pool.Query(r.Context(), `SELECT id::text,title,revision,content,project_id::text FROM public.mindmax_notes WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2`+cond+` AND content::text LIKE '%taskItem%' AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY updated_at DESC, id`, args...)
+	rows, err := h.pool.Query(r.Context(), `SELECT id::text,title,revision,content,project_id::text FROM public.mindmax_notes WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2`+cond+` AND `+notes.OutsideTemplates("id")+` AND content::text LIKE '%taskItem%' AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY updated_at DESC, id`, args...)
 	if err != nil {
 		unavailable(w)
 		return

@@ -18,6 +18,8 @@ export type NavigationItem = Summary & {
   projectId?: string | null;
   /** The note's emoji (UI refresh 7), or null. */
   icon?: string | null;
+  /** True for the member's Templates note (D4); its direct children are the note templates. */
+  templates?: boolean;
   /** List views only (UI refresh 4); undefined means unknown, so a disclosure is still offered. */
   hasChildren?: boolean;
 };
@@ -45,6 +47,7 @@ export function validItem(value: unknown): value is NavigationItem {
     (item.parentId === null || validID(item.parentId)) &&
     typeof item.favorite === "boolean" &&
     (item.hasChildren === undefined || typeof item.hasChildren === "boolean") &&
+    (item.templates === undefined || typeof item.templates === "boolean") &&
     (item.icon === undefined || item.icon === null || (typeof item.icon === "string" && item.icon.length > 0 && item.icon.length <= 64))
   );
 }

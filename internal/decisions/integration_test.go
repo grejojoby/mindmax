@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -259,5 +260,56 @@ func TestDecisionsAPIIntegration(t *testing.T) {
 	}
 	if got := list(all, 0); byText(got, "Roll out Monday") == nil {
 		t.Fatal("meeting rows must return with the host note")
+	}
+}
+
+// D4: decision blocks under the Templates note are not real decisions.
+func TestDecisionsLeaveOutTemplatesIntegration(t *testing.T) {
+	ctx, pool := disposableDB(t)
+	tok := strings.Repeat("a", 43)
+	sum := sha256.Sum256([]byte(tok))
+	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,'user0','workspace0',CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:]); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.New(pool, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := auth.RequireSession(New(pool))
+	insert := func(id string, parent any, title string, b map[string]any) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"type": "doc", "content": []any{b}})
+		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,parent_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','workspace0',$2,$3,5,$4,1,'dddddddd-dddd-4ddd-8ddd-dddddddddddd',$5)`, id, parent, title, body, make([]byte, 32)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const tpl, kid, plain = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3"
+	insert(tpl, nil, "Templates", block("d1", "decision", "in the Templates note", map[string]any{"date": nil}))
+	insert(kid, tpl, "ADR", block("d2", "decision", "in a template", map[string]any{"date": nil}))
+	insert(plain, nil, "Real", block("d3", "decision", "a real decision", map[string]any{"date": nil}))
+	texts := func() string {
+		r := httptest.NewRequest("GET", "http://127.0.0.1:9766/api/v1/decisions", nil)
+		r.AddCookie(&http.Cookie{Name: "mindmax_session", Value: tok})
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, r)
+		var out struct {
+			Decisions []struct{ Text string } `json:"decisions"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		var names []string
+		for _, d := range out.Decisions {
+			names = append(names, d.Text)
+		}
+		sort.Strings(names)
+		return strings.Join(names, ",")
+	}
+	if got := texts(); got != "a real decision,in a template,in the Templates note" {
+		t.Fatalf("before marking: %q", got)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET is_templates=true WHERE id=$1`, tpl); err != nil {
+		t.Fatal(err)
+	}
+	if got := texts(); got != "a real decision" {
+		t.Fatalf("the Templates subtree must be left out: %q", got)
 	}
 }

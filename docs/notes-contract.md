@@ -185,3 +185,12 @@ Exports write a bold lead line (`**Conditional decision (2026-12-03):** text`) t
 lines; there is no Markdown import for decisions. Insert with `/decision` (date defaults to today). Shared fixtures
 `internal/notes/testdata/callout-*.json` and `decision-*.json` are validated by both the Go validator and the web
 validators. The Decisions view is not part of this stage.
+
+## Templates note marker (D4, migration 0040)
+
+A member's Templates note is marked by `mindmax_notes.is_templates` (personal metadata like the icon: setting it never changes the revision, content or receipt). At most one note per owner and workspace is marked (partial unique index) and a marked note is always top level (check constraint; moving it under another note is 422 "Templates must stay at the top level"). Its direct children are the note templates.
+
+- First save: `PUT /api/v1/notes/{id}` may carry `templates:true` on a new note (revision 0); ignored when another note is already marked or the note exists. Omitted, the request hashes as before.
+- Later: `PUT /api/v1/navigation/{id}/templates` with `{templates:bool, expectedRevision}`; a stale revision is 409, a non-top-level note 422. Marking releases any other marked note. `GET /api/v1/navigation?view=templates` returns the marked note; items carry `templates`.
+- Moving to Trash clears the marker. Not carried by export/import or Git sync (the person marks the folder again), and not in the sync feed (the feed trigger watches content, parent, favorite and deletion only); the marker is read online.
+- Placeholders and copying are client-side only: `{{date}}`, `{{title}}`, fresh block ids, unchecked tasks, emptied meeting blocks (docs/design/templates-task-filters-storyboard.md).

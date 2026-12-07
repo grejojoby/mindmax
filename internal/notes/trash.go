@@ -9,7 +9,7 @@ import (
 
 // Trash moves a note and every note under it to the trash in the caller's transaction (review, 30 November 2026;
 // before, direct sub-notes moved to the top level). All of them get the same deleted_at, which is how a restore finds
-// the sub-notes that went with it. The note itself loses its place, favorite and recent entry; sub-notes keep their
+// the sub-notes that went with it. The note itself loses its place, favorite, Templates marker (D4) and recent entry; sub-notes keep their
 // place under it. Every revision advances, so the change reaches the sync feed and stale editors cannot write. Callers
 // hold the membership and note row locks and have checked ownership.
 func Trash(ctx context.Context, tx pgx.Tx, owner, workspace, id, mutationID string, hash []byte) (Note, time.Time, error) {
@@ -25,7 +25,7 @@ func Trash(ctx context.Context, tx pgx.Tx, owner, workspace, id, mutationID stri
 		WHERE id IN (SELECT id FROM sub)`, id, owner, workspace, deleted); err != nil {
 		return n, deleted, err
 	}
-	err := tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET deleted_at=$4,parent_id=NULL,favorite=false,last_viewed_at=NULL,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$2,latest_payload_hash=$3 WHERE id=$1 RETURNING id::text,title,revision,updated_at,schema_version,content,deleted_at`, id, mutationID, hash, deleted).
+	err := tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET deleted_at=$4,parent_id=NULL,favorite=false,is_templates=false,last_viewed_at=NULL,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$2,latest_payload_hash=$3 WHERE id=$1 RETURNING id::text,title,revision,updated_at,schema_version,content,deleted_at`, id, mutationID, hash, deleted).
 		Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content, &deleted)
 	return n, deleted, err
 }

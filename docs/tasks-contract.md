@@ -61,3 +61,7 @@ Adds run one at a time per account (a transaction advisory lock), so two devices
 
 - **Meeting action items:** minutes write them as task items with owner and due date (see the [meeting contract](meeting-ai-contract.md)), so they appear here. Quality of the extracted owner/deadline is P4.6's gate. Regenerating minutes replaces a note whose only changes are task-item state (checked, owner, due) in place and carries that state onto the matching items (same normalised text, or the same cited transcript lines); the person's owner and due win, and an item gone from the new minutes loses its state. A note with any other edit is never rewritten (a sibling is created). Meetings written before migration 0038 have no fingerprint and keep the plain revision rule.
 - **Project grouping and destination:** needs Projects (P7).
+
+## Templates (D4)
+
+The Templates note and every note below it (see the notes contract) are left out of `GET /api/v1/tasks`, so a template's checklist never shows as real tasks. Device copies skip the template ids last seen online. A copy made from a template is an ordinary note.
