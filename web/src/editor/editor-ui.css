@@ -81,3 +81,47 @@
 }
 @media (max-width: 480px) { .note-callout { padding: 8px; } }
 @media (forced-colors: active) { .note-callout { border-left-color: CanvasText; } .note-decision { border-color: CanvasText; } }
+/* Code blocks (D1; storyboard approved 7 Dec 2026): token colours differ by lightness as well as hue. */
+:root { --hl-keyword: #7a3e9d; --hl-string: #2f6b3a; --hl-number: #8f4500; --hl-comment: #62666a; --hl-type: #41647b; --hl-add: #2f6b3a; --hl-del: #a43535; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --hl-keyword: #d6a9f0; --hl-string: #9fd3a8; --hl-number: #f0b97a; --hl-comment: #b2b5b3; --hl-type: #8cb2cb; --hl-add: #9fd3a8; --hl-del: #ffaaaa; } }
+:root[data-theme=dark] { --hl-keyword: #d6a9f0; --hl-string: #9fd3a8; --hl-number: #f0b97a; --hl-comment: #b2b5b3; --hl-type: #8cb2cb; --hl-add: #9fd3a8; --hl-del: #ffaaaa; }
+.note-code { position: relative; margin: 8px 0; }
+.note-code > pre { margin: 0; }
+.note-code-head { position: absolute; top: 6px; right: 8px; display: flex; align-items: center; opacity: 0; }
+.note-code:hover .note-code-head, .note-code:focus-within .note-code-head { opacity: 1; }
+.notes-workspace .note-code-picker { min-height: 24px; padding: 0 6px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--secondary); font: inherit; font-size: 12px; }
+.note-code-label { color: var(--secondary); font-size: 12px; }
+.note-code .hljs-keyword, .note-code .hljs-built_in, .note-code .hljs-literal, .note-code .hljs-selector-tag, .note-code .hljs-meta { color: var(--hl-keyword); }
+.note-code .hljs-string, .note-code .hljs-regexp, .note-code .hljs-addition { color: var(--hl-string); }
+.note-code .hljs-number, .note-code .hljs-symbol, .note-code .hljs-bullet, .note-code .hljs-attr { color: var(--hl-number); }
+.note-code .hljs-comment, .note-code .hljs-quote { color: var(--hl-comment); font-style: italic; }
+.note-code .hljs-title, .note-code .hljs-type, .note-code .hljs-class, .note-code .hljs-name, .note-code .hljs-variable, .note-code .hljs-section { color: var(--hl-type); }
+.note-code .hljs-deletion { color: var(--hl-del); }
+.note-code .hljs-addition { color: var(--hl-add); }
+@media (hover: none) { .note-code-head { opacity: 1; } }
+@media (pointer: coarse) { .notes-workspace .note-code-picker { min-height: 44px; } }
+@media (max-width: 480px) { .note-code { display: flex; flex-direction: column-reverse; } .note-code-head { position: static; opacity: 1; justify-content: flex-end; padding-bottom: 4px; } }
+@media (forced-colors: active) { .note-code [class*=hljs-] { color: CanvasText; } .note-code > pre { border: 1px solid CanvasText; } }
+/* Task chips (D2): owner and due at the right end of a task item, like the Tasks view chips. */
+.task-chips { display: inline-flex; align-items: flex-start; flex-wrap: wrap; gap: 4px; flex: none; margin-left: auto; padding-top: 9px; user-select: none; }
+.task-chips-slots { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.notes-workspace .task-chip { min-height: 26px; max-width: 180px; margin: 0; padding: 1px 8px; border: 1px solid var(--divider); border-radius: 999px; background: var(--canvas); color: var(--secondary); font-size: 12px; font-weight: 500; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-workspace button.task-chip:hover { background: var(--selection); color: var(--text); filter: none; }
+.notes-workspace .task-chip-overdue { border-color: var(--danger); color: var(--danger); }
+.notes-workspace .task-chip-empty { border-style: dashed; opacity: 0; }
+.tiptap li:hover > .task-chips .task-chip-empty, .tiptap li:focus-within > .task-chips .task-chip-empty { opacity: 1; }
+.notes-workspace .task-chip-static { display: inline-block; }
+.notes-workspace .task-chip-input { min-height: 26px; padding: 0 6px; border: 1px solid var(--accent); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; font-size: 13px; }
+.task-chip-edit { display: inline-flex; gap: 4px; }
+.task-chip-msg { flex-basis: 100%; color: var(--danger); font-size: 13px; }
+.task-chip-msg:empty { display: none; }
+@media (hover: none) { .notes-workspace .task-chip-empty { opacity: .7; } }
+@media (pointer: coarse) { .notes-workspace .task-chip, .notes-workspace .task-chip-input { min-height: 44px; } .task-chips { padding-top: 0; } }
+@media (max-width: 480px) { .tiptap ul[data-type=taskList] li { flex-wrap: wrap; } .task-chips { flex-basis: 100%; margin-left: 52px; } }
+/* Development link chips (D12): decoration over a link whose text is its own address; the source text is hidden. */
+.dev-link-src { display: none; }
+.notes-page .tiptap a.dev-chip, .shared-note a.dev-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 0 8px; border-radius: 6px; background: var(--selection); color: var(--secondary); font-size: 13px; line-height: 22px; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.dev-chip b { font-weight: 600; color: var(--accent); }
+.notes-page .tiptap a.dev-chip:hover { color: var(--text); }
+@media (pointer: coarse) { .notes-page .tiptap a.dev-chip { min-height: 44px; line-height: 42px; } }
+@media (forced-colors: active) { .notes-page .tiptap a.dev-chip { border: 1px solid LinkText; } }

@@ -29,6 +29,8 @@ Errors are `{code, error}`; codes: `unauthorized, invalid, not_found, conflict, 
 the destination and the grouping (note or due date) are remembered per device. Changes run one at a time so
 each carries the latest revision. A conflict refreshes the list and shows "This note changed".
 
+In the note editor, a task item also shows owner and due chips at its right end (`web/src/notes/task-chips.ts`, D2). They set the same `owner` and `due` attributes with the same validators (`ownerOk`, `dueOk`, `dueLabel`) through the normal note save; nothing stored changes.
+
 ## Offline
 
 With device notes enabled, the view offline lists the tasks in the notes cached on this device (`web/src/tasks/device.ts`)

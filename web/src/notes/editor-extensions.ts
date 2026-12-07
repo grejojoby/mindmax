@@ -9,6 +9,9 @@ import { ToggleNode } from './toggle-node.ts';
 import { CalloutNode } from './callout-node.ts';
 import { DecisionNode } from './decision-node.ts';
 import { PlainPaste } from './plain-paste.ts';
+import { CodeBlockNode } from './code-block-node.ts';
+import { DevLinkChips } from './dev-links.ts';
+import { taskItemView } from './task-chips.ts';
 
 export const blocks = ['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem', 'blockquote', 'codeBlock', 'horizontalRule', 'toggle', 'callout', 'decision'];
 export const safeLink = (url: string) =>
@@ -33,11 +36,15 @@ function withoutAlign(this: { parent?: () => Record<string, unknown> }) {
   return attributes;
 }
 // A task item may carry an owner and a due date (note schema version 3). Both default to
-// null, which the editor strips from saved JSON (see withoutEmptyTaskAttrs). There are no
-// controls for them yet; they round-trip unchanged through the editor.
+// null, which the editor strips from saved JSON (see withoutEmptyTaskAttrs). The chips at the right end of the
+// item (task-chips.ts, D2) set and clear them.
 const Task = TaskItem.extend({
   addAttributes() {
     return { ...this.parent?.(), owner: { default: null, rendered: false }, due: { default: null, rendered: false } };
+  },
+  addNodeView() {
+    const stock = this.parent?.();
+    return stock ? taskItemView(stock) : null;
   },
 });
 const Cell = TableCell.extend({ content: 'paragraph+', addAttributes: withoutAlign });
@@ -48,9 +55,12 @@ export function buildExtensions(newID: () => string = () => crypto.randomUUID(),
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
+      codeBlock: false,
       underline: false,
       link: { openOnClick: false, HTMLAttributes: { target: null, rel: null, class: null }, isAllowedUri: safeLink },
     }),
+    CodeBlockNode,
+    DevLinkChips,
     TaskList,
     Task.configure({ nested: false }),
     Table.configure({ resizable: false }),
