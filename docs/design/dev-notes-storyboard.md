@@ -1,6 +1,6 @@
 # Developer notes storyboard: code blocks, task chips, development links (web, inherited by macOS)
 
-**Awaiting the owner's review.** Nothing is built.
+**Approved by the owner on 7 December 2026**, accepting every proposed default in the open questions: the curated language list as written (no additions), the language picker shown on hover and focus, no copy button, owner and due chips at the right end, the native date control only, no new shortcuts, chip text `repo!N` / `repo#N` / 7-character SHA (issues carry the repo name), GitHub Enterprise hosts left out, a click places the caret and ⌘/Ctrl-click opens the link, provider glyphs plus words in the tooltip, and a chip only when the link text equals the address. Nothing is built yet.
 
 4 December 2026 · Covers backlog items **D1**, **D2** and **D12** ([workflows](../dev-pm-workflows.md), [backlog](../../tasks/todo.md)). Written before any UI, as AGENTS.md requires. Reuses the existing tokens, 720 px column and Tasks view chips ([design system](design-system.md), [tasks storyboard](tasks-storyboard.md), [editor refinement](editor-refinement.md)). See the [static mockup](dev-notes.html), which uses fictional content and has no network dependencies. All sizes in the mockup are proposals, not measurements.
 
@@ -217,7 +217,7 @@ Inherited. Opening a chip's address from the Mac app depends on how the web view
 - **Mac menus:** no new ⌘ keys. Existing menu keys (⌘N, ⇧⌘J, ⌘K, ⌘\, ⌘[, ⌘], ⇧⌘H, ⌘/, ⌘R) are untouched.
 - **Implementation checks, not done:** keyboard and screen-reader pass, real Hindi input for owner names, 320 px layout in the running app, offline pass on the built Go server, Mac web view pass, bundle-size record for D1.
 
-## Consolidated open questions for the owner
+## Consolidated open questions for the owner (proposed defaults accepted, 7 December 2026)
 
 1. D1 language list: right set, or add/remove any (HTML, CSS, Rust, Java, Dockerfile, TOML, Mermaid)?
 2. D1 picker visibility: hover/focus only (proposed) or always visible?

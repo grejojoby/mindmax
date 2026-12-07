@@ -1,6 +1,6 @@
 # Templates and Tasks filters storyboard: note templates and Tasks view filters (web, inherited by macOS)
 
-**Awaiting the owner's review.** Nothing is built.
+**Approved by the owner on 7 December 2026**, accepting every recommended answer to the ten open questions below. Nothing is built yet.
 
 4 December 2026 · Covers backlog items **D4** (note templates) and **D6** (Tasks view filters) ([workflows](../dev-pm-workflows.md), [backlog](../../tasks/todo.md)). Written before any UI, as AGENTS.md requires. Reuses the existing tokens, 720 px column, ⌘K palette, slash menu and Tasks view ([design system](design-system.md), [tasks storyboard](tasks-storyboard.md), [developer notes storyboard](dev-notes-storyboard.md), [decisions and callouts storyboard](decisions-callouts-storyboard.md)). See the [static mockup](templates-task-filters.html), which uses fictional content and has no network dependencies. All sizes and colours in the mockup are proposals, not measurements.
 
@@ -275,7 +275,7 @@ See the consolidated list: 8 to 10.
 - That the share-link and `#note=` parsers ignore a `#tasks?...` hash.
 - A Go twin of the journal ID hash (option B) was not looked for.
 
-## Consolidated open questions for the owner
+## Consolidated open questions for the owner (all recommendations accepted, 7 December 2026)
 
 1. **How the Templates note is identified.** Recommended: a marker on the note (one migration, stored like the icon, sent with its first save), set by the first-use offer or **Use as templates** in a top-level note's ⋯ menu, so rename-proof and adoptable; templates are its **direct children** only. Alternatives: a derived ID like the journal (no migration, cannot adopt an existing note), or the title "Templates" (fragile, not usable by the server).
 2. **Where `/template` inserts.** Recommended: replace an empty block or go after the caret's top-level block, content only (no title), one undo step.
