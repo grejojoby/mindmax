@@ -68,7 +68,7 @@
   "D3": {"status": "built", "note": "Ticks, owners and due dates survive regeneration (migration 0038); browser pass owed. Not deployed."},
   "D4": {"status": "todo", "note": "Storyboard approved 7 Dec 2026; building."},
   "D5": {"status": "built", "note": "Decision block, Decisions view and API (GET /api/v1/decisions); browser and Mac pass owed. Not deployed (migration 0039)."},
-  "D6": {"status": "todo", "note": "Storyboard approved 7 Dec 2026; building."},
+  "D6": {"status": "built", "note": "Server-side project, owner, due and closed filters, group by project, filters in the address; browser and Mac pass owed."},
   "D7": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},
   "D8": {"status": "todo", "note": "Questions answered 4 Dec 2026; not started (docs/dev-pm-workflows.md)."},
   "D9": {"status": "deferred", "note": "Set aside 4 Dec 2026: Mindmax is not a full project tracker."},
