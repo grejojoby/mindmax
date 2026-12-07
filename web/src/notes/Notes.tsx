@@ -159,6 +159,13 @@ export function Notes({
     [sharedTarget, setSharedTarget] = useState<{ shareId: string; noteId: string; ownerName: string; at: number } | undefined>(undefined);
   const recordingMeeting = useSyncExternalStore(watchSessions, recordingActive);
   const showArea = (next: "notes" | "settings" | "tasks" | "decisions" | "shared" | "search" | "agent") => { if (next === "settings") setSettingsVisited(true); if (next === "tasks") setTasksVisited(true); if (next === "decisions") setDecisionsVisited(true); if (next === "agent") setAgentVisited(true); if (next === "shared") setSharedVisited(true); setArea(next); setDrawer(false); };
+  // A /#tasks?… address (Tasks filters) opens the Tasks area, on load and when the address changes.
+  useEffect(() => {
+    const open = () => { if (/^#tasks(\?|$)/.test(window.location.hash)) showArea("tasks"); };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, []);
   const openImport = () => {
     showArea("settings");
     // The import section loads lazily; wait for its heading, then move focus there.
@@ -1608,7 +1615,9 @@ export function Notes({
           <span>Tasks</span>
         </header>
         <main tabIndex={-1} className="notes-page">
-          <LoadBoundary what="Tasks"><Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} device={deviceTasksReady ? deviceTasks : undefined} reloadKey={tasksReload} openNote={id => meetingHost.openNote(id)} /></Suspense></LoadBoundary>
+          <LoadBoundary what="Tasks"><Suspense fallback={<p role="status">Loading tasks…</p>}><TasksView active={area === "tasks"} offline={localMode} device={deviceTasksReady ? deviceTasks : undefined} reloadKey={tasksReload}
+            projects={projectChoices.filter(p => !p.archived).map(p => ({ id: p.id, name: p.name, parentId: (p as Project).parentId ?? null }))}
+            openNote={id => meetingHost.openNote(id)} /></Suspense></LoadBoundary>
         </main>
       </section>}
       {decisionsVisited && <section className="notes-main" hidden={area !== "decisions"} aria-label="Decisions">

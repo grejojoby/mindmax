@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TaskError, tasksApi, type Change, type Destination, type Task, type TasksApi } from './api.ts';
-import { applyResult, dueLabel, dueOk, errorText, groupTasks, localDate, ownerOk, type GroupBy } from './logic.ts';
+import { applyResult, dueLabel, dueOk, errorText, groupTasks, keepTask, localDate, ownerOk, parseTasksHash, projectPaths, tasksHash, type DueFilter, type Filters, type GroupBy } from './logic.ts';
+import { projectTree } from '../projects/api.ts';
+import type { ProjectChoice } from '../decisions/DecisionsView.tsx';
 import type { QueuedTask } from '../offline/device-store.ts';
 import './tasks.css';
 
@@ -14,7 +16,7 @@ const store = {
 /** Offline, the tasks held on this device; `change` edits the cached note and returns false if it could not. */
 export type DeviceTasks = { tasks: Task[]; queued: QueuedTask[]; change: (t: Task, c: Change) => Promise<boolean>; add: (text: string, destination: Destination, date: string) => Promise<boolean> };
 
-export function TasksView({ api: given, active, offline = false, device, reloadKey = 0, openNote }: { api?: TasksApi; active: boolean; offline?: boolean; device?: DeviceTasks; reloadKey?: number; openNote: (id: string) => void }) {
+export function TasksView({ api: given, active, offline = false, device, projects = [], reloadKey = 0, openNote }: { api?: TasksApi; active: boolean; offline?: boolean; device?: DeviceTasks; projects?: ProjectChoice[]; reloadKey?: number; openNote: (id: string) => void }) {
   const api = useRef(given ?? tasksApi()).current;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -23,22 +25,56 @@ export function TasksView({ api: given, active, offline = false, device, reloadK
   const [announce, setAnnounce] = useState('');
   const [text, setText] = useState('');
   const [destination, setDestination] = useState<Destination>(store.get('tasks.destination', 'shared') === 'today' ? 'today' : 'shared');
-  const [showClosed, setShowClosed] = useState(store.get('tasks.showClosed', 'no') === 'yes');
-  const [by, setBy] = useState<GroupBy>(store.get('tasks.groupBy', 'source') === 'due' ? 'due' : 'source');
+  // The address (/#tasks?project=…) wins over the remembered Show closed and Group by.
+  const [filters, setFilters] = useState<Filters>(() => parseTasksHash(window.location.hash) ?? {
+    project: '', owner: '', ownerless: false, due: '', closed: store.get('tasks.showClosed', 'no') === 'yes',
+    group: ((g: string): GroupBy => g === 'due' || g === 'project' ? g : 'source')(store.get('tasks.groupBy', 'source')),
+  });
+  const [updating, setUpdating] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [sheet, setSheet] = useState(false);
+  const set = (p: Partial<Filters>) => setFilters(f => ({ ...f, ...p }));
+  const showClosed = filters.closed, by = filters.group;
   const [busy, setBusy] = useState(false);
   // Owner and due are chips (UI refresh 12); one of them is edited at a time.
   const [editing, setEditing] = useState<{ key: string; field: 'owner' | 'due' } | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const heading = useRef<HTMLHeadingElement>(null);
 
+  const request = useRef(0);
+  const today = localDate();
   const load = useCallback(async () => {
+    const mine = ++request.current;
+    setUpdating(true);
     try {
-      const r = await api.list();
+      const r = await api.list({ project: filters.project, owner: filters.owner.trim(), ownerless: filters.ownerless, due: filters.due, hideClosed: !filters.closed, today });
+      if (mine !== request.current) return;
       setTasks(r.tasks); setTruncated(r.truncated); setError(''); setLoaded(true);
-    } catch (e) { setError(messageOf(e)); setLoaded(true); }
-  }, [api]);
+    } catch (e) { if (mine === request.current) { setError(messageOf(e)); setLoaded(true); } }
+    finally { if (mine === request.current) setUpdating(false); }
+  }, [api, filters.project, filters.owner, filters.ownerless, filters.due, filters.closed, today]);
 
-  useEffect(() => { if (active && !offline) { void load(); heading.current?.focus(); } }, [active, offline, load, reloadKey]);
+  useEffect(() => { if (active && !offline) void load(); }, [active, offline, load, reloadKey]);
+  useEffect(() => { if (active) heading.current?.focus(); }, [active]);
+
+  // Filters live in the address, written without history entries and read again when it changes.
+  useEffect(() => {
+    if (!active) return;
+    const h = tasksHash(filters);
+    if (window.location.hash !== h) window.history.replaceState(null, '', window.location.pathname + window.location.search + h);
+  }, [active, filters]);
+  useEffect(() => {
+    const changed = () => { const f = parseTasksHash(window.location.hash); if (f) setFilters(f); };
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
+
+  // A project that is gone (or archived) is dropped with a notice, so the list is never silently empty.
+  useEffect(() => {
+    if (filters.project && filters.project !== 'none' && projects.length > 0 && !projects.some(p => p.id === filters.project)) {
+      setFilters(f => ({ ...f, project: '' })); setNotice('That project is no longer available. The project filter was cleared.');
+    }
+  }, [filters.project, projects]);
 
   // Changes run one at a time so each carries the note's latest revision.
   const run = (fn: () => Promise<void>) => { queue.current = queue.current.then(fn, fn); };
@@ -82,9 +118,17 @@ export function TasksView({ api: given, active, offline = false, device, reloadK
     } catch (err) { setError(messageOf(err)); } finally { setBusy(false); }
   }
 
-  const shown = local ? device.tasks : tasks;
-  const groups = groupTasks(shown, by, showClosed, localDate());
+  // Offline the device copy is filtered here; its notes' projects are not known, so the project filter waits for a connection.
+  const shown = local ? device.tasks.filter(t => keepTask(t, filters, today)) : tasks;
+  const paths = useMemo(() => projectPaths(projectTree(projects)), [projects]);
+  const groups = groupTasks(shown, by, showClosed, today, paths);
   const disabled = offline && !local;
+  const filtered = !!(filters.project || filters.owner.trim() || filters.ownerless || filters.due);
+  const activeCount = [filters.project, filters.owner.trim() || filters.ownerless, filters.due].filter(Boolean).length;
+  const owners = useMemo(() => [...new Set(tasks.map(t => t.owner?.trim()).filter((o): o is string => !!o))].sort(), [tasks]);
+  const count = groups.reduce((n, g) => n + g.tasks.length, 0);
+  const clear = () => { setFilters(f => ({ ...f, project: '', owner: '', ownerless: false, due: '' })); setNotice(''); };
+  const dueNames: Record<string, string> = { overdue: 'overdue', today: 'due today', week: 'due this week', none: 'without a date' };
 
   return (
     <div className="tk">
@@ -103,15 +147,32 @@ export function TasksView({ api: given, active, offline = false, device, reloadK
         </select>
         <button type="submit" disabled={disabled || busy || !text.trim()}>Add</button>
       </form>
-      <div className="tk-controls">
-        <label><input type="checkbox" role="switch" checked={showClosed} onChange={e => { setShowClosed(e.target.checked); store.set('tasks.showClosed', e.target.checked ? 'yes' : 'no'); }} /> Show closed tasks</label>
-        <label>Group by <select value={by} onChange={e => { const v = e.target.value === 'due' ? 'due' : 'source'; setBy(v); store.set('tasks.groupBy', v); }}>
-          <option value="source">Note</option><option value="due">Due date</option>
+      <button type="button" className="tk-filters-button" aria-expanded={sheet} aria-controls="tk-filters" onClick={() => setSheet(s => !s)}>Filters{activeCount ? ` (${activeCount})` : ''}</button>
+      <div id="tk-filters" className={'tk-controls tk-filters' + (sheet ? ' open' : '')}>
+        <label>Project <select value={filters.project} disabled={local} onChange={e => set({ project: e.target.value })}>
+          <option value="">All projects</option><option value="none">No project</option>
+          {paths.map(p => <option key={p.id} value={p.id}>{p.path}</option>)}
         </select></label>
+        <label>Owner <input type="text" list="tk-owners" maxLength={100} value={filters.owner} disabled={filters.ownerless} placeholder="Anyone" onChange={e => set({ owner: e.target.value })} /></label>
+        <datalist id="tk-owners">{owners.map(o => <option key={o} value={o} />)}</datalist>
+        <label><input type="checkbox" checked={filters.ownerless} onChange={e => set({ ownerless: e.target.checked, owner: e.target.checked ? '' : filters.owner })} /> No owner</label>
+        <label>Due <select value={filters.due} onChange={e => set({ due: e.target.value as DueFilter })}>
+          <option value="">Any</option><option value="overdue">Overdue</option><option value="today">Today</option><option value="week">This week</option><option value="none">No date</option>
+        </select></label>
+        <label>Group by <select value={by} onChange={e => { const v = e.target.value === 'due' ? 'due' : e.target.value === 'project' ? 'project' : 'source'; set({ group: v }); store.set('tasks.groupBy', v); }}>
+          <option value="source">Note</option><option value="due">Due date</option><option value="project">Project</option>
+        </select></label>
+        <label><input type="checkbox" role="switch" checked={showClosed} onChange={e => { set({ closed: e.target.checked }); store.set('tasks.showClosed', e.target.checked ? 'yes' : 'no'); }} /> Show closed tasks</label>
+        {local && <p className="tk-source">Projects need a connection.</p>}
+        <button type="button" className="tk-done" onClick={() => setSheet(false)}>Done</button>
       </div>
+      {notice && <p role="status">{notice}</p>}
+      {(loaded || local) && !error && <p role="status" className="tk-live">{updating ? 'Updating…' : `${count} ${count === 1 ? 'task' : 'tasks'}${filters.due ? ', ' + dueNames[filters.due] : ''}`}</p>}
       {error && <p role="alert" className="tk-error">{error} <button type="button" onClick={() => void load()}>Retry</button></p>}
       {!loaded && !offline && <p role="status">Loading tasks…</p>}
-      {(loaded || local) && !error && groups.length === 0 && <p>{shown.length === 0 ? 'No tasks yet. Add one above, or use the to-do checkbox in any note.' : 'No open tasks. Turn on “Show closed tasks” to see finished ones.'}</p>}
+      {(loaded || local) && !error && groups.length === 0 && (filtered
+        ? <p>{filters.due === 'overdue' && !filters.project && !filters.owner.trim() && !filters.ownerless ? 'Nothing is overdue.' : 'No tasks match these filters.'} <button type="button" onClick={clear}>Clear filters</button></p>
+        : <p>{shown.length === 0 ? 'No tasks yet. Add one above, or use the to-do checkbox in any note.' : 'No open tasks. Turn on “Show closed tasks” to see finished ones.'}</p>)}
       {local && device.queued.length > 0 && (
         <section className="tk-group" aria-label="Waiting to sync">
           <h2>Waiting to sync</h2>
@@ -154,7 +215,7 @@ export function TasksView({ api: given, active, offline = false, device, reloadK
           </ul>
         </section>
       ))}
-      {truncated && <p>Only the first 2000 tasks are shown.</p>}
+      {truncated && <p>{filtered ? 'Only the first 2000 matching tasks are shown. Narrow the filters.' : 'Only the first 2000 tasks are shown.'}</p>}
     </div>
   );
 }

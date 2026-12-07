@@ -39,6 +39,7 @@ type Task struct {
 	Checked      bool    `json:"checked"`
 	Owner        *string `json:"owner"`
 	Due          *string `json:"due"`
+	ProjectID    *string `json:"projectId"`
 }
 
 type node = map[string]any
@@ -103,7 +104,7 @@ func walk(n node, fn func(item node)) {
 	}
 }
 
-func taskOf(noteID, title string, revision int64, item node) Task {
+func taskOf(noteID, title string, revision int64, item node, projectID *string) Task {
 	var sb strings.Builder
 	textOf(item, &sb)
 	text := strings.Join(strings.Fields(sb.String()), " ")
@@ -111,7 +112,7 @@ func taskOf(noteID, title string, revision int64, item node) Task {
 		text = string(r[:maxTextRune]) + "…"
 	}
 	a := attrs(item)
-	t := Task{NoteID: noteID, NoteTitle: title, NoteRevision: revision, ItemID: str(a["id"]), Text: text}
+	t := Task{NoteID: noteID, NoteTitle: title, NoteRevision: revision, ItemID: str(a["id"]), Text: text, ProjectID: projectID}
 	t.Checked, _ = a["checked"].(bool)
 	if s, ok := a["owner"].(string); ok {
 		t.Owner = &s
@@ -154,8 +155,113 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// filter narrows the list (docs/tasks-contract.md). The zero value is the unfiltered list.
+type filter struct {
+	project   string // "", "none" or a project id (the whole branch)
+	owner     string // exact match after trimming, ignoring case
+	ownerless bool
+	due       string // "", overdue, today, week, none
+	hideDone  bool   // closed=0
+	today     string
+	weekEnd   string // the Sunday on or after today
+}
+
+func validDay(s string) bool { _, err := time.Parse("2006-01-02", s); return err == nil && len(s) == 10 }
+
+func parseFilter(r *http.Request) (f filter, ok bool) {
+	q := r.URL.Query()
+	if f.project = q.Get("project"); f.project != "" && f.project != "none" {
+		if !validUUID(f.project) {
+			return f, false
+		}
+		f.project = strings.ToLower(f.project)
+	}
+	f.owner = strings.TrimSpace(q.Get("owner"))
+	if utf8.RuneCountInString(f.owner) > 100 || !utf8.ValidString(f.owner) {
+		return f, false
+	}
+	switch q.Get("ownerless") {
+	case "", "0":
+	case "1":
+		f.ownerless = true
+	default:
+		return f, false
+	}
+	if f.ownerless && f.owner != "" {
+		return f, false
+	}
+	switch q.Get("closed") {
+	case "", "1":
+	case "0":
+		f.hideDone = true
+	default:
+		return f, false
+	}
+	switch f.due = q.Get("due"); f.due {
+	case "", "none":
+	case "overdue", "today", "week":
+		if !validDay(q.Get("today")) {
+			return f, false
+		}
+	default:
+		return f, false
+	}
+	if t := q.Get("today"); t != "" {
+		if !validDay(t) {
+			return f, false
+		}
+		day, _ := time.Parse("2006-01-02", t)
+		f.today = t
+		f.weekEnd = day.AddDate(0, 0, (7-int(day.Weekday()))%7).Format("2006-01-02")
+	}
+	return f, true
+}
+
+func (f filter) keep(t Task) bool {
+	if f.hideDone && t.Checked {
+		return false
+	}
+	owner := ""
+	if t.Owner != nil {
+		owner = strings.TrimSpace(*t.Owner)
+	}
+	if f.ownerless && owner != "" || f.owner != "" && !strings.EqualFold(owner, f.owner) {
+		return false
+	}
+	due := ""
+	if t.Due != nil {
+		due = *t.Due
+	}
+	switch f.due {
+	case "overdue":
+		return !t.Checked && due != "" && due < f.today
+	case "today":
+		return due == f.today
+	case "week":
+		return due != "" && due >= f.today && due <= f.weekEnd
+	case "none":
+		return due == ""
+	}
+	return true
+}
+
 func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Principal) {
-	rows, err := h.pool.Query(r.Context(), `SELECT id::text,title,revision,content FROM public.mindmax_notes WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2 AND content::text LIKE '%taskItem%' AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY updated_at DESC, id`, p.UserID, p.WorkspaceID)
+	f, ok := parseFilter(r)
+	if !ok {
+		failure(w, 400, "invalid", "Check the project, owner, due, closed and today values.")
+		return
+	}
+	args := []any{p.UserID, p.WorkspaceID}
+	cond := ""
+	switch f.project {
+	case "":
+	case "none":
+		cond = " AND project_id IS NULL"
+	default:
+		args = append(args, f.project)
+		cond = " AND project_id IN (SELECT public.mindmax_project_branch($3::uuid))"
+	}
+	rows, err := h.pool.Query(r.Context(), `SELECT id::text,title,revision,content,project_id::text FROM public.mindmax_notes WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2`+cond+` AND content::text LIKE '%taskItem%' AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY updated_at DESC, id`, args...)
 	if err != nil {
 		unavailable(w)
 		return
@@ -167,7 +273,8 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 		var id, title string
 		var rev int64
 		var raw []byte
-		if rows.Scan(&id, &title, &rev, &raw) != nil {
+		var project *string
+		if rows.Scan(&id, &title, &rev, &raw, &project) != nil {
 			unavailable(w)
 			return
 		}
@@ -176,11 +283,15 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 			continue
 		}
 		walk(doc, func(item node) {
+			t := taskOf(id, title, rev, item, project)
+			if !f.keep(t) {
+				return
+			}
 			if len(out) >= maxTasks {
 				truncated = true
 				return
 			}
-			out = append(out, taskOf(id, title, rev, item))
+			out = append(out, t)
 		})
 	}
 	if rows.Err() != nil {
@@ -232,7 +343,8 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request, p identity.Prin
 	var title string
 	var rev int64
 	var raw []byte
-	err = tx.QueryRow(ctx, `SELECT title,revision,content FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, noteID, p.UserID, p.WorkspaceID).Scan(&title, &rev, &raw)
+	var project *string
+	err = tx.QueryRow(ctx, `SELECT title,revision,content,project_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, noteID, p.UserID, p.WorkspaceID).Scan(&title, &rev, &raw, &project)
 	if errors.Is(err, pgx.ErrNoRows) {
 		failure(w, 404, "not_found", "Task not found.")
 		return
@@ -287,7 +399,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request, p identity.Prin
 		unavailable(w)
 		return
 	}
-	reply(w, 200, map[string]any{"task": taskOf(noteID, title, newRev, *found)})
+	reply(w, 200, map[string]any{"task": taskOf(noteID, title, newRev, *found, project)})
 }
 
 type addInput struct {
@@ -386,7 +498,7 @@ func (h *Handler) add(w http.ResponseWriter, r *http.Request, p identity.Princip
 
 // existing finds a live task item with this id, so a retried add after a lost reply changes nothing.
 func (h *Handler) existing(ctx context.Context, p identity.Principal, itemID string) (Task, bool, error) {
-	rows, err := h.pool.Query(ctx, `SELECT id::text,title,revision,content FROM public.mindmax_notes WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2 AND content::text LIKE '%'||$3||'%'`, p.UserID, p.WorkspaceID, itemID)
+	rows, err := h.pool.Query(ctx, `SELECT id::text,title,revision,content,project_id::text FROM public.mindmax_notes WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2 AND content::text LIKE '%'||$3||'%'`, p.UserID, p.WorkspaceID, itemID)
 	if err != nil {
 		return Task{}, false, err
 	}
@@ -395,7 +507,8 @@ func (h *Handler) existing(ctx context.Context, p identity.Principal, itemID str
 		var id, title string
 		var rev int64
 		var raw []byte
-		if err := rows.Scan(&id, &title, &rev, &raw); err != nil {
+		var project *string
+		if err := rows.Scan(&id, &title, &rev, &raw, &project); err != nil {
 			return Task{}, false, err
 		}
 		var doc node
@@ -405,7 +518,7 @@ func (h *Handler) existing(ctx context.Context, p identity.Principal, itemID str
 		var found *Task
 		walk(doc, func(item node) {
 			if str(attrs(item)["id"]) == itemID {
-				t := taskOf(id, title, rev, item)
+				t := taskOf(id, title, rev, item, project)
 				found = &t
 			}
 		})
@@ -457,7 +570,7 @@ func (h *Handler) addOnce(ctx context.Context, p identity.Principal, parentTitle
 				if err != nil {
 					return zero, false, err
 				}
-				return commit(ctx, tx, taskOf(nid, sharedTitle, nrev, item))
+				return commit(ctx, tx, taskOf(nid, sharedTitle, nrev, item, nil))
 			}
 		} else if err != nil {
 			return zero, false, err
@@ -476,7 +589,7 @@ func (h *Handler) addOnce(ctx context.Context, p identity.Principal, parentTitle
 		if err != nil {
 			return zero, false, err
 		}
-		return commit(ctx, tx, taskOf(nid, title, nrev, item))
+		return commit(ctx, tx, taskOf(nid, title, nrev, item, nil))
 	}
 	if err != nil {
 		return zero, false, err
@@ -496,7 +609,7 @@ func (h *Handler) appendTo(ctx context.Context, tx pgx.Tx, p identity.Principal,
 	if err != nil || !ok {
 		return zero, false, err
 	}
-	return commit(ctx, tx, taskOf(id, title, newRev, item))
+	return commit(ctx, tx, taskOf(id, title, newRev, item, nil))
 }
 
 func commit(ctx context.Context, tx pgx.Tx, t Task) (Task, bool, error) {
