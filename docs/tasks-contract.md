@@ -9,7 +9,15 @@ derived from those items; there is no second copy and no tasks table. Design:
 - `GET /api/v1/tasks` → `{tasks, truncated}`. Every task item in every live (not trashed) note, most recently
   changed note first, items in document order. Capped at 2000 (`truncated`). Each task:
   `noteId, noteTitle, noteRevision, itemId, text, checked, owner, due` (`owner`/`due` are `null` when unset;
-  `text` is the item's text on one line, at most 500 characters).
+  `text` is the item's text on one line, at most 500 characters), plus `projectId` (the note's project, `null`
+  for none). Optional filters, combined with AND and applied **before** the 2000 cap (so `truncated` means more
+  than 2000 matching tasks); no parameters is the unfiltered list:
+  `project=<uuid|none>` (the project's whole branch, as search; `none` is no project; another account's
+  project matches nothing), `owner=<text>` (exact after trimming, ignoring case), `ownerless=1` (no owner; not
+  with `owner`), `due=overdue|today|week|none` (overdue = open and before `today`; week = `today` through the
+  coming Sunday; needs `today`), `today=YYYY-MM-DD` (the person's local day, so the server never guesses a
+  time zone), `closed=0` (hide closed tasks; absent or `1` shows them). Bad values are 400 `invalid`.
+  Scope is unchanged: the member's own notes only.
 - `POST /api/v1/tasks` `{text, destination?, date?}` → 201 `{task}`. `text` is 1–500 characters after
   collapsing whitespace. `destination` is `shared` (default: the top-level note titled **Tasks**, created
   on first use) or `today` (a child of the Tasks note titled `Tasks · 25 Nov 2026`; `date` is the person's
@@ -26,7 +34,11 @@ Errors are `{code, error}`; codes: `unauthorized, invalid, not_found, conflict, 
 ## Web
 
 `web/src/tasks/`: **Tasks** in the sidebar. Closed tasks are hidden immediately; the **Show closed tasks** switch,
-the destination and the grouping (note or due date) are remembered per device. Changes run one at a time so
+the destination and the grouping (note, due date or project) are remembered per device. Filters (project, owner
+with suggestions from the loaded tasks and a No owner choice, due, closed, group) are kept in the address,
+`/#tasks?project=…&owner=…&due=…&closed=1&group=project`, written with `history.replaceState`, read on load and
+on `hashchange`; the address wins over remembered values. Project names and order come from the web's project
+list. On a phone the filters sit behind a Filters button. Changes run one at a time so
 each carries the latest revision. A conflict refreshes the list and shows "This note changed".
 
 ## Offline
@@ -38,7 +50,7 @@ device (listed under "Waiting to sync"); when the connection returns the queue i
 client-chosen `id` (optional `id` on POST /api/v1/tasks, used as the task item id), so a send whose reply was lost returns the
 task already made (200) instead of a second one. A refused task (400/422) is dropped; a network failure keeps the rest and retries
 when the connection state changes. The note open in the editor and any note in conflict are left out (the editor owns the former).
-Only cached notes appear, so offline the list may be shorter than online. Back online the list reloads from the server
+Owner, due and closed filters apply to the device copy; the project filter does not (the device copy carries no project per task), and says "Projects need a connection". Only cached notes appear, so offline the list may be shorter than online. Back online the list reloads from the server
 when the view is opened; an edit not yet synced shows after the outbox has saved it. Not exercised in a real offline browser yet.
 
 Adds run one at a time per account (a transaction advisory lock), so two devices adding the very first task together make one Tasks note, not two.

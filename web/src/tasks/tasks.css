@@ -40,3 +40,13 @@
 @media (hover: none) { .notes-workspace .tk .tk-chip-empty { opacity: .7; } }
 @media (pointer: coarse) { .notes-workspace .tk .tk-chip { min-height: 44px; } }
 .tk .tk-owner, .tk .tk-due { min-height: 28px; padding: 2px 6px; font-size: 13px; }
+/* Tasks filters (D6): one row on wide screens, a Filters button and sheet on phones. */
+.tk .tk-filters-button, .tk .tk-done { display: none; min-height: 44px; }
+.tk .tk-filters select, .tk .tk-filters input[type=text] { min-height: 36px; max-width: 100%; }
+@media (max-width: 480px) {
+  .tk .tk-filters-button { display: inline-block; }
+  .tk .tk-filters { display: none; }
+  .tk .tk-filters.open { display: flex; flex-direction: column; align-items: stretch; }
+  .tk .tk-filters.open .tk-done { display: block; }
+  .tk .tk-filters label { white-space: normal; }
+}
