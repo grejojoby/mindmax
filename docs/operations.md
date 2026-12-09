@@ -3,6 +3,8 @@
 26 November 2026. For the Docker Compose deployment with the bundled PostgreSQL ([docker.md](docker.md)). Run the
 commands from the directory that holds the deployment's `compose.yaml` and `.env`.
 
+Automatic deploys from `origin/main`: [local-deploy.md](local-deploy.md).
+
 ## The tool
 
 ```sh
