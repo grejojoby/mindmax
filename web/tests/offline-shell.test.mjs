@@ -7,9 +7,10 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 const run = promisify(execFile);
-const generator = new URL('../scripts/build-offline.mjs', import.meta.url).pathname;
+const generator = fileURLToPath(new URL('../scripts/build-offline.mjs', import.meta.url));
 
 async function workerFixture() {
   const dir = await mkdtemp(join(tmpdir(), 'mindmax-shell-'));
