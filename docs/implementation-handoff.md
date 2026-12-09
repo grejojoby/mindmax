@@ -41,6 +41,28 @@ Users trust their server with readable data. External AI must be explicitly enab
 end-to-end encryption against the server is not a v1 promise. Preserve data ownership,
 account boundaries, and transparent disclosure of what is sent to providers.
 
+## Resume here (9 December 2026)
+
+For a coding agent picking up mid-stream. `main` builds and every test passes; the working tree is clean.
+
+- **Done:** F1 file format (contract approved; Go `internal/notefile` and web `web/src/files/note-writer.ts`
+  produce identical bytes from `internal/notefile/testdata`). F2 SQLite port of every package
+  ([porting rules](sqlite-port.md)).
+- **F1 still open:** a web reader (parse Markdown in the browser, needed by F6 paste), the F11 corpus check, fixtures
+  for the read-only path (over 4 MiB, over 200,000 nodes, not UTF-8) and for merged cells spanning rows.
+- **F2 still open:** the 100,000-note scale run and Hindi query fixtures on SQLite, re-measuring meaning-search p95
+  against [decision 0006](decisions/0006-pgvector-halfvec.md); merging the three copies of the project-tree SQL
+  (search, projects, sharing) into one helper; porting the Python smoke scripts off PostgreSQL.
+- **Next item: F3**, notes as `.md` files in a notes folder ([backlog](../tasks/todo.md), contract sections 2, 3,
+  4 and 10). It builds on `internal/notefile` (reader/writer) and `internal/filenames` (title to file name).
+  Storyboards are needed before F6 and F7 (UI).
+- **Open questions for the owner:** where version history lives (app data folder as decided, or
+  `.mindmax/history/`), decision 0012 answer 4.
+- **Deploys:** every push to `main` is tested and installed on the owner's Mac (the app in `/Applications` and the
+  Docker server) by the [local deploy pipeline](local-deploy.md). Push only commits whose Go and web tests pass;
+  a failing commit is reported and not retried. The old PostgreSQL volumes (`mindmax_postgres-data`,
+  `mindmax_attachment-data`) are unused; do not delete them without the owner's word.
+
 ## What exists now
 
 - **Accounts and notes:** browser-based first-owner setup, sign-in/out, rich-text
@@ -313,8 +335,8 @@ is task **V1** in [the backlog](../tasks/todo.md). Do not claim speech quality b
 - Do not stage credentials, private recordings, private evaluation data, `.env`,
   backups, or generated build output. Stage new project source/document files as
   required by AGENTS.md. Do not publish private evaluation data.
-- Preserve both PostgreSQL and attachment volumes during Docker work. For upgrades,
-  make a consistent paired backup with app writes stopped; never use volume deletion
+- Preserve the `mindmax_data` volume (SQLite database and attachments) during Docker work. For upgrades,
+  back it up with the app stopped (the deploy pipeline does this); never use volume deletion
   as routine cleanup. Check existing configuration without printing credentials.
 - On this workstation use `/Users/grejo.j/.gvm/gos/go1.25.5/bin/go` directly; do not
   discover another Go installation. For a portable build use the documented
