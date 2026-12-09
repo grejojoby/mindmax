@@ -21,8 +21,8 @@ const (
 )
 
 type config struct {
-	worktree, base, src, stateFile, lockFile, bin, ctl, backups string
-	logDir, logFile, plist, envFile, goBin                      string
+	worktree, base, src, stateFile, lockFile, bin, backups string
+	logDir, logFile, plist, envFile, goBin                 string
 }
 
 func newConfig() (config, error) {
@@ -39,7 +39,6 @@ func newConfig() (config, error) {
 		stateFile: filepath.Join(base, "state.json"),
 		lockFile:  filepath.Join(base, "deploy.lock"),
 		bin:       filepath.Join(base, "mindmax-deploy"),
-		ctl:       filepath.Join(base, "mindmaxctl"),
 		backups:   filepath.Join(base, "backups"),
 		logDir:    logDir,
 		logFile:   filepath.Join(logDir, "deploy.log"),
@@ -56,7 +55,7 @@ func logf(format string, a ...any) {
 }
 
 // applyEnv fixes the process environment: pinned Go, explicit PATH, no ambient PG* settings.
-// It is applied to this process so child tools (mindmaxctl runs "docker") inherit it.
+// It is applied to this process so child tools (docker, npm, git) inherit it.
 func applyEnv() {
 	for _, kv := range os.Environ() {
 		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "PG") {

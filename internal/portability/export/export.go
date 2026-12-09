@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/grejojoby/mindmax/internal/database"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -51,7 +51,7 @@ type Manifest struct {
 
 // Exporter reads one account's notes. Blob opens a stored attachment by its storage key.
 type Exporter struct {
-	Pool *pgxpool.Pool
+	Pool *database.DB
 	Blob func(key string) (io.ReadCloser, error)
 	Now  func() time.Time
 }
@@ -161,7 +161,14 @@ func (e *Exporter) WriteIn(ctx context.Context, userID, workspaceID, project str
 		m.Project = &ProjectInfo{ID: project, Name: name}
 	}
 
-	rs, err := e.Pool.Query(ctx, `SELECT id::text,parent_id::text,title,revision,updated_at FROM public.mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND ($3::uuid IS NULL OR project_id=$3::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships ms WHERE ms.user_id=$1 AND ms.workspace_id=$2) ORDER BY lower(title), id`, userID, workspaceID, scope)
+	// One read snapshot, so the archive is consistent across every table it reads.
+	tx, err := e.Pool.BeginRead(ctx)
+	if err != nil {
+		return m, err
+	}
+	defer tx.Rollback()
+
+	rs, err := tx.Query(ctx, `SELECT id,parent_id,title,revision,updated_at FROM mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND ($3 IS NULL OR project_id=$3) AND EXISTS(SELECT 1 FROM mindmax_memberships ms WHERE ms.user_id=$1 AND ms.workspace_id=$2) ORDER BY lower(title), id`, userID, workspaceID, scope)
 	if err != nil {
 		return m, err
 	}
@@ -169,10 +176,12 @@ func (e *Exporter) WriteIn(ctx context.Context, userID, workspaceID, project str
 	var order []*row
 	for rs.Next() {
 		r := &row{}
-		if err := rs.Scan(&r.id, &r.parent, &r.title, &r.revision, &r.updated); err != nil {
+		var ts database.Time
+		if err := rs.Scan(&r.id, &r.parent, &r.title, &r.revision, &ts); err != nil {
 			rs.Close()
 			return m, err
 		}
+		r.updated = ts.Time
 		byID[r.id] = r
 		order = append(order, r)
 	}
@@ -182,7 +191,7 @@ func (e *Exporter) WriteIn(ctx context.Context, userID, workspaceID, project str
 	}
 
 	atts := map[string][]attachment{}
-	ars, err := e.Pool.Query(ctx, `SELECT a.id::text,a.note_id::text,a.name,a.media_type,a.size,a.storage_key,a.content_hash FROM public.mindmax_attachments a JOIN public.mindmax_notes n ON n.id=a.note_id AND n.owner_id=a.owner_id AND n.workspace_id=a.workspace_id WHERE a.owner_id=$1 AND a.workspace_id=$2 AND n.deleted_at IS NULL AND ($3::uuid IS NULL OR n.project_id=$3::uuid) ORDER BY a.created_at, a.id`, userID, workspaceID, scope)
+	ars, err := tx.Query(ctx, `SELECT a.id,a.note_id,a.name,a.media_type,a.size,a.storage_key,a.content_hash FROM mindmax_attachments a JOIN mindmax_notes n ON n.id=a.note_id AND n.owner_id=a.owner_id AND n.workspace_id=a.workspace_id WHERE a.owner_id=$1 AND a.workspace_id=$2 AND n.deleted_at IS NULL AND ($3 IS NULL OR n.project_id=$3) ORDER BY a.created_at, a.id`, userID, workspaceID, scope)
 	if err != nil {
 		return m, err
 	}
@@ -201,7 +210,7 @@ func (e *Exporter) WriteIn(ctx context.Context, userID, workspaceID, project str
 
 	type meet struct{ title, minutes string }
 	meets := map[string]meet{}
-	mrs, err := e.Pool.Query(ctx, `SELECT id::text,title,coalesce(minutes_note_id::text,'') FROM public.mindmax_meetings WHERE owner_id=$1 AND workspace_id=$2`, userID, workspaceID)
+	mrs, err := tx.Query(ctx, `SELECT id,title,coalesce(minutes_note_id,'') FROM mindmax_meetings WHERE owner_id=$1 AND workspace_id=$2`, userID, workspaceID)
 	if err != nil {
 		return m, err
 	}
@@ -261,7 +270,7 @@ func (e *Exporter) WriteIn(ctx context.Context, userID, workspaceID, project str
 
 	for _, r := range order {
 		var raw []byte
-		if err := e.Pool.QueryRow(ctx, `SELECT content FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, r.id, userID, workspaceID).Scan(&raw); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT content FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, r.id, userID, workspaceID).Scan(&raw); err != nil {
 			m.Problems = append(m.Problems, "Could not read note "+r.id)
 			continue
 		}

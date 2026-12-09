@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5"
 )
 
 // DefaultAudioRetentionDays applies to workspaces that never saved AI settings.
@@ -43,15 +43,15 @@ func (h *Handler) RunLifecycle(ctx context.Context) {
 // selects a meeting that is being processed or whose latest transcription failed: that audio may still be needed.
 var expiryCondition = `m.audio_deleted_at IS NULL AND m.transcribed_at IS NOT NULL AND NOT m.keep_audio AND (m.source<>'native' OR m.parts IS NOT NULL)
 	AND EXISTS(SELECT 1 FROM (SELECT CASE WHEN s.workspace_id IS NULL THEN ` + strconv.Itoa(DefaultAudioRetentionDays) + ` ELSE s.audio_retention_days END AS days
-		FROM (SELECT 1) one LEFT JOIN public.mindmax_meeting_settings s ON s.workspace_id=m.workspace_id) r
-		WHERE r.days IS NOT NULL AND m.transcribed_at + make_interval(days => r.days) <= $1)
-	AND NOT EXISTS(SELECT 1 FROM public.mindmax_meeting_jobs j WHERE j.meeting_id=m.id AND j.state IN ('queued','running'))
-	AND NOT EXISTS(SELECT 1 FROM (SELECT kind,state FROM public.mindmax_meeting_jobs j WHERE j.meeting_id=m.id ORDER BY created_at DESC, id LIMIT 1) last
+		FROM (SELECT 1) one LEFT JOIN mindmax_meeting_settings s ON s.workspace_id=m.workspace_id) r
+		WHERE r.days IS NOT NULL AND strftime('%Y-%m-%dT%H:%M:%fZ', m.transcribed_at, '+' || r.days || ' days') <= $1)
+	AND NOT EXISTS(SELECT 1 FROM mindmax_meeting_jobs j WHERE j.meeting_id=m.id AND j.state IN ('queued','running'))
+	AND NOT EXISTS(SELECT 1 FROM (SELECT kind,state FROM mindmax_meeting_jobs j WHERE j.meeting_id=m.id ORDER BY created_at DESC, id LIMIT 1) last
 		WHERE last.kind='transcribe' AND last.state='failed')`
 
 // ExpireAudio deletes the source audio of every meeting past its retention at now. It returns how many it deleted.
 func (h *Handler) ExpireAudio(ctx context.Context, now time.Time) (int, error) {
-	rows, err := h.pool.Query(ctx, `SELECT m.id::text FROM public.mindmax_meetings m WHERE `+expiryCondition+` ORDER BY m.transcribed_at LIMIT 500`, now)
+	rows, err := h.pool.Query(ctx, `SELECT m.id FROM mindmax_meetings m WHERE `+expiryCondition+` ORDER BY m.transcribed_at LIMIT 500`, database.TS(now))
 	if err != nil {
 		return 0, err
 	}
@@ -70,7 +70,7 @@ func (h *Handler) ExpireAudio(ctx context.Context, now time.Time) (int, error) {
 	}
 	done := 0
 	for _, id := range ids {
-		ok, err := h.deleteAudio(ctx, id, `AND `+expiryCondition, now)
+		ok, err := h.deleteAudio(ctx, id, `AND `+expiryCondition, database.TS(now))
 		if err != nil && !errors.Is(err, errAudioBusy) {
 			return done, err
 		}
@@ -84,23 +84,23 @@ func (h *Handler) ExpireAudio(ctx context.Context, now time.Time) (int, error) {
 type chunkKey struct{ part, idx int }
 
 // deleteAudio removes one meeting's source audio. extra narrows the row check (with $1 bound to arg) so that the
-// decision is re-made under the row lock. It reports whether audio was deleted.
+// decision is re-made inside the write transaction. It reports whether audio was deleted.
 func (h *Handler) deleteAudio(ctx context.Context, id, extra string, arg any) (bool, error) {
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	var locked string
-	err = tx.QueryRow(ctx, `SELECT m.id::text FROM public.mindmax_meetings m WHERE m.id=$2::uuid AND m.audio_deleted_at IS NULL `+extra+` FOR UPDATE`, arg, id).Scan(&locked)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT m.id FROM mindmax_meetings m WHERE m.id=$2 AND m.audio_deleted_at IS NULL `+extra+``, arg, id).Scan(&locked)
+	if errors.Is(err, database.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
 	var active bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_meeting_jobs WHERE meeting_id=$1 AND state IN ('queued','running'))`, id).Scan(&active); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_meeting_jobs WHERE meeting_id=$1 AND state IN ('queued','running'))`, id).Scan(&active); err != nil {
 		return false, err
 	}
 	if active {
@@ -110,21 +110,21 @@ func (h *Handler) deleteAudio(ctx context.Context, id, extra string, arg any) (b
 	if err != nil {
 		return false, err
 	}
-	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_meeting_chunks WHERE meeting_id=$1`, id); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM mindmax_meeting_chunks WHERE meeting_id=$1`, id); err != nil {
 		return false, err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET audio_deleted_at=CURRENT_TIMESTAMP,audio_bytes=0,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, id); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_meetings SET audio_deleted_at=mm_now(),audio_bytes=0,updated_at=mm_now() WHERE id=$1`, id); err != nil {
 		return false, err
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = tx.Commit(); err != nil {
 		return false, err
 	}
 	h.store.removeChunks(id, keys)
 	return true, nil
 }
 
-func chunkKeys(ctx context.Context, tx pgx.Tx, id string) ([]chunkKey, error) {
-	rows, err := tx.Query(ctx, `SELECT part,idx FROM public.mindmax_meeting_chunks WHERE meeting_id=$1`, id)
+func chunkKeys(ctx context.Context, tx *database.Tx, id string) ([]chunkKey, error) {
+	rows, err := tx.Query(ctx, `SELECT part,idx FROM mindmax_meeting_chunks WHERE meeting_id=$1`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +179,7 @@ func (h *Handler) SweepOrphanAudio(ctx context.Context, olderThan time.Time) (in
 	removed := 0
 	for id, keys := range byMeeting {
 		known := map[chunkKey]bool{}
-		rows, err := h.pool.Query(ctx, `SELECT part,idx FROM public.mindmax_meeting_chunks WHERE meeting_id=$1`, id)
+		rows, err := h.pool.Query(ctx, `SELECT part,idx FROM mindmax_meeting_chunks WHERE meeting_id=$1`, id)
 		if err != nil {
 			return removed, err
 		}
@@ -221,7 +221,7 @@ func (h *Handler) keepAudio(w http.ResponseWriter, r *http.Request, p identity.P
 	if !ok {
 		return
 	}
-	if _, err := h.pool.Exec(r.Context(), `UPDATE public.mindmax_meetings SET keep_audio=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, m.ID, in.KeepAudio); err != nil {
+	if _, err := h.pool.Exec(r.Context(), `UPDATE mindmax_meetings SET keep_audio=$2,updated_at=mm_now() WHERE id=$1`, m.ID, in.KeepAudio); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
@@ -241,7 +241,7 @@ func (h *Handler) deleteAudioNow(w http.ResponseWriter, r *http.Request, p ident
 		return
 	}
 	if m.AudioDeletedAt == nil {
-		_, err := h.deleteAudio(r.Context(), m.ID, `AND $1::bool`, true)
+		_, err := h.deleteAudio(r.Context(), m.ID, `AND $1`, true)
 		if errors.Is(err, errAudioBusy) {
 			fail(w, 409, "busy", "The audio is being processed. Delete it when processing has finished.")
 			return
@@ -271,16 +271,16 @@ func (h *Handler) deleteMeeting(w http.ResponseWriter, r *http.Request, p identi
 		fail(w, 503, "unavailable", "")
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	var member string
-	err = tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, p.UserID, p.WorkspaceID).Scan(&member)
+	err = tx.QueryRow(ctx, `SELECT user_id FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&member)
 	if err != nil {
 		fail(w, 404, "not_found", "")
 		return
 	}
 	var minutesNote *string
-	err = tx.QueryRow(ctx, `SELECT m.minutes_note_id::text FROM public.mindmax_meetings m WHERE m.id=$1`+scope+` FOR UPDATE`, id, p.UserID, p.WorkspaceID).Scan(&minutesNote)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT m.minutes_note_id FROM mindmax_meetings m WHERE m.id=$1`+scope+``, id, p.UserID, p.WorkspaceID).Scan(&minutesNote)
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "")
 		return
 	}
@@ -289,7 +289,7 @@ func (h *Handler) deleteMeeting(w http.ResponseWriter, r *http.Request, p identi
 		return
 	}
 	var running bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_meeting_jobs WHERE meeting_id=$1 AND state='running')`, id).Scan(&running); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_meeting_jobs WHERE meeting_id=$1 AND state='running')`, id).Scan(&running); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
@@ -303,20 +303,20 @@ func (h *Handler) deleteMeeting(w http.ResponseWriter, r *http.Request, p identi
 		return
 	}
 	// The meeting row goes first: it refers to the minutes note.
-	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_meetings WHERE id=$1`, id); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM mindmax_meetings WHERE id=$1`, id); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
 	trashed := false
 	if mode == "trash" && minutesNote != nil {
-		var deleted *time.Time
-		err = tx.QueryRow(ctx, `SELECT deleted_at FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 FOR UPDATE`, *minutesNote, p.UserID, p.WorkspaceID).Scan(&deleted)
+		var deleted database.NullTime
+		err = tx.QueryRow(ctx, `SELECT deleted_at FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, *minutesNote, p.UserID, p.WorkspaceID).Scan(&deleted)
 		switch {
-		case errors.Is(err, pgx.ErrNoRows):
+		case errors.Is(err, database.ErrNoRows):
 		case err != nil:
 			fail(w, 503, "unavailable", "")
 			return
-		case deleted == nil:
+		case !deleted.Valid:
 			mutation := notes.NewID()
 			hash := sha256.Sum256([]byte("meeting-delete\x00" + id))
 			if _, _, err = notes.Trash(ctx, tx, p.UserID, p.WorkspaceID, *minutesNote, mutation, hash[:]); err != nil {
@@ -326,7 +326,7 @@ func (h *Handler) deleteMeeting(w http.ResponseWriter, r *http.Request, p identi
 			trashed = true
 		}
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = tx.Commit(); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}

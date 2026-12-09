@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -70,58 +69,36 @@ func TestPassagesAreBoundedAndCoverEverySource(t *testing.T) {
 }
 
 func TestAskIntegration(t *testing.T) {
-	databaseURL := os.Getenv("MINDMAX_ANSWERS_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_ANSWERS_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	store, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("refusing a nonempty public schema (%d, %v)", count, err)
-	}
-	defer func() {
-		c, stop := context.WithTimeout(context.Background(), 10*time.Second)
-		defer stop()
-		if _, err := pool.Exec(c, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	}()
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
+	var err error
 	tokens := []string{strings.Repeat("a", 43), strings.Repeat("b", 43), strings.Repeat("c", 43)}
 	for i, u := range []string{"user0", "user1", "user2"} {
 		ws := strings.Replace(u, "user", "workspace", 1)
 		for _, q := range []string{
-			`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES('` + u + `','` + u + `','` + u + `@example.invalid','x','x')`,
-			`INSERT INTO public.mindmax_workspaces(id,name) VALUES('` + ws + `','` + ws + `')`,
-			`INSERT INTO public.mindmax_memberships VALUES('` + u + `','` + ws + `','owner')`,
+			`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES('` + u + `','` + u + `','` + u + `@example.invalid',x'78',x'78')`,
+			`INSERT INTO mindmax_workspaces(id,name) VALUES('` + ws + `','` + ws + `')`,
+			`INSERT INTO mindmax_memberships VALUES('` + u + `','` + ws + `','owner')`,
 		} {
 			if _, err = pool.Exec(ctx, q); err != nil {
 				t.Fatal(err)
 			}
 		}
 		sum := sha256.Sum256([]byte(tokens[i]))
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], u, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,$2,$3,'2999-01-01T00:00:00.000Z')`, sum[:], u, ws); err != nil {
 			t.Fatal(err)
 		}
 	}
 	create := func(owner, parent, title, text string) string {
 		b, _ := json.Marshal(map[string]any{"type": "doc", "content": []any{map[string]any{"type": "paragraph", "attrs": map[string]any{"id": notes.NewID()}, "content": []any{map[string]any{"type": "text", "text": text}}}}})
 		tx, _ := pool.Begin(ctx)
-		defer tx.Rollback(ctx)
+		defer tx.Rollback()
 		id, _, err := notes.CreateChild(ctx, tx, owner, strings.Replace(owner, "user", "workspace", 1), parent, title, b)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = tx.Commit(ctx)
+		_ = tx.Commit()
 		return id
 	}
 	p0 := identity.Principal{UserID: "user0", WorkspaceID: "workspace0"}
@@ -182,7 +159,7 @@ func TestAskIntegration(t *testing.T) {
 	}
 	// Shared notes: readable through a live share, sub-notes only when included, nothing after revocation.
 	share := notes.NewID()
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children) VALUES($1,'user0','workspace0',$2,'user2',false)`, share, plan); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children) VALUES($1,'user0','workspace0',$2,'user2',false)`, share, plan); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.Ask(ctx, p2, "When?", []Selected{{NoteID: plan, ShareID: share}}); err != nil {
@@ -194,24 +171,24 @@ func TestAskIntegration(t *testing.T) {
 	if _, err := h.Ask(ctx, p2, "When?", []Selected{{NoteID: secret, ShareID: share}}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a share must not reach an unrelated note")
 	}
-	_, _ = pool.Exec(ctx, `UPDATE public.mindmax_shares SET include_children=true WHERE id=$1`, share)
+	_, _ = pool.Exec(ctx, `UPDATE mindmax_shares SET include_children=true WHERE id=$1`, share)
 	if _, err := h.Ask(ctx, p2, "When?", []Selected{{NoteID: child, ShareID: share}}); err != nil {
 		t.Fatalf("an included sub-note: %v", err)
 	}
-	_, _ = pool.Exec(ctx, `UPDATE public.mindmax_shares SET revoked_at=now() WHERE id=$1`, share)
+	_, _ = pool.Exec(ctx, `UPDATE mindmax_shares SET revoked_at=mm_now() WHERE id=$1`, share)
 	sent()
 	if _, err := h.Ask(ctx, p2, "When?", []Selected{{NoteID: plan, ShareID: share}}); !errors.Is(err, ErrUnavailable) || len(sent()) != 0 {
 		t.Fatal("a revoked share must stop Ask AI before anything is sent")
 	}
 	// A project grant (P7.4): any live note of the project, nothing outside it, nothing after revoking.
 	project, grant := notes.NewID(), notes.NewID()
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch')`, project); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch')`, project); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=$1 WHERE id=ANY($2::uuid[])`, project, []string{plan, child}); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET project_id=$1 WHERE id IN (SELECT value FROM json_each($2))`, project, database.JSONList([]string{plan, child})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_project_shares(id,owner_id,workspace_id,project_id,recipient_id) VALUES($1,'user0','workspace0',$2,'user2')`, grant, project); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_project_shares(id,owner_id,workspace_id,project_id,recipient_id) VALUES($1,'user0','workspace0',$2,'user2')`, grant, project); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.Ask(ctx, p2, "When?", []Selected{{NoteID: child, ShareID: grant}}); err != nil {
@@ -223,13 +200,13 @@ func TestAskIntegration(t *testing.T) {
 	if _, err := h.Ask(ctx, p1, "When?", []Selected{{NoteID: child, ShareID: grant}}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("only the recipient may use a project grant")
 	}
-	_, _ = pool.Exec(ctx, `UPDATE public.mindmax_project_shares SET revoked_at=now() WHERE id=$1`, grant)
+	_, _ = pool.Exec(ctx, `UPDATE mindmax_project_shares SET revoked_at=mm_now() WHERE id=$1`, grant)
 	sent()
 	if _, err := h.Ask(ctx, p2, "When?", []Selected{{NoteID: child, ShareID: grant}}); !errors.Is(err, ErrUnavailable) || len(sent()) != 0 {
 		t.Fatal("a revoked project grant must stop Ask AI before anything is sent")
 	}
 	// Trash, and consent off: nothing is sent.
-	_, _ = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=now() WHERE id=$1`, secret)
+	_, _ = pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, secret)
 	if _, err := h.Ask(ctx, p0, "x", []Selected{{NoteID: secret}}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a trashed note must be refused")
 	}

@@ -3,80 +3,40 @@ package navigation
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/grejojoby/mindmax/db"
 	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 )
 
 func TestNavigationIntegration(t *testing.T) {
-	databaseURL := os.Getenv("MINDMAX_NAVIGATION_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_NAVIGATION_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	store, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public')+(SELECT count(*) FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')+(SELECT count(*) FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public')`).Scan(&count); err != nil {
-		t.Fatal(err)
-	}
-	if count != 0 {
-		t.Fatal("refusing nonempty public schema")
-	}
-	defer func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	}()
-	if _, err = pool.Exec(ctx, `CREATE TABLE public.mindmax_schema_migrations(version integer PRIMARY KEY,checksum text NOT NULL)`); err != nil {
-		t.Fatal(err)
-	}
-	for i, name := range []string{"0001_foundation.sql", "0002_identity.sql", "0003_remove_setup_key.sql", "0004_notes.sql"} {
-		raw, err := db.Migrations.ReadFile("migrations/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = pool.Exec(ctx, string(raw)); err != nil {
-			t.Fatal(err)
-		}
-		digest := sha256.Sum256(raw)
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_schema_migrations VALUES($1,$2)`, i+1, hex.EncodeToString(digest[:])); err != nil {
-			t.Fatal(err)
-		}
-	}
+	pool := database.OpenTest(t)
+	store := pool
+	var err error
 	tokens := []string{strings.Repeat("a", 43), strings.Repeat("b", 43)}
 	for i, token := range tokens {
 		u := fmt.Sprintf("user%d", i)
 		ws := fmt.Sprintf("workspace%d", i)
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$2,'x','x')`, u, u+"@example.invalid"); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$2,x'78',x'78')`, u, u+"@example.invalid"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_workspaces(id,name) VALUES($1,$1)`, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_workspaces(id,name) VALUES($1,$1)`, ws); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_memberships VALUES($1,$2,'owner')`, u, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_memberships VALUES($1,$2,'owner')`, u, ws); err != nil {
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256([]byte(token))
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], u, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,$2,$3,$4)`, sum[:], u, ws, database.TS(time.Now().Add(24*time.Hour))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -84,12 +44,12 @@ func TestNavigationIntegration(t *testing.T) {
 		t.Helper()
 		user := fmt.Sprintf("user%d", account)
 		workspace := fmt.Sprintf("workspace%d", account)
-		_, err := pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,'Test',1,'{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"11111111-1111-4111-8111-111111111111"}}]}',1,$1,decode(repeat('ab',32),'hex'))`, id, user, workspace)
+		_, err := pool.Exec(ctx, `INSERT INTO mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,'Test',1,'{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"11111111-1111-4111-8111-111111111111"}}]}',1,$1,randomblob(32))`, id, user, workspace)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if parent != nil {
-			if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=$2 WHERE id=$1`, id, parent); err != nil {
+			if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET parent_id=$2 WHERE id=$1`, id, parent); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -98,7 +58,7 @@ func TestNavigationIntegration(t *testing.T) {
 	create(root, 0, nil)
 	snapshot := func() string {
 		var snapshot string
-		if err := pool.QueryRow(ctx, `SELECT json_build_array(title,schema_version,content,revision,updated_at,latest_mutation_id,encode(latest_payload_hash,'hex'))::text FROM public.mindmax_notes WHERE id=$1`, root).Scan(&snapshot); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT json_array(title,schema_version,content,revision,updated_at,latest_mutation_id,hex(latest_payload_hash)) FROM mindmax_notes WHERE id=$1`, root).Scan(&snapshot); err != nil {
 			t.Fatal(err)
 		}
 		return snapshot
@@ -112,8 +72,8 @@ func TestNavigationIntegration(t *testing.T) {
 	}
 	var parent *string
 	var favorite bool
-	var viewed *time.Time
-	if err = pool.QueryRow(ctx, `SELECT parent_id::text,favorite,last_viewed_at FROM public.mindmax_notes WHERE id=$1`, root).Scan(&parent, &favorite, &viewed); err != nil || parent != nil || favorite || viewed != nil {
+	var viewed *string
+	if err = pool.QueryRow(ctx, `SELECT parent_id,favorite,last_viewed_at FROM mindmax_notes WHERE id=$1`, root).Scan(&parent, &favorite, &viewed); err != nil || parent != nil || favorite || viewed != nil {
 		t.Fatal("existing note did not migrate as unvisited unfavorited root")
 	}
 	auth, err := identity.New(pool, "")
@@ -242,7 +202,7 @@ func TestNavigationIntegration(t *testing.T) {
 	if d = readDetail(request("PUT", "/"+tplTwo+"/templates", `{"templates":false,"expectedRevision":1}`, 0)); d.Item.Templates {
 		t.Fatal("marker not cleared")
 	}
-	if _, err = pool.Exec(ctx, `DELETE FROM public.mindmax_notes WHERE id IN ($1,$2)`, child, tplTwo); err != nil {
+	if _, err = pool.Exec(ctx, `DELETE FROM mindmax_notes WHERE id IN ($1,$2)`, child, tplTwo); err != nil {
 		t.Fatal(err)
 	}
 	assert(request("POST", "/"+root+"/view", `{"extra":true}`, 0), 422)
@@ -350,7 +310,7 @@ func TestNavigationIntegration(t *testing.T) {
 	// Trashed notes cannot appear in any mode or act as move destinations.
 	trashed := "77777777-7777-4777-8777-777777777777"
 	create(trashed, 0, nil)
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=clock_timestamp(),favorite=true,last_viewed_at=clock_timestamp() WHERE id=$1`, trashed); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now(),favorite=1,last_viewed_at=mm_now() WHERE id=$1`, trashed); err != nil {
 		t.Fatal(err)
 	}
 	assert(request("GET", "/"+trashed, "", 0), 404)
@@ -371,7 +331,7 @@ func TestNavigationIntegration(t *testing.T) {
 	linkTo := func(id, target string) {
 		t.Helper()
 		body := `{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"11111111-1111-4111-8111-111111111111"},"content":[{"type":"text","text":"see","marks":[{"type":"link","attrs":{"href":"#note=` + target + `"}}]}]}]}`
-		if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET content=$2 WHERE id=$1`, id, body); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET content=$2 WHERE id=$1`, id, body); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -398,7 +358,7 @@ func TestNavigationIntegration(t *testing.T) {
 	assert(request("GET", "/"+root+"/backlinks", "", 1), 404)
 	assert(request("POST", "/"+root+"/backlinks", "", 0), 405)
 	assert(request("GET", "/"+root+"/backlinks?x=1", "", 0), 400)
-	if _, err = pool.Exec(ctx, `DELETE FROM public.mindmax_sessions WHERE user_id='user0';DELETE FROM public.mindmax_memberships WHERE user_id='user0'`); err != nil {
+	if _, err = pool.Exec(ctx, `DELETE FROM mindmax_sessions WHERE user_id='user0';DELETE FROM mindmax_memberships WHERE user_id='user0'`); err != nil {
 		t.Fatal(err)
 	}
 	assert(request("GET", "/"+root, "", 0), 401)

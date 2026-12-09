@@ -23,35 +23,10 @@ import (
 
 // TestPurgeIntegration covers permanent deletion (R1.1) against real PostgreSQL and private storage.
 func TestPurgeIntegration(t *testing.T) {
-	url := os.Getenv("MINDMAX_RECOVERY_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("set MINDMAX_RECOVERY_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	store, err := database.Open(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'`).Scan(&count); err != nil {
-		t.Fatal(err)
-	}
-	if count != 0 {
-		t.Fatal("refusing nonempty public schema")
-	}
-	defer func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	}()
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
+	var err error
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, q, args...); err != nil {
@@ -61,11 +36,11 @@ func TestPurgeIntegration(t *testing.T) {
 	tokens := []string{strings.Repeat("c", 43), strings.Repeat("d", 43)}
 	for i, token := range tokens {
 		u, ws := fmt.Sprintf("purge-user%d", i), fmt.Sprintf("purge-workspace%d", i)
-		exec(`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$1||'@example.invalid','x','x')`, u)
-		exec(`INSERT INTO public.mindmax_workspaces(id,name) VALUES($1,$1)`, ws)
-		exec(`INSERT INTO public.mindmax_memberships VALUES($1,$2,'owner')`, u, ws)
+		exec(`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$1||'@example.invalid',x'78',x'78')`, u)
+		exec(`INSERT INTO mindmax_workspaces(id,name) VALUES($1,$1)`, ws)
+		exec(`INSERT INTO mindmax_memberships VALUES($1,$2,'owner')`, u, ws)
 		sum := sha256.Sum256([]byte(token))
-		exec(`INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], u, ws)
+		exec(`INSERT INTO mindmax_sessions VALUES($1,$2,$3,$4)`, sum[:], u, ws, database.TS(time.Now().Add(24*time.Hour)))
 	}
 	dataDir := t.TempDir()
 	files, err := attachments.Open(dataDir)
@@ -137,10 +112,10 @@ func TestPurgeIntegration(t *testing.T) {
 	if err = os.WriteFile(blobPath, []byte("hello"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	exec(`INSERT INTO public.mindmax_attachments(id,owner_id,workspace_id,note_id,name,media_type,size,storage_key,content_hash) VALUES('a3333333-3333-4333-8333-333333333333',$1,$2,$3,'a.txt','text/plain',5,$4,$5)`, owner, ws, note, blob, make([]byte, 32))
+	exec(`INSERT INTO mindmax_attachments(id,owner_id,workspace_id,note_id,name,media_type,size,storage_key,content_hash) VALUES('a3333333-3333-4333-8333-333333333333',$1,$2,$3,'a.txt','text/plain',5,$4,$5)`, owner, ws, note, blob, make([]byte, 32))
 	meeting := "a4444444-4444-4444-8444-444444444444"
-	exec(`INSERT INTO public.mindmax_meetings(id,owner_id,workspace_id,title,source,audio_bytes,note_id,minutes_note_id) VALUES($1,$2,$3,'Call','upload',7,$4,$5)`, meeting, owner, ws, note, minutes)
-	exec(`INSERT INTO public.mindmax_meeting_chunks VALUES($1,0,0,7,$2)`, meeting, make([]byte, 32))
+	exec(`INSERT INTO mindmax_meetings(id,owner_id,workspace_id,title,source,audio_bytes,note_id,minutes_note_id) VALUES($1,$2,$3,'Call','upload',7,$4,$5)`, meeting, owner, ws, note, minutes)
+	exec(`INSERT INTO mindmax_meeting_chunks VALUES($1,0,0,7,$2)`, meeting, make([]byte, 32))
 	chunkPath := filepath.Join(dataDir, "meetings", "c-"+meeting+"-0-0")
 	if err = os.WriteFile(chunkPath, []byte("1234567"), 0600); err != nil {
 		t.Fatal(err)
@@ -148,8 +123,8 @@ func TestPurgeIntegration(t *testing.T) {
 	// Another note's meeting uses note as its minutes note: it must stay, detached.
 	other := "a5555555-5555-4555-8555-555555555555"
 	save(other, 0)
-	exec(`INSERT INTO public.mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,minutes_note_id) VALUES('a6666666-6666-4666-8666-666666666666',$1,$2,'Other','upload',$3,$4)`, owner, ws, other, note)
-	exec(`INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id) VALUES('a7777777-7777-4777-8777-777777777777',$1,$2,$3,'purge-user1')`, owner, ws, note)
+	exec(`INSERT INTO mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,minutes_note_id) VALUES('a6666666-6666-4666-8666-666666666666',$1,$2,'Other','upload',$3,$4)`, owner, ws, other, note)
+	exec(`INSERT INTO mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id) VALUES('a7777777-7777-4777-8777-777777777777',$1,$2,$3,'purge-user1')`, owner, ws, note)
 
 	// Only trashed, owned notes can be previewed or purged.
 	check(req("GET", "recovery/"+note+"/purge-preview", "", 0), 404)
@@ -165,11 +140,11 @@ func TestPurgeIntegration(t *testing.T) {
 	check(req("POST", "recovery/"+note+"/purge", mutation(1, 3), 1), 404) // other account
 
 	// A running job on the note's meeting blocks the purge and changes nothing.
-	exec(`INSERT INTO public.mindmax_meeting_jobs(id,meeting_id,kind,state) VALUES('a8888888-8888-4888-8888-888888888888',$1,'transcribe','running')`, meeting)
+	exec(`INSERT INTO mindmax_meeting_jobs(id,meeting_id,kind,state) VALUES('a8888888-8888-4888-8888-888888888888',$1,'transcribe','running')`, meeting)
 	if out = check(req("POST", "recovery/"+note+"/purge", mutation(1, 3), 0), 409); out["code"] != "meeting-busy" {
 		t.Fatalf("busy %v", out)
 	}
-	exec(`UPDATE public.mindmax_meeting_jobs SET state='done'`)
+	exec(`UPDATE mindmax_meeting_jobs SET state='done'`)
 
 	out = check(req("POST", "recovery/"+note+"/purge", mutation(2, 3), 0), 200)
 	if out["noteId"] != note || out["freedBytes"] != float64(12) {
@@ -181,15 +156,15 @@ func TestPurgeIntegration(t *testing.T) {
 		}
 	}
 	var left int
-	if err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM public.mindmax_notes WHERE id=$1)+(SELECT count(*) FROM public.mindmax_note_versions WHERE note_id=$1)
-		+(SELECT count(*) FROM public.mindmax_attachments WHERE note_id=$1)+(SELECT count(*) FROM public.mindmax_meetings WHERE note_id=$1 OR minutes_note_id=$1)
-		+(SELECT count(*) FROM public.mindmax_shares WHERE note_id=$1)+(SELECT count(*) FROM public.mindmax_embedding_queue WHERE note_id=$1)`, note).Scan(&left); err != nil || left != 0 {
+	if err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM mindmax_notes WHERE id=$1)+(SELECT count(*) FROM mindmax_note_versions WHERE note_id=$1)
+		+(SELECT count(*) FROM mindmax_attachments WHERE note_id=$1)+(SELECT count(*) FROM mindmax_meetings WHERE note_id=$1 OR minutes_note_id=$1)
+		+(SELECT count(*) FROM mindmax_shares WHERE note_id=$1)+(SELECT count(*) FROM mindmax_embedding_queue WHERE note_id=$1)`, note).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("rows left %d %v", left, err)
 	}
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_meetings WHERE id='a6666666-6666-4666-8666-666666666666' AND minutes_note_id IS NULL`).Scan(&left); err != nil || left != 1 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_meetings WHERE id='a6666666-6666-4666-8666-666666666666' AND minutes_note_id IS NULL`).Scan(&left); err != nil || left != 1 {
 		t.Fatalf("detached meeting %d %v", left, err)
 	}
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE id=$1`, minutes).Scan(&left); err != nil || left != 1 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_notes WHERE id=$1`, minutes).Scan(&left); err != nil || left != 1 {
 		t.Fatalf("minutes note must stay: %d %v", left, err)
 	}
 	// Exact retry replays; another request for the gone note is 404; a late create cannot resurrect it.
@@ -238,13 +213,13 @@ func TestPurgeIntegration(t *testing.T) {
 		t.Fatalf("empty replay %v", out)
 	}
 	check(req("POST", "recovery/trash/empty", fmt.Sprintf(`{"mutationId":"66666666-6666-4666-8666-000000000001","asOf":%q}`, time.Now().UTC().Format(time.RFC3339Nano)), 0), 409)
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE deleted_at IS NOT NULL`).Scan(&left); err != nil || left != 1 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_notes WHERE deleted_at IS NOT NULL`).Scan(&left); err != nil || left != 1 {
 		t.Fatalf("trash left %d %v", left, err)
 	}
 	check(req("POST", "recovery/trash/empty", `{"mutationId":"66666666-6666-4666-8666-000000000002","asOf":"yesterday"}`, 0), 422)
 
 	// Expired purge markers raise the floor: an older cursor must resynchronize, a fresh device need not.
-	exec(`UPDATE public.mindmax_sync_changes SET recorded_at=clock_timestamp()-interval '91 days' WHERE purged`)
+	exec(`UPDATE mindmax_sync_changes SET recorded_at=strftime('%Y-%m-%dT%H:%M:%fZ','now','-91 days') WHERE purged`)
 	removed, err := syncfeed.ExpirePurgeMarkers(ctx, pool, syncfeed.PurgeMarkerRetention)
 	if err != nil || removed != 3 {
 		t.Fatalf("expired %d %v", removed, err)

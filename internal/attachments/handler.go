@@ -14,22 +14,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // All Handler instances share the process upload budget.
 var uploads = make(chan struct{}, 2)
 
-const gcLock int64 = 721988273102
-
 type Handler struct {
-	pool  *pgxpool.Pool
+	db    *database.DB
 	store *Store
 }
 
-func New(pool *pgxpool.Pool, store *Store) *Handler { return &Handler{pool, store} }
+func New(db *database.DB, store *Store) *Handler { return &Handler{db, store} }
 
 type Attachment struct {
 	ID        string    `json:"id"`
@@ -63,11 +60,12 @@ type stored struct {
 	hash                  []byte
 }
 
-const columns = `id::text,note_id::text,name,media_type,size,created_at,owner_id,workspace_id,storage_key,content_hash`
+const columns = `id,note_id,name,media_type,size,created_at,owner_id,workspace_id,storage_key,content_hash`
 
-func scan(row pgx.Row) (s stored, err error) {
-	err = row.Scan(&s.ID, &s.NoteID, &s.Name, &s.MediaType, &s.Size, &s.CreatedAt, &s.owner, &s.workspace, &s.key, &s.hash)
-	s.CreatedAt = s.CreatedAt.UTC()
+func scan(row interface{ Scan(...any) error }) (s stored, err error) {
+	var created database.Time
+	err = row.Scan(&s.ID, &s.NoteID, &s.Name, &s.MediaType, &s.Size, &created, &s.owner, &s.workspace, &s.key, &s.hash)
+	s.CreatedAt = created.Time.UTC()
 	return
 }
 func reply(w http.ResponseWriter, status int, value any) {
@@ -114,7 +112,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400)
 		return
 	}
-	if h.pool == nil || h.store == nil {
+	if h.db == nil || h.store == nil {
 		fail(w, 503)
 		return
 	}
@@ -130,7 +128,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 func (h *Handler) authorized(ctx context.Context, p identity.Principal, note string) (bool, error) {
 	var yes bool
-	err := h.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_notes n JOIN public.mindmax_memberships m ON m.user_id=n.owner_id AND m.workspace_id=n.workspace_id WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL)`, note, p.UserID, p.WorkspaceID).Scan(&yes)
+	err := h.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_notes n JOIN mindmax_memberships m ON m.user_id=n.owner_id AND m.workspace_id=n.workspace_id WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL)`, note, p.UserID, p.WorkspaceID).Scan(&yes)
 	return yes, err
 }
 func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Principal, note string) {
@@ -144,7 +142,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 		return
 	}
 	result := ListResponse{Attachments: make([]Attachment, 0), Limits: Limits{MaxFileBytes, MaxNoteFiles, MaxAccountFiles, MaxAccountBytes}}
-	rows, err := h.pool.Query(r.Context(), `SELECT `+columns+` FROM public.mindmax_attachments a WHERE owner_id=$1 AND workspace_id=$2 AND note_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) AND EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.id=a.note_id AND n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL) ORDER BY id LIMIT 100`, p.UserID, p.WorkspaceID, note)
+	rows, err := h.db.Query(r.Context(), `SELECT `+columns+` FROM mindmax_attachments a WHERE owner_id=$1 AND workspace_id=$2 AND note_id=$3 AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) AND EXISTS(SELECT 1 FROM mindmax_notes n WHERE n.id=a.note_id AND n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL) ORDER BY id LIMIT 100`, p.UserID, p.WorkspaceID, note)
 	if err != nil {
 		fail(w, 503)
 		return
@@ -164,7 +162,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 		fail(w, 503)
 		return
 	}
-	err = h.pool.QueryRow(r.Context(), `SELECT COALESCE(sum(size),0)::bigint,count(*) FROM public.mindmax_attachments WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&result.Usage.Bytes, &result.Usage.Files)
+	err = h.db.QueryRow(r.Context(), `SELECT COALESCE(sum(size),0),count(*) FROM mindmax_attachments WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&result.Usage.Bytes, &result.Usage.Files)
 	if err != nil {
 		fail(w, 503)
 		return
@@ -203,8 +201,8 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p identity.Prin
 		fail(w, 404)
 		return
 	}
-	prior, err := scan(h.pool.QueryRow(r.Context(), `SELECT `+columns+` FROM public.mindmax_attachments WHERE id=$1`, id))
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	prior, err := scan(h.db.QueryRow(r.Context(), `SELECT `+columns+` FROM mindmax_attachments WHERE id=$1`, id))
+	if err != nil && !errors.Is(err, database.ErrNoRows) {
 		fail(w, 503)
 		return
 	}
@@ -262,38 +260,36 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p identity.Prin
 	reply(w, 200, AttachmentResponse{accepted})
 }
 
-func rollback(tx pgx.Tx) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_ = tx.Rollback(ctx)
+func rollback(tx *database.Tx) {
+	_ = tx.Rollback()
 }
 
 // finalize returns generic HTTP status codes; private database/filesystem errors
 // never cross the API boundary. The membership row serializes authoritative quotas.
 func (h *Handler) finalize(ctx context.Context, p identity.Principal, id, note, name, media string, item received) (Attachment, int) {
 	var empty Attachment
-	tx, err := h.pool.Begin(ctx)
+	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return empty, 503
 	}
 	defer rollback(tx)
 	var member string
-	err = tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, p.UserID, p.WorkspaceID).Scan(&member)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT user_id FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&member)
+	if errors.Is(err, database.ErrNoRows) {
 		return empty, 404
 	}
 	if err != nil {
 		return empty, 503
 	}
 	var authorized string
-	err = tx.QueryRow(ctx, `SELECT id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL FOR SHARE`, note, p.UserID, p.WorkspaceID).Scan(&authorized)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT id FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, note, p.UserID, p.WorkspaceID).Scan(&authorized)
+	if errors.Is(err, database.ErrNoRows) {
 		return empty, 404
 	}
 	if err != nil {
 		return empty, 503
 	}
-	prior, err := scan(tx.QueryRow(ctx, `SELECT `+columns+` FROM public.mindmax_attachments WHERE id=$1`, id))
+	prior, err := scan(tx.QueryRow(ctx, `SELECT `+columns+` FROM mindmax_attachments WHERE id=$1`, id))
 	if err == nil {
 		if prior.owner != p.UserID || prior.workspace != p.WorkspaceID {
 			return empty, 404
@@ -303,21 +299,19 @@ func (h *Handler) finalize(ctx context.Context, p identity.Principal, id, note, 
 		}
 		return prior.Attachment, 200
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	if !errors.Is(err, database.ErrNoRows) {
 		return empty, 503
 	}
 	var total int64
 	var files, noteFiles int
-	err = tx.QueryRow(ctx, `SELECT COALESCE(sum(size),0)::bigint,count(*),count(*) FILTER (WHERE note_id=$3) FROM public.mindmax_attachments WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID, note).Scan(&total, &files, &noteFiles)
+	err = tx.QueryRow(ctx, `SELECT COALESCE(sum(size),0),count(*),count(*) FILTER (WHERE note_id=$3) FROM mindmax_attachments WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID, note).Scan(&total, &files, &noteFiles)
 	if err != nil {
 		return empty, 503
 	}
 	if total+item.size > MaxAccountBytes || files >= MaxAccountFiles || noteFiles >= MaxNoteFiles {
 		return empty, 413
 	}
-	if _, err = tx.Exec(ctx, `SELECT pg_catalog.pg_advisory_xact_lock_shared($1)`, gcLock); err != nil {
-		return empty, 503
-	}
+	// Safe without a lock: finalize and CollectGarbage are both write transactions on the single writer, so they cannot interleave.
 	key, err := h.store.publish(item.key)
 	if err != nil {
 		if key != "" {
@@ -333,22 +327,22 @@ func (h *Handler) finalize(ctx context.Context, p identity.Principal, id, note, 
 			h.store.remove(key)
 		}
 	}()
-	accepted, err := scan(tx.QueryRow(ctx, `INSERT INTO public.mindmax_attachments(id,owner_id,workspace_id,note_id,name,media_type,size,storage_key,content_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING RETURNING `+columns, id, p.UserID, p.WorkspaceID, note, name, media, item.size, key, item.hash))
-	if errors.Is(err, pgx.ErrNoRows) {
+	accepted, err := scan(tx.QueryRow(ctx, `INSERT INTO mindmax_attachments(id,owner_id,workspace_id,note_id,name,media_type,size,storage_key,content_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING RETURNING `+columns, id, p.UserID, p.WorkspaceID, note, name, media, item.size, key, item.hash))
+	if errors.Is(err, database.ErrNoRows) {
 		return empty, 404
 	}
 	if err != nil {
 		return empty, 503
 	}
 	commitAttempted = true
-	if err = tx.Commit(ctx); err != nil {
+	if err = tx.Commit(); err != nil {
 		return empty, 503
 	}
 	return accepted.Attachment, 200
 }
 func (h *Handler) download(w http.ResponseWriter, r *http.Request, p identity.Principal, id string) {
-	item, err := scan(h.pool.QueryRow(r.Context(), `SELECT `+columns+` FROM public.mindmax_attachments a WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3) AND EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.id=a.note_id AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL)`, id, p.UserID, p.WorkspaceID))
-	if errors.Is(err, pgx.ErrNoRows) {
+	item, err := scan(h.db.QueryRow(r.Context(), `SELECT `+columns+` FROM mindmax_attachments a WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3) AND EXISTS(SELECT 1 FROM mindmax_notes n WHERE n.id=a.note_id AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL)`, id, p.UserID, p.WorkspaceID))
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404)
 		return
 	}

@@ -50,12 +50,12 @@ func TestExportRoundTripIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer tx.Rollback(ctx)
+		defer tx.Rollback()
 		id, _, err := notes.CreateChild(ctx, tx, p.UserID, p.WorkspaceID, parent, title, content)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := tx.Commit(); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -72,7 +72,7 @@ func TestExportRoundTripIntegration(t *testing.T) {
 	create(owner, "", "Same", doc(para(text("one"))))
 	create(owner, "", "Same", doc(para(text("two"))))
 	gone := create(owner, "", "Deleted note", doc(para(text("trash me"))))
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=now() WHERE id=$1`, gone); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, gone); err != nil {
 		t.Fatal(err)
 	}
 	create(other, "", "Secret", doc(para(text("not yours"))))
@@ -146,17 +146,17 @@ func TestExportRoundTripIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var alphaRev int64
-	if err := tx.QueryRow(ctx, `SELECT revision FROM public.mindmax_notes WHERE id=$1`, alpha).Scan(&alphaRev); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT revision FROM mindmax_notes WHERE id=$1`, alpha).Scan(&alphaRev); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := notes.ReplaceIfRevision(ctx, tx, owner.UserID, owner.WorkspaceID, alpha, alphaRev, "Alpha", doc(para(text("Second draft")))); err != nil || !ok {
 		t.Fatalf("edit Alpha: %v %v", ok, err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	const meetingID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,transcript,minutes) VALUES($1,'user0','workspace0','Weekly sync','upload',$2,'{"segments":[{"text":"hello"}]}','{"summary":"short"}')`, meetingID, projects); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,transcript,minutes) VALUES($1,'user0','workspace0','Weekly sync','upload',$2,'{"segments":[{"text":"hello"}]}','{"summary":"short"}')`, meetingID, projects); err != nil {
 		t.Fatal(err)
 	}
 	native := func(p identity.Principal) (map[string][]byte, export.NativeManifest) {
@@ -230,16 +230,16 @@ func TestExportRoundTripIntegration(t *testing.T) {
 		t.Fatalf("import %+v %v", rep, err)
 	}
 	var importedAlpha, parent string
-	if err := pool.QueryRow(ctx, `SELECT a.id::text, p.title FROM public.mindmax_notes a JOIN public.mindmax_notes p ON p.id=a.parent_id WHERE a.owner_id='user1' AND a.title='Alpha'`).Scan(&importedAlpha, &parent); err != nil || parent != "Projects" {
+	if err := pool.QueryRow(ctx, `SELECT a.id, p.title FROM mindmax_notes a JOIN mindmax_notes p ON p.id=a.parent_id WHERE a.owner_id='user1' AND a.title='Alpha'`).Scan(&importedAlpha, &parent); err != nil || parent != "Projects" {
 		t.Fatalf("Alpha must nest under Projects: %q %v", parent, err)
 	}
 	var content string
 	var hash []byte
-	if err := pool.QueryRow(ctx, `SELECT content::text FROM public.mindmax_notes WHERE id=$1`, importedAlpha).Scan(&content); err != nil || !strings.Contains(content, "Ship it") {
+	if err := pool.QueryRow(ctx, `SELECT content FROM mindmax_notes WHERE id=$1`, importedAlpha).Scan(&content); err != nil || !strings.Contains(content, "Ship it") {
 		t.Fatalf("imported Alpha content: %v %s", err, content)
 	}
 	sum := sha256.Sum256([]byte(png))
-	if err := pool.QueryRow(ctx, `SELECT content_hash FROM public.mindmax_attachments WHERE note_id=$1 AND name='logo.png'`, importedAlpha).Scan(&hash); err != nil || !bytes.Equal(hash, sum[:]) {
+	if err := pool.QueryRow(ctx, `SELECT content_hash FROM mindmax_attachments WHERE note_id=$1 AND name='logo.png'`, importedAlpha).Scan(&hash); err != nil || !bytes.Equal(hash, sum[:]) {
 		t.Fatalf("the attachment must survive the round trip with the same checksum: %v", err)
 	}
 	if !strings.Contains(content, "#note=") {
@@ -266,7 +266,7 @@ func TestExportRoundTripIntegration(t *testing.T) {
 			t.Fatalf("restore %+v %v", rep, err)
 		}
 		ids := map[string]string{}
-		rows, err := pool.Query(ctx, `SELECT n.title, n.id::text FROM public.mindmax_import_items i JOIN public.mindmax_notes n ON n.id=i.note_id WHERE i.import_id=$1`, importID)
+		rows, err := pool.Query(ctx, `SELECT n.title, n.id FROM mindmax_import_items i JOIN mindmax_notes n ON n.id=i.note_id WHERE i.import_id=$1`, importID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -286,41 +286,41 @@ func TestExportRoundTripIntegration(t *testing.T) {
 			t.Fatalf("restored notes need new IDs: %v", ids)
 		}
 		var parentID, body string
-		if err := pool.QueryRow(ctx, `SELECT parent_id::text, content::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2`, ra, p.UserID).Scan(&parentID, &body); err != nil || parentID != rp || !strings.Contains(body, "Second draft") {
+		if err := pool.QueryRow(ctx, `SELECT parent_id, content FROM mindmax_notes WHERE id=$1 AND owner_id=$2`, ra, p.UserID).Scan(&parentID, &body); err != nil || parentID != rp || !strings.Contains(body, "Second draft") {
 			t.Fatalf("restored Alpha: parent %q (want %q) %v %s", parentID, rp, err, body)
 		}
 		var history int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_note_versions WHERE note_id=$1 AND content::text LIKE '%Ship it%' AND content::text LIKE '%#note=`+rp+`%'`, ra).Scan(&history); err != nil || history == 0 {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_note_versions WHERE note_id=$1 AND content LIKE '%Ship it%' AND content LIKE '%#note=`+rp+`%'`, ra).Scan(&history); err != nil || history == 0 {
 			t.Fatalf("restored history must hold the earlier version with its link remapped: %d %v", history, err)
 		}
 		var mTitle, mTranscript string
 		var mNote *string
-		if err := pool.QueryRow(ctx, `SELECT title, transcript::text, note_id::text FROM public.mindmax_meetings WHERE owner_id=$1 AND id<>$2 AND title='Weekly sync'`, p.UserID, meetingID).Scan(&mTitle, &mTranscript, &mNote); err != nil || mNote == nil || *mNote != rp || !strings.Contains(mTranscript, "hello") {
+		if err := pool.QueryRow(ctx, `SELECT title, transcript, note_id FROM mindmax_meetings WHERE owner_id=$1 AND id<>$2 AND title='Weekly sync'`, p.UserID, meetingID).Scan(&mTitle, &mTranscript, &mNote); err != nil || mNote == nil || *mNote != rp || !strings.Contains(mTranscript, "hello") {
 			t.Fatalf("restored meeting: %v %v", mNote, err)
 		}
 		var fileHash []byte
-		if err := pool.QueryRow(ctx, `SELECT content_hash FROM public.mindmax_attachments WHERE note_id=$1 AND name='logo.png'`, ra).Scan(&fileHash); err != nil || !bytes.Equal(fileHash, sum[:]) {
+		if err := pool.QueryRow(ctx, `SELECT content_hash FROM mindmax_attachments WHERE note_id=$1 AND name='logo.png'`, ra).Scan(&fileHash); err != nil || !bytes.Equal(fileHash, sum[:]) {
 			t.Fatalf("restored file: %v", err)
 		}
 	}
 	// The original notes are untouched by restoring into their own account.
 	var still string
-	if err := pool.QueryRow(ctx, `SELECT content::text FROM public.mindmax_notes WHERE id=$1 AND deleted_at IS NULL`, alpha).Scan(&still); err != nil || !strings.Contains(still, "Second draft") {
+	if err := pool.QueryRow(ctx, `SELECT content FROM mindmax_notes WHERE id=$1 AND deleted_at IS NULL`, alpha).Scan(&still); err != nil || !strings.Contains(still, "Second draft") {
 		t.Fatalf("original Alpha changed: %v", err)
 	}
 
 	// Project archives (P7.6): the Projects subtree goes into a project; a note outside it stays out.
 	launch := "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch · लॉन्च')`, launch); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch · लॉन्च')`, launch); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `WITH RECURSIVE sub AS (SELECT id FROM public.mindmax_notes WHERE id=$2 UNION ALL SELECT n.id FROM public.mindmax_notes n JOIN sub ON n.parent_id=sub.id)
-		UPDATE public.mindmax_notes SET project_id=$1 WHERE id IN (SELECT id FROM sub) AND deleted_at IS NULL`, launch, projects); err != nil {
+	if _, err := pool.Exec(ctx, `WITH RECURSIVE sub AS (SELECT id FROM mindmax_notes WHERE id=$2 UNION ALL SELECT n.id FROM mindmax_notes n JOIN sub ON n.parent_id=sub.id)
+		UPDATE mindmax_notes SET project_id=$1 WHERE id IN (SELECT id FROM sub) AND deleted_at IS NULL`, launch, projects); err != nil {
 		t.Fatal(err)
 	}
 	outside := create(owner, "", "Outside the project", doc(para(text("Not exported."))))
 	var inProject int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE project_id=$1 AND deleted_at IS NULL`, launch).Scan(&inProject)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_notes WHERE project_id=$1 AND deleted_at IS NULL`, launch).Scan(&inProject)
 	var pbuf bytes.Buffer
 	pm, err := ex.WriteNativeIn(ctx, owner.UserID, owner.WorkspaceID, launch, &pbuf)
 	if err != nil || pm.Project == nil || pm.Project.Name != "Launch · लॉन्च" {
@@ -381,20 +381,20 @@ func TestExportRoundTripIntegration(t *testing.T) {
 	}
 	var newProject string
 	var projects1, placed, total int
-	_ = pool.QueryRow(ctx, `SELECT count(*), min(id::text) FROM public.mindmax_projects WHERE owner_id='user1' AND name=$1`, pm.Project.Name).Scan(&projects1, &newProject)
-	_ = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE n.project_id=$2), count(*) FROM public.mindmax_import_items i JOIN public.mindmax_notes n ON n.id=i.note_id WHERE i.import_id=$1`, projectImport, newProject).Scan(&placed, &total)
+	_ = pool.QueryRow(ctx, `SELECT count(*), min(id) FROM mindmax_projects WHERE owner_id='user1' AND name=$1`, pm.Project.Name).Scan(&projects1, &newProject)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE n.project_id=$2), count(*) FROM mindmax_import_items i JOIN mindmax_notes n ON n.id=i.note_id WHERE i.import_id=$1`, projectImport, newProject).Scan(&placed, &total)
 	if projects1 != 1 || placed != total || total != inProject {
 		t.Fatalf("restored notes must all be in one new project: %d projects, %d of %d placed", projects1, placed, total)
 	}
 	var reportProject *string
-	_ = pool.QueryRow(ctx, `SELECT n.project_id::text FROM public.mindmax_imports i JOIN public.mindmax_notes n ON n.id=i.report_note_id WHERE i.id=$1`, projectImport).Scan(&reportProject)
+	_ = pool.QueryRow(ctx, `SELECT n.project_id FROM mindmax_imports i JOIN mindmax_notes n ON n.id=i.report_note_id WHERE i.id=$1`, projectImport).Scan(&reportProject)
 	if reportProject == nil || *reportProject != newProject {
 		t.Fatal("the import report note belongs in the project too")
 	}
 	if _, err := im.Rollback(ctx, other, projectImport); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_projects WHERE id=$1`, newProject).Scan(&projects1); err != nil || projects1 != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_projects WHERE id=$1`, newProject).Scan(&projects1); err != nil || projects1 != 0 {
 		t.Fatalf("undoing the import must remove the project it created: %d %v", projects1, err)
 	}
 	// Importing into an existing project keeps that project on undo.
@@ -405,7 +405,7 @@ func TestExportRoundTripIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var numberedName string
-	_ = pool.QueryRow(ctx, `SELECT p.name FROM public.mindmax_imports i JOIN public.mindmax_projects p ON p.id=i.project_id WHERE i.id=$1`, numbered).Scan(&numberedName)
+	_ = pool.QueryRow(ctx, `SELECT p.name FROM mindmax_imports i JOIN mindmax_projects p ON p.id=i.project_id WHERE i.id=$1`, numbered).Scan(&numberedName)
 	if numberedName != "Launch · लॉन्च (2)" {
 		t.Fatalf("a taken name must get a number: %q", numberedName)
 	}
@@ -418,7 +418,7 @@ func TestExportRoundTripIntegration(t *testing.T) {
 	if _, err := im.Rollback(ctx, owner, keepImport); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_projects WHERE id=$1`, launch).Scan(&projects1); err != nil || projects1 != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_projects WHERE id=$1`, launch).Scan(&projects1); err != nil || projects1 != 1 {
 		t.Fatal("undoing an import into an existing project must keep the project")
 	}
 }

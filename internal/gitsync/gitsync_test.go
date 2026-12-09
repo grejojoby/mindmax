@@ -20,7 +20,6 @@ import (
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/portability/export"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestRedact(t *testing.T) {
@@ -76,40 +75,17 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func disposableDB(t *testing.T) (context.Context, *pgxpool.Pool) {
+func disposableDB(t *testing.T) (context.Context, *database.DB) {
 	t.Helper()
-	databaseURL := os.Getenv("MINDMAX_GITSYNC_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_GITSYNC_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	t.Cleanup(cancel)
-	store, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(store.Close)
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("refusing a nonempty public schema (%d, %v)", count, err)
-	}
-	t.Cleanup(func() {
-		c, stop := context.WithTimeout(context.Background(), 10*time.Second)
-		defer stop()
-		if _, err := pool.Exec(c, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	})
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
 	for _, q := range []string{
-		`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES('user0','user0','user0@example.invalid','x','x')`,
-		`INSERT INTO public.mindmax_workspaces(id,name) VALUES('workspace0','workspace0')`,
-		`INSERT INTO public.mindmax_memberships VALUES('user0','workspace0','owner')`,
+		`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES('user0','user0','user0@example.invalid',randomblob(16),randomblob(32))`,
+		`INSERT INTO mindmax_workspaces(id,name) VALUES('workspace0','workspace0')`,
+		`INSERT INTO mindmax_memberships(user_id,workspace_id,role) VALUES('user0','workspace0','owner')`,
 	} {
-		if _, err = pool.Exec(ctx, q); err != nil {
+		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -143,12 +119,12 @@ func TestGitSyncIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer tx.Rollback(ctx)
+		defer tx.Rollback()
 		id, _, err := notes.CreateChild(ctx, tx, p.UserID, p.WorkspaceID, parent, title, doc(text))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := tx.Commit(); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -176,7 +152,7 @@ func TestGitSyncIntegration(t *testing.T) {
 		t.Fatalf("save %+v %v", c, err)
 	}
 	var stored []byte
-	_ = pool.QueryRow(ctx, `SELECT token_sealed FROM public.mindmax_git_sync`).Scan(&stored)
+	_ = pool.QueryRow(ctx, `SELECT token_sealed FROM mindmax_git_sync`).Scan(&stored)
 	if strings.Contains(string(stored), "secret-token-123") {
 		t.Fatal("the token must be stored sealed")
 	}
@@ -224,12 +200,12 @@ func TestGitSyncIntegration(t *testing.T) {
 	// Rename a note and trash another: the files move and disappear.
 	tx, _ := pool.Begin(ctx)
 	var rev int64
-	_ = tx.QueryRow(ctx, `SELECT revision FROM public.mindmax_notes WHERE id=$1`, home).Scan(&rev)
+	_ = tx.QueryRow(ctx, `SELECT revision FROM mindmax_notes WHERE id=$1`, home).Scan(&rev)
 	if _, ok, err := notes.ReplaceIfRevision(ctx, tx, p.UserID, p.WorkspaceID, home, rev, "Start", doc("hello")); err != nil || !ok {
 		t.Fatalf("rename %v %v", ok, err)
 	}
-	_ = tx.Commit(ctx)
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=now() WHERE id=$1`, child); err != nil {
+	_ = tx.Commit()
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, child); err != nil {
 		t.Fatal(err)
 	}
 	rep, err = s.Sync(ctx, p)

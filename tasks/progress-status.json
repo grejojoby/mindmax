@@ -2,7 +2,7 @@
   "_about": "Status of each backlog item in tasks/todo.md for the progress dashboard (scripts/progress). qualified: its gates passed (checked in todo.md). built: implemented and tested, waiting on its qualification gates. partial: some of it is built. blocked: waits on the user or an outside party. todo: not started. deferred: set aside by the owner.",
   "V1": {"status": "blocked", "note": "Needs a consented recording from you."},
   "F1": {"status": "partial", "note": "Contract approved 7 Dec 2026. Schema v6 everywhere. Go reader/writer (internal/notefile) with 25 shared fixtures: byte-exact unedited saves and stable rewrites on a 165-file corpus. Web writer (web/src/files/note-writer.ts) matches all fixtures and replaces the Markdown download. Open: web reader (parse md on the web), F11 corpus check."},
-  "F2": {"status": "todo", "note": "Not started; SQLite instead of PostgreSQL. Depends on F1."},
+  "F2": {"status": "partial", "note": "Every package runs on SQLite (modernc, one writer, FTS5, vectors scored in Go); all Go tests pass without Docker. Open: 100,000-note scale run and Hindi query fixtures on SQLite, vector p95 vs decision 0006."},
   "F3": {"status": "todo", "note": "Not started; notes as .md files in a chosen folder. Depends on F1, F2."},
   "F4": {"status": "todo", "note": "Not started; pick up edits from other editors and sync tools. Depends on F3."},
   "F5": {"status": "todo", "note": "Not started; version history with time-based retention and diffs. Depends on F3, F4."},

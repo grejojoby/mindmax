@@ -6,14 +6,13 @@ import (
 	"errors"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/meetings"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Indexer drains the embedding queue. Config and Embed come from the AI settings (meetings.Handler); tests replace them.
 type Indexer struct {
-	Pool   *pgxpool.Pool
+	Pool   *database.DB
 	Config func(ctx context.Context, workspace string) (meetings.ProviderConfig, error)
 	Embed  func(ctx context.Context, cfg meetings.ProviderConfig, inputs []string) ([][]float32, error)
 	Lease  time.Duration // how long a claimed note is hidden from other workers
@@ -23,7 +22,7 @@ const batch = 32
 
 type claimed struct {
 	note, owner, workspace string
-	enqueued               time.Time
+	enqueued               database.Time
 	attempts               int
 }
 
@@ -34,10 +33,13 @@ func (ix *Indexer) RunOnce(ctx context.Context) (bool, error) {
 		lease = 5 * time.Minute
 	}
 	var c claimed
-	err := ix.Pool.QueryRow(ctx, `UPDATE public.mindmax_embedding_queue q SET not_before=clock_timestamp()+$1::interval, attempts=q.attempts+1
-		WHERE q.note_id=(SELECT note_id FROM public.mindmax_embedding_queue WHERE not_before<=clock_timestamp() ORDER BY enqueued_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING q.note_id::text, q.owner_id, q.workspace_id, q.enqueued_at, q.attempts`, lease.String()).Scan(&c.note, &c.owner, &c.workspace, &c.enqueued, &c.attempts)
-	if errors.Is(err, pgx.ErrNoRows) {
+	// One write transaction: the single writer makes the claim atomic, so two workers never take the same note.
+	err := ix.Pool.Write(ctx, func(tx *database.Tx) error {
+		return tx.QueryRow(ctx, `UPDATE mindmax_embedding_queue SET not_before=$1, attempts=attempts+1
+			WHERE note_id=(SELECT note_id FROM mindmax_embedding_queue WHERE not_before<=mm_now() ORDER BY enqueued_at LIMIT 1)
+			RETURNING note_id, owner_id, workspace_id, enqueued_at, attempts`, database.TS(time.Now().Add(lease))).Scan(&c.note, &c.owner, &c.workspace, &c.enqueued, &c.attempts)
+	})
+	if errors.Is(err, database.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
@@ -53,8 +55,8 @@ func (ix *Indexer) RunOnce(ctx context.Context) (bool, error) {
 		if len(msg) > 300 {
 			msg = msg[:300]
 		}
-		_, _ = ix.Pool.Exec(context.WithoutCancel(ctx), `UPDATE public.mindmax_embedding_queue SET not_before=clock_timestamp()+$2::interval, last_error=$3, attempts=CASE WHEN $4 THEN 0 ELSE attempts END WHERE note_id=$1 AND enqueued_at=$5`,
-			c.note, wait.String(), msg, code == "consent_required" || code == "not_configured" || code == "budget_exceeded", c.enqueued)
+		_, _ = ix.Pool.Exec(context.WithoutCancel(ctx), `UPDATE mindmax_embedding_queue SET not_before=$2, last_error=$3, attempts=CASE WHEN $4 THEN 0 ELSE attempts END WHERE note_id=$1 AND enqueued_at=$5`,
+			c.note, database.TS(time.Now().Add(wait)), msg, code == "consent_required" || code == "not_configured" || code == "budget_exceeded", database.TS(c.enqueued.Time))
 		return true, nil
 	}
 	return true, nil
@@ -68,9 +70,9 @@ func backoff(attempts int) time.Duration {
 func (ix *Indexer) index(ctx context.Context, c claimed) error {
 	var title, text string
 	var revision int64
-	var deleted *time.Time
-	err := ix.Pool.QueryRow(ctx, `SELECT title, public.mindmax_note_text(content), revision, deleted_at FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, c.note, c.owner, c.workspace).Scan(&title, &text, &revision, &deleted)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && deleted != nil) {
+	var deleted database.NullTime
+	err := ix.Pool.QueryRow(ctx, `SELECT title, mm_note_text(content), revision, deleted_at FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, c.note, c.owner, c.workspace).Scan(&title, &text, &revision, &deleted)
+	if errors.Is(err, database.ErrNoRows) || (err == nil && deleted.Valid) {
 		// A trashed or vanished note leaves the index (trash keeps the note, so restoring re-queues it).
 		return ix.write(ctx, c, revision, nil, "")
 	}
@@ -87,14 +89,18 @@ func (ix *Indexer) index(ctx context.Context, c claimed) error {
 	}
 	// Reuse every stored vector whose chunk text and model are unchanged, wherever it was in the note.
 	known := map[string][]float32{}
-	rows, err := ix.Pool.Query(ctx, `SELECT content_hash, embedding::real[] FROM public.mindmax_note_chunks WHERE note_id=$1 AND model=$2`, c.note, cfg.Model)
+	rows, err := ix.Pool.Query(ctx, `SELECT content_hash, embedding FROM mindmax_note_chunks WHERE note_id=$1 AND model=$2`, c.note, cfg.Model)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
-		var h []byte
-		var v []float32
-		if err := rows.Scan(&h, &v); err != nil {
+		var h, raw []byte
+		if err := rows.Scan(&h, &raw); err != nil {
+			rows.Close()
+			return err
+		}
+		v, err := decodeVector(raw)
+		if err != nil {
 			rows.Close()
 			return err
 		}
@@ -143,34 +149,34 @@ func (ix *Indexer) write(ctx context.Context, c claimed, revision int64, rows []
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
+	defer tx.Rollback()
 	var current int64
-	var deleted *time.Time
-	err = tx.QueryRow(ctx, `SELECT revision, deleted_at FROM public.mindmax_notes WHERE id=$1 FOR SHARE`, c.note).Scan(&current, &deleted)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	var deleted database.NullTime
+	err = tx.QueryRow(ctx, `SELECT revision, deleted_at FROM mindmax_notes WHERE id=$1`, c.note).Scan(&current, &deleted)
+	if err != nil && !errors.Is(err, database.ErrNoRows) {
 		return err
 	}
-	if err == nil && (current != revision || (rows != nil && deleted != nil)) {
+	if err == nil && (current != revision || (rows != nil && deleted.Valid)) {
 		// Stale: release the claim so the queued newer change runs now.
-		_, err = tx.Exec(ctx, `UPDATE public.mindmax_embedding_queue SET not_before=clock_timestamp() WHERE note_id=$1`, c.note)
+		_, err = tx.Exec(ctx, `UPDATE mindmax_embedding_queue SET not_before=mm_now() WHERE note_id=$1`, c.note)
 		if err != nil {
 			return err
 		}
-		return tx.Commit(ctx)
+		return tx.Commit()
 	}
-	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_note_chunks WHERE note_id=$1`, c.note); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM mindmax_note_chunks WHERE note_id=$1`, c.note); err != nil {
 		return err
 	}
 	for i, r := range rows {
-		if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_note_chunks(note_id,owner_id,workspace_id,chunk_index,content_hash,text,model,embedding,note_revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8::real[]::public.halfvec,$9)`,
-			c.note, c.owner, c.workspace, i, r.chunk.Hash[:], r.chunk.Text, model, Normalize(r.vector), revision); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO mindmax_note_chunks(note_id,owner_id,workspace_id,chunk_index,content_hash,text,model,embedding,note_revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+			c.note, c.owner, c.workspace, i, r.chunk.Hash[:], r.chunk.Text, model, encodeVector(Normalize(r.vector)), revision); err != nil {
 			return err
 		}
 	}
-	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_embedding_queue WHERE note_id=$1 AND enqueued_at=$2`, c.note, c.enqueued); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM mindmax_embedding_queue WHERE note_id=$1 AND enqueued_at=$2`, c.note, c.enqueued); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	return tx.Commit()
 }
 
 // Run drains the queue until ctx ends, resting when there is nothing due.

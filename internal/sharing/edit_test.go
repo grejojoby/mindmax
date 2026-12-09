@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
 )
@@ -21,16 +23,16 @@ func TestEditSharesIntegration(t *testing.T) {
 	for i, u := range []string{"user0", "user1", "user2"} {
 		ws := strings.Replace(u, "user", "workspace", 1)
 		for _, q := range []string{
-			`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES('` + u + `','Name ` + u + `','` + u + `@example.invalid','x','x')`,
-			`INSERT INTO public.mindmax_workspaces(id,name) VALUES('` + ws + `','` + ws + `')`,
-			`INSERT INTO public.mindmax_memberships VALUES('` + u + `','` + ws + `','owner')`,
+			`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES('` + u + `','Name ` + u + `','` + u + `@example.invalid',x'78',x'78')`,
+			`INSERT INTO mindmax_workspaces(id,name) VALUES('` + ws + `','` + ws + `')`,
+			`INSERT INTO mindmax_memberships VALUES('` + u + `','` + ws + `','owner')`,
 		} {
 			if _, err := pool.Exec(ctx, q); err != nil {
 				t.Fatal(err)
 			}
 		}
 		sum := sha256.Sum256([]byte(tokens[i]))
-		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], u, ws); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,$2,$3,$4)`, sum[:], u, ws, database.TS(time.Now().Add(24*time.Hour))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -65,12 +67,12 @@ func TestEditSharesIntegration(t *testing.T) {
 	create := func(parent, title string) string {
 		raw, _ := json.Marshal(doc("original"))
 		tx, _ := pool.Begin(ctx)
-		defer tx.Rollback(ctx)
+		defer tx.Rollback()
 		id, _, err := notes.CreateChild(ctx, tx, "user0", "workspace0", parent, title, raw)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = tx.Commit(ctx)
+		_ = tx.Commit()
 		return id
 	}
 	top := create("", "Plan")
@@ -120,7 +122,7 @@ func TestEditSharesIntegration(t *testing.T) {
 
 	// The note stays the owner's; the owner sees who saved it last, until the owner saves.
 	var owner, editor string
-	if err := pool.QueryRow(ctx, `SELECT owner_id,coalesce(edited_by,'') FROM public.mindmax_notes WHERE id=$1`, child).Scan(&owner, &editor); err != nil || owner != "user0" || editor != "user1" {
+	if err := pool.QueryRow(ctx, `SELECT owner_id,coalesce(edited_by,'') FROM mindmax_notes WHERE id=$1`, child).Scan(&owner, &editor); err != nil || owner != "user0" || editor != "user1" {
 		t.Fatalf("owner %q editor %q %v", owner, editor, err)
 	}
 	if c, out = do("GET", "/api/v1/notes/"+child, nil, 0); c != 200 || out["lastEditedBy"] != "Name user1" {
@@ -133,7 +135,7 @@ func TestEditSharesIntegration(t *testing.T) {
 		t.Fatalf("the owner's save clears the last editor: %v", out)
 	}
 	var versions int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_note_versions WHERE note_id=$1`, child).Scan(&versions); err != nil || versions != 2 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_note_versions WHERE note_id=$1`, child).Scan(&versions); err != nil || versions != 2 {
 		t.Fatalf("each save keeps the previous version in history: %d %v", versions, err)
 	}
 
@@ -156,7 +158,7 @@ func TestEditSharesIntegration(t *testing.T) {
 		t.Fatalf("read-only again: %d", c)
 	}
 	var text string
-	if err := pool.QueryRow(ctx, `SELECT content::text FROM public.mindmax_notes WHERE id=$1`, top).Scan(&text); err != nil || !strings.Contains(text, "original") {
+	if err := pool.QueryRow(ctx, `SELECT content FROM mindmax_notes WHERE id=$1`, top).Scan(&text); err != nil || !strings.Contains(text, "original") {
 		t.Fatalf("the note must be unchanged: %s %v", text, err)
 	}
 }

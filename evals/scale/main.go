@@ -1,3 +1,8 @@
+//go:build postgres
+
+// Set aside by F2 (decision 0012): this benchmark measures the PostgreSQL deployment and is built only with
+// -tags postgres. F2's gate re-measures the 100,000-note scale run on SQLite with a new harness.
+
 // Command scale measures Mindmax search, indexing and the Phase 3 upgrade on a synthetic multi-account corpus
 // (plan: 25 accounts, 100,000 notes, 2 CPU / 4 GB). It runs the application's own code (migrations, keyword search,
 // the semantic indexer and retriever) against a disposable, empty PostgreSQL database. Embeddings come from a

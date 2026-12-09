@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
-	"github.com/jackc/pgx/v5"
 )
 
 type correctionInput struct {
@@ -47,11 +47,11 @@ func (h *Handler) correctTranscript(w http.ResponseWriter, r *http.Request, p id
 		fail(w, 503, "unavailable", "")
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	var raw, original []byte
 	var revision int
-	err = tx.QueryRow(ctx, `SELECT m.transcript, m.transcript_original, m.transcript_revision FROM public.mindmax_meetings m WHERE m.id=$1`+scope+` FOR UPDATE`, id, p.UserID, p.WorkspaceID).Scan(&raw, &original, &revision)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT m.transcript, m.transcript_original, m.transcript_revision FROM mindmax_meetings m WHERE m.id=$1`+scope+``, id, p.UserID, p.WorkspaceID).Scan(&raw, &original, &revision)
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "")
 		return
 	}
@@ -68,7 +68,7 @@ func (h *Handler) correctTranscript(w http.ResponseWriter, r *http.Request, p id
 		return
 	}
 	var running bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_meeting_jobs WHERE meeting_id=$1 AND state='running')`, id).Scan(&running); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_meeting_jobs WHERE meeting_id=$1 AND state='running')`, id).Scan(&running); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
@@ -102,12 +102,12 @@ func (h *Handler) correctTranscript(w http.ResponseWriter, r *http.Request, p id
 		}
 		next = corrected
 	}
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET transcript_original=CASE WHEN $3 THEN NULL ELSE COALESCE(transcript_original, transcript) END,
-		transcript=$2, transcript_revision=transcript_revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=$1`, id, next, in.RestoreOriginal); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_meetings SET transcript_original=CASE WHEN $3 THEN NULL ELSE COALESCE(transcript_original, transcript) END,
+		transcript=$2, transcript_revision=transcript_revision+1, updated_at=mm_now() WHERE id=$1`, id, string(next), in.RestoreOriginal); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = tx.Commit(); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}

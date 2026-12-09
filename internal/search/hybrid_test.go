@@ -72,7 +72,7 @@ func TestHybridIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = tx.Commit(ctx)
+		_ = tx.Commit()
 		ids[n.Title] = id
 	}
 	for {
@@ -149,7 +149,7 @@ func TestHybridIntegration(t *testing.T) {
 				t.Fatalf("cross-language result must be a meaning match with sources: %+v", r)
 			}
 			var stored string
-			_ = pool.QueryRow(ctx, `SELECT text FROM public.mindmax_note_chunks WHERE note_id=$1 AND chunk_index=$2`, r.NoteID, r.Sources[0].ChunkIndex).Scan(&stored)
+			_ = pool.QueryRow(ctx, `SELECT text FROM mindmax_note_chunks WHERE note_id=$1 AND chunk_index=$2`, r.NoteID, r.Sources[0].ChunkIndex).Scan(&stored)
 			if !strings.HasPrefix(stored, strings.TrimSuffix(r.Sources[0].Text, "…")) {
 				t.Fatalf("the citation must match the stored chunk: %q vs %q", r.Sources[0].Text, stored)
 			}
@@ -167,10 +167,10 @@ func TestHybridIntegration(t *testing.T) {
 		}
 	}
 	project := notes.NewID()
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,$2,$3,'Finance')`, project, p.UserID, p.WorkspaceID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,$2,$3,'Finance')`, project, p.UserID, p.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=$1 WHERE id=$2`, project, budgetNote); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET project_id=$1 WHERE id=$2`, project, budgetNote); err != nil {
 		t.Fatal(err)
 	}
 	inside, st := h.withMeaning(ctx, p, "बजट", nil, 10, Scope{Project: project})
@@ -188,12 +188,12 @@ func TestHybridIntegration(t *testing.T) {
 	budget := ids["Q3 budget review"]
 	tx, _ := pool.Begin(ctx)
 	var rev int64
-	_ = tx.QueryRow(ctx, `SELECT revision FROM public.mindmax_notes WHERE id=$1`, budget).Scan(&rev)
+	_ = tx.QueryRow(ctx, `SELECT revision FROM mindmax_notes WHERE id=$1`, budget).Scan(&rev)
 	b, _ := json.Marshal(map[string]any{"type": "doc", "content": []any{map[string]any{"type": "paragraph", "attrs": map[string]any{"id": notes.NewID()}, "content": []any{map[string]any{"type": "text", "text": "Rewritten about rice."}}}}})
 	if _, ok, err := notes.ReplaceIfRevision(ctx, tx, p.UserID, p.WorkspaceID, budget, rev, "Q3 budget review", b); err != nil || !ok {
 		t.Fatal(err)
 	}
-	_ = tx.Commit(ctx)
+	_ = tx.Commit()
 	hits, err := ret.Search(ctx, p, "budget", 20)
 	if err != nil {
 		t.Fatal(err)
@@ -240,7 +240,9 @@ func TestHybridEvaluationLive(t *testing.T) {
 	}
 	provider := meetings.NewProvider()
 	cfg := meetings.ProviderConfig{BaseURL: base, Key: key, Model: model}
-	real := func(ctx context.Context, _ meetings.ProviderConfig, in []string) ([][]float32, error) { return provider.Embed(ctx, cfg, in) }
+	real := func(ctx context.Context, _ meetings.ProviderConfig, in []string) ([][]float32, error) {
+		return provider.Embed(ctx, cfg, in)
+	}
 	conceptEmbedSaved := conceptEmbedFunc
 	conceptEmbedFunc = real
 	defer func() { conceptEmbedFunc = conceptEmbedSaved }()

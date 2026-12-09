@@ -13,10 +13,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -25,9 +24,9 @@ const (
 	sharedTitle = "Tasks"
 )
 
-type Handler struct{ pool *pgxpool.Pool }
+type Handler struct{ db *database.DB }
 
-func New(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
+func New(db *database.DB) *Handler { return &Handler{db: db} }
 
 // Task is one to-do item and where it lives.
 type Task struct {
@@ -166,7 +165,10 @@ type filter struct {
 	weekEnd   string // the Sunday on or after today
 }
 
-func validDay(s string) bool { _, err := time.Parse("2006-01-02", s); return err == nil && len(s) == 10 }
+func validDay(s string) bool {
+	_, err := time.Parse("2006-01-02", s)
+	return err == nil && len(s) == 10
+}
 
 func parseFilter(r *http.Request) (f filter, ok bool) {
 	q := r.URL.Query()
@@ -259,9 +261,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 		cond = " AND project_id IS NULL"
 	default:
 		args = append(args, f.project)
-		cond = " AND project_id IN (SELECT public.mindmax_project_branch($3::uuid))"
+		cond = " AND project_id IN (WITH RECURSIVE branch(id, depth) AS (SELECT $3, 0 UNION ALL SELECT p.id, b.depth + 1 FROM mindmax_projects p JOIN branch b ON p.parent_id = b.id WHERE b.depth < 16) SELECT id FROM branch)"
 	}
-	rows, err := h.pool.Query(r.Context(), `SELECT id::text,title,revision,content,project_id::text FROM public.mindmax_notes WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2`+cond+` AND `+notes.OutsideTemplates("id")+` AND content::text LIKE '%taskItem%' AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY updated_at DESC, id`, args...)
+	rows, err := h.db.Query(r.Context(), `SELECT id,title,revision,content,project_id FROM mindmax_notes WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2`+cond+` AND `+notes.OutsideTemplates("id")+` AND content LIKE '%taskItem%' AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY updated_at DESC, id`, args...)
 	if err != nil {
 		unavailable(w)
 		return
@@ -334,18 +336,18 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request, p identity.Prin
 		return
 	}
 	ctx := r.Context()
-	tx, err := h.pool.Begin(ctx)
+	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		unavailable(w)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	var title string
 	var rev int64
 	var raw []byte
 	var project *string
-	err = tx.QueryRow(ctx, `SELECT title,revision,content,project_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, noteID, p.UserID, p.WorkspaceID).Scan(&title, &rev, &raw, &project)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT title,revision,content,project_id FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, noteID, p.UserID, p.WorkspaceID).Scan(&title, &rev, &raw, &project)
+	if errors.Is(err, database.ErrNoRows) {
 		failure(w, 404, "not_found", "Task not found.")
 		return
 	}
@@ -395,7 +397,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request, p identity.Prin
 		failure(w, 409, "conflict", "This note changed. Review it before changing this task.")
 		return
 	}
-	if tx.Commit(ctx) != nil {
+	if tx.Commit() != nil {
 		unavailable(w)
 		return
 	}
@@ -498,7 +500,7 @@ func (h *Handler) add(w http.ResponseWriter, r *http.Request, p identity.Princip
 
 // existing finds a live task item with this id, so a retried add after a lost reply changes nothing.
 func (h *Handler) existing(ctx context.Context, p identity.Principal, itemID string) (Task, bool, error) {
-	rows, err := h.pool.Query(ctx, `SELECT id::text,title,revision,content,project_id::text FROM public.mindmax_notes WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2 AND content::text LIKE '%'||$3||'%'`, p.UserID, p.WorkspaceID, itemID)
+	rows, err := h.db.Query(ctx, `SELECT id,title,revision,content,project_id FROM mindmax_notes WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2 AND content LIKE '%'||$3||'%'`, p.UserID, p.WorkspaceID, itemID)
 	if err != nil {
 		return Task{}, false, err
 	}
@@ -531,32 +533,29 @@ func (h *Handler) existing(ctx context.Context, p identity.Principal, itemID str
 
 // findOrCreate returns the live note with this title under parent (top level when parent is ""),
 // creating it with an empty body when missing.
-func (h *Handler) findNote(ctx context.Context, tx pgx.Tx, p identity.Principal, parentID, title string) (id string, rev int64, raw []byte, err error) {
+func (h *Handler) findNote(ctx context.Context, tx *database.Tx, p identity.Principal, parentID, title string) (id string, rev int64, raw []byte, err error) {
 	var parent any
 	if parentID != "" {
 		parent = parentID
 	}
-	err = tx.QueryRow(ctx, `SELECT id::text,revision,content FROM public.mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND title=$3 AND parent_id IS NOT DISTINCT FROM $4::uuid ORDER BY id LIMIT 1`, p.UserID, p.WorkspaceID, title, parent).Scan(&id, &rev, &raw)
+	err = tx.QueryRow(ctx, `SELECT id,revision,content FROM mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND title=$3 AND parent_id IS $4 ORDER BY id LIMIT 1`, p.UserID, p.WorkspaceID, title, parent).Scan(&id, &rev, &raw)
 	return
 }
 
 func (h *Handler) addOnce(ctx context.Context, p identity.Principal, parentTitle, title string, item node) (Task, bool, error) {
 	var zero Task
-	tx, err := h.pool.Begin(ctx)
+	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return zero, false, err
 	}
-	defer tx.Rollback(ctx)
-	// One add at a time per account: two first-ever adds (say, two devices flushing offline queues) would
-	// otherwise both find no Tasks note and each create one. The lock is released at commit or rollback.
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('mindmax-tasks-add:'||$1::text||':'||$2::text, 0))`, p.UserID, p.WorkspaceID); err != nil {
-		return zero, false, err
-	}
+	defer tx.Rollback()
+	// One add at a time per account: the single writer serialises write transactions, so two first-ever adds
+	// (say, two devices flushing offline queues) cannot both find no Tasks note and each create one.
 	parentID := ""
 	if parentTitle != "" || title == sharedTitle {
 		// The shared note: find it, or create it holding the new item.
 		id, rev, raw, err := h.findNote(ctx, tx, p, "", sharedTitle)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			if parentTitle != "" { // a day note needs the shared note first
 				empty, _ := json.Marshal(node{"type": "doc", "content": []any{node{"type": "paragraph", "attrs": node{"id": notes.NewID()}}}})
 				if parentID, _, err = notes.CreateChild(ctx, tx, p.UserID, p.WorkspaceID, "", sharedTitle, empty); err != nil {
@@ -581,7 +580,7 @@ func (h *Handler) addOnce(ctx context.Context, p identity.Principal, parentTitle
 		}
 	}
 	id, rev, raw, err := h.findNote(ctx, tx, p, parentID, title)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, database.ErrNoRows) {
 		doc := node{"type": "doc", "content": []any{}}
 		appendItem(doc, item)
 		body, _ := json.Marshal(doc)
@@ -597,7 +596,7 @@ func (h *Handler) addOnce(ctx context.Context, p identity.Principal, parentTitle
 	return h.appendTo(ctx, tx, p, id, title, rev, raw, item)
 }
 
-func (h *Handler) appendTo(ctx context.Context, tx pgx.Tx, p identity.Principal, id, title string, rev int64, raw []byte, item node) (Task, bool, error) {
+func (h *Handler) appendTo(ctx context.Context, tx *database.Tx, p identity.Principal, id, title string, rev int64, raw []byte, item node) (Task, bool, error) {
 	var zero Task
 	var doc node
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -612,8 +611,8 @@ func (h *Handler) appendTo(ctx context.Context, tx pgx.Tx, p identity.Principal,
 	return commit(ctx, tx, taskOf(id, title, newRev, item, nil))
 }
 
-func commit(ctx context.Context, tx pgx.Tx, t Task) (Task, bool, error) {
-	if err := tx.Commit(ctx); err != nil {
+func commit(ctx context.Context, tx *database.Tx, t Task) (Task, bool, error) {
+	if err := tx.Commit(); err != nil {
 		return Task{}, false, err
 	}
 	return t, true, nil

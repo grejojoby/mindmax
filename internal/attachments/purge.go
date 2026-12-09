@@ -3,7 +3,7 @@ package attachments
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/grejojoby/mindmax/internal/database"
 )
 
 // FileRemoval lists the stored files a committed purge leaves to remove.
@@ -12,9 +12,9 @@ type FileRemoval struct{ keys []string }
 // PurgeNotes deletes, inside the caller's transaction, the metadata of every file attached to the notes (their
 // extracted text cascades). The caller must hold the workspace membership lock, which also serializes it with upload
 // finalization. Storage keys are random and never reused, so removing them after commit cannot hit a newer file.
-func PurgeNotes(ctx context.Context, tx pgx.Tx, owner, workspace string, notes []string) (FileRemoval, int, int64, error) {
+func PurgeNotes(ctx context.Context, tx *database.Tx, owner, workspace string, notes []string) (FileRemoval, int, int64, error) {
 	var removal FileRemoval
-	rows, err := tx.Query(ctx, `DELETE FROM public.mindmax_attachments WHERE owner_id=$1 AND workspace_id=$2 AND note_id=ANY($3::uuid[]) RETURNING storage_key,size`, owner, workspace, notes)
+	rows, err := tx.Query(ctx, `DELETE FROM mindmax_attachments WHERE owner_id=$1 AND workspace_id=$2 AND note_id IN (SELECT value FROM json_each($3)) RETURNING storage_key,size`, owner, workspace, database.JSONList(notes))
 	if err != nil {
 		return removal, 0, 0, err
 	}

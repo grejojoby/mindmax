@@ -19,13 +19,12 @@ import (
 	"unicode"
 
 	"github.com/grejojoby/mindmax/internal/attachments"
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/portability/archive"
 	"github.com/grejojoby/mindmax/internal/portability/markdown"
 	"github.com/grejojoby/mindmax/internal/portability/notion"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // MaxMarkdownBytes bounds one Markdown file; a note document is capped at notes.MaxContentBytes
@@ -42,7 +41,7 @@ var (
 )
 
 type Importer struct {
-	Pool        *pgxpool.Pool
+	Pool        *database.DB
 	Attachments *attachments.Handler
 }
 
@@ -122,7 +121,7 @@ func (im *Importer) Run(ctx context.Context, p identity.Principal, importID, sou
 		if err != nil && ctx.Err() == nil {
 			bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
-			_, _ = im.Pool.Exec(bg, `UPDATE public.mindmax_imports SET state='failed',updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND state='running'`, importID)
+			_, _ = im.Pool.Exec(bg, `UPDATE mindmax_imports SET state='failed',updated_at=mm_now() WHERE id=$1 AND state='running'`, importID)
 		}
 	}()
 
@@ -183,12 +182,12 @@ func (im *Importer) beginKind(ctx context.Context, p identity.Principal, importI
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
-	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_imports(id,owner_id,workspace_id,source_name,kind,state) VALUES($1,$2,$3,$4,$5,'running') ON CONFLICT(id) DO NOTHING`, importID, p.UserID, p.WorkspaceID, cleanName(sourceName), kind); err != nil {
+	defer tx.Rollback()
+	if _, err = tx.Exec(ctx, `INSERT INTO mindmax_imports(id,owner_id,workspace_id,source_name,kind,state) VALUES($1,$2,$3,$4,$5,'running') ON CONFLICT(id) DO NOTHING`, importID, p.UserID, p.WorkspaceID, cleanName(sourceName), kind); err != nil {
 		return err
 	}
 	var owner, workspace, state, storedKind string
-	err = tx.QueryRow(ctx, `SELECT owner_id,workspace_id,state,kind FROM public.mindmax_imports WHERE id=$1 FOR UPDATE`, importID).Scan(&owner, &workspace, &state, &storedKind)
+	err = tx.QueryRow(ctx, `SELECT owner_id,workspace_id,state,kind FROM mindmax_imports WHERE id=$1`, importID).Scan(&owner, &workspace, &state, &storedKind)
 	if err != nil || owner != p.UserID || workspace != p.WorkspaceID {
 		return ErrNotFound
 	}
@@ -196,7 +195,7 @@ func (im *Importer) beginKind(ctx context.Context, p identity.Principal, importI
 		return ErrFinished
 	}
 	var have int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_import_items WHERE import_id=$1`, importID).Scan(&have); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM mindmax_import_items WHERE import_id=$1`, importID).Scan(&have); err != nil {
 		return err
 	}
 	if storedKind != kind {
@@ -205,18 +204,18 @@ func (im *Importer) beginKind(ctx context.Context, p identity.Principal, importI
 		if have != 0 {
 			return ErrMismatch
 		}
-		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_imports SET kind=$2 WHERE id=$1`, importID, kind); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE mindmax_imports SET kind=$2 WHERE id=$1`, importID, kind); err != nil {
 			return err
 		}
 	}
 	if have == 0 {
 		for i, it := range plan.Items {
-			if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_import_items(import_id,idx,path,source,folder,parent_idx) VALUES($1,$2,$3,$4,$5,$6)`, importID, i, it.Path, it.Source, it.Folder, it.Parent); err != nil {
+			if _, err = tx.Exec(ctx, `INSERT INTO mindmax_import_items(import_id,idx,path,source,folder,parent_idx) VALUES($1,$2,$3,$4,$5,$6)`, importID, i, it.Path, it.Source, it.Folder, it.Parent); err != nil {
 				return err
 			}
 		}
 	} else {
-		rows, err := tx.Query(ctx, `SELECT idx,path,source,folder,parent_idx FROM public.mindmax_import_items WHERE import_id=$1 ORDER BY idx`, importID)
+		rows, err := tx.Query(ctx, `SELECT idx,path,source,folder,parent_idx FROM mindmax_import_items WHERE import_id=$1 ORDER BY idx`, importID)
 		if err != nil {
 			return err
 		}
@@ -243,14 +242,14 @@ func (im *Importer) beginKind(ctx context.Context, p identity.Principal, importI
 			return ErrMismatch
 		}
 	}
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_imports SET state='running',updated_at=CURRENT_TIMESTAMP WHERE id=$1`, importID); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_imports SET state='running',updated_at=mm_now() WHERE id=$1`, importID); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	return tx.Commit()
 }
 
 func (im *Importer) load(ctx context.Context, importID string) ([]item, error) {
-	rows, err := im.Pool.Query(ctx, `SELECT idx,path,source,folder,parent_idx,COALESCE(note_id::text,''),converted FROM public.mindmax_import_items WHERE import_id=$1 ORDER BY idx`, importID)
+	rows, err := im.Pool.Query(ctx, `SELECT idx,path,source,folder,parent_idx,COALESCE(note_id,''),converted FROM mindmax_import_items WHERE import_id=$1 ORDER BY idx`, importID)
 	if err != nil {
 		return nil, err
 	}
@@ -276,9 +275,9 @@ func (im *Importer) create(ctx context.Context, p identity.Principal, importID s
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
+	defer tx.Rollback()
 	var existing *string
-	if err = tx.QueryRow(ctx, `SELECT note_id::text FROM public.mindmax_import_items WHERE import_id=$1 AND idx=$2 FOR UPDATE`, importID, x.idx).Scan(&existing); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT note_id FROM mindmax_import_items WHERE import_id=$1 AND idx=$2`, importID, x.idx).Scan(&existing); err != nil {
 		return "", err
 	}
 	if existing != nil { // another runner got here first
@@ -292,10 +291,10 @@ func (im *Importer) create(ctx context.Context, p identity.Principal, importID s
 	if err != nil {
 		return "", err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_import_items SET note_id=$3 WHERE import_id=$1 AND idx=$2`, importID, x.idx, id); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_import_items SET note_id=$3 WHERE import_id=$1 AND idx=$2`, importID, x.idx, id); err != nil {
 		return "", err
 	}
-	return id, tx.Commit(ctx)
+	return id, tx.Commit()
 }
 
 // titleOf is the placeholder title used until the file is converted.
@@ -403,7 +402,7 @@ func (im *Importer) fill(ctx context.Context, p identity.Principal, importID str
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
+	defer tx.Rollback()
 	_, ok, err = notes.ReplaceIfRevision(ctx, tx, p.UserID, p.WorkspaceID, x.noteID, 1, res.Title, res.Doc)
 	if err != nil {
 		return err
@@ -412,10 +411,10 @@ func (im *Importer) fill(ctx context.Context, p identity.Principal, importID str
 		warns = append(warns, markdown.Warning{Kind: "edited-during-import", Detail: "The note changed while importing, so its content was not replaced."})
 	}
 	raw, _ := json.Marshal(warns)
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_import_items SET converted=true,warnings=$3 WHERE import_id=$1 AND idx=$2`, importID, x.idx, raw); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_import_items SET converted=true,warnings=$3 WHERE import_id=$1 AND idx=$2`, importID, x.idx, string(raw)); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	return tx.Commit()
 }
 
 // attach returns "" on success or a warning kind. Quota and content refusals are findings, not
@@ -450,14 +449,14 @@ func (im *Importer) mark(ctx context.Context, importID string, idx int, warns []
 		warns = []markdown.Warning{}
 	}
 	raw, _ := json.Marshal(warns)
-	_, err := im.Pool.Exec(ctx, `UPDATE public.mindmax_import_items SET converted=true,warnings=$3 WHERE import_id=$1 AND idx=$2`, importID, idx, raw)
+	_, err := im.Pool.Exec(ctx, `UPDATE mindmax_import_items SET converted=true,warnings=$3 WHERE import_id=$1 AND idx=$2`, importID, idx, string(raw))
 	return err
 }
 
 func (im *Importer) finish(ctx context.Context, p identity.Principal, importID string, arc *archive.Archive) (*Report, error) {
 	rep := &Report{ImportID: importID, State: "done", Skipped: arc.Skipped, Counts: map[string]int{}}
 	var kind string
-	if err := im.Pool.QueryRow(ctx, `SELECT kind FROM public.mindmax_imports WHERE id=$1`, importID).Scan(&kind); err != nil {
+	if err := im.Pool.QueryRow(ctx, `SELECT kind FROM mindmax_imports WHERE id=$1`, importID).Scan(&kind); err != nil {
 		return nil, err
 	}
 	addEntry := func(p, kind, detail string) {
@@ -468,7 +467,7 @@ func (im *Importer) finish(ctx context.Context, p identity.Principal, importID s
 			rep.Truncated = true
 		}
 	}
-	rows, err := im.Pool.Query(ctx, `SELECT path,folder,warnings,parent_idx,COALESCE(note_id::text,'') FROM public.mindmax_import_items WHERE import_id=$1 ORDER BY idx`, importID)
+	rows, err := im.Pool.Query(ctx, `SELECT path,folder,warnings,parent_idx,COALESCE(note_id,'') FROM mindmax_import_items WHERE import_id=$1 ORDER BY idx`, importID)
 	if err != nil {
 		return nil, err
 	}
@@ -510,7 +509,7 @@ func (im *Importer) finish(ctx context.Context, p identity.Principal, importID s
 	}
 	// A Notion page already brought in by an earlier import (not rolled back) is a likely duplicate.
 	if kind == "notion" && len(rep.SourceMap) > 0 {
-		prev, err := im.Pool.Query(ctx, `SELECT i.path FROM public.mindmax_import_items i JOIN public.mindmax_imports m ON m.id=i.import_id WHERE m.owner_id=$1 AND m.workspace_id=$2 AND m.kind='notion' AND m.state<>'rolled-back' AND m.id<>$3`, p.UserID, p.WorkspaceID, importID)
+		prev, err := im.Pool.Query(ctx, `SELECT i.path FROM mindmax_import_items i JOIN mindmax_imports m ON m.id=i.import_id WHERE m.owner_id=$1 AND m.workspace_id=$2 AND m.kind='notion' AND m.state<>'rolled-back' AND m.id<>$3`, p.UserID, p.WorkspaceID, importID)
 		if err != nil {
 			return nil, err
 		}
@@ -532,7 +531,7 @@ func (im *Importer) finish(ctx context.Context, p identity.Principal, importID s
 		}
 	}
 	rep.NeedsReview = needsReview(rep.Counts)
-	if err := im.Pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_attachments a WHERE a.note_id IN (SELECT note_id FROM public.mindmax_import_items WHERE import_id=$1 AND note_id IS NOT NULL)`, importID).Scan(&rep.Attached); err != nil {
+	if err := im.Pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_attachments a WHERE a.note_id IN (SELECT note_id FROM mindmax_import_items WHERE import_id=$1 AND note_id IS NOT NULL)`, importID).Scan(&rep.Attached); err != nil {
 		return nil, err
 	}
 	return rep, im.complete(ctx, p, importID, rep)
@@ -545,10 +544,10 @@ func (im *Importer) complete(ctx context.Context, p identity.Principal, importID
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
+	defer tx.Rollback()
 	var source string
 	var existing *string
-	if err = tx.QueryRow(ctx, `SELECT source_name,report_note_id::text FROM public.mindmax_imports WHERE id=$1 FOR UPDATE`, importID).Scan(&source, &existing); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT source_name,report_note_id FROM mindmax_imports WHERE id=$1`, importID).Scan(&source, &existing); err != nil {
 		return err
 	}
 	if existing != nil {
@@ -569,10 +568,10 @@ func (im *Importer) complete(ctx context.Context, p identity.Principal, importID
 		rep.ReportNoteID = id
 	}
 	raw, _ := json.Marshal(rep)
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_imports SET state='done',updated_at=CURRENT_TIMESTAMP,report=$2,report_note_id=$3 WHERE id=$1`, importID, raw, rep.ReportNoteID); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_imports SET state='done',updated_at=mm_now(),report=$2,report_note_id=$3 WHERE id=$1`, importID, string(raw), rep.ReportNoteID); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	return tx.Commit()
 }
 
 // Rollback trashes every live note the import created, children first. Trash is reversible and
@@ -583,10 +582,10 @@ func (im *Importer) Rollback(ctx context.Context, p identity.Principal, importID
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
+	defer tx.Rollback()
 	var owner, workspace, state string
-	err = tx.QueryRow(ctx, `SELECT owner_id,workspace_id,state FROM public.mindmax_imports WHERE id=$1 FOR UPDATE`, importID).Scan(&owner, &workspace, &state)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (owner != p.UserID || workspace != p.WorkspaceID)) {
+	err = tx.QueryRow(ctx, `SELECT owner_id,workspace_id,state FROM mindmax_imports WHERE id=$1`, importID).Scan(&owner, &workspace, &state)
+	if errors.Is(err, database.ErrNoRows) || (err == nil && (owner != p.UserID || workspace != p.WorkspaceID)) {
 		return 0, ErrNotFound
 	}
 	if err != nil {
@@ -596,10 +595,10 @@ func (im *Importer) Rollback(ctx context.Context, p identity.Principal, importID
 		return 0, nil
 	}
 	var member string
-	if err = tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, p.UserID, p.WorkspaceID).Scan(&member); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT user_id FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&member); err != nil {
 		return 0, err
 	}
-	rows, err := tx.Query(ctx, `SELECT note_id::text FROM public.mindmax_import_items WHERE import_id=$1 AND note_id IS NOT NULL ORDER BY idx DESC`, importID)
+	rows, err := tx.Query(ctx, `SELECT note_id FROM mindmax_import_items WHERE import_id=$1 AND note_id IS NOT NULL ORDER BY idx DESC`, importID)
 	if err != nil {
 		return 0, err
 	}
@@ -617,7 +616,7 @@ func (im *Importer) Rollback(ctx context.Context, p identity.Principal, importID
 		return 0, err
 	}
 	var reportNote *string
-	if err = tx.QueryRow(ctx, `SELECT report_note_id::text FROM public.mindmax_imports WHERE id=$1`, importID).Scan(&reportNote); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT report_note_id FROM mindmax_imports WHERE id=$1`, importID).Scan(&reportNote); err != nil {
 		return 0, err
 	}
 	if reportNote != nil {
@@ -625,25 +624,29 @@ func (im *Importer) Rollback(ctx context.Context, p identity.Principal, importID
 	}
 	for _, id := range noteIDs {
 		hash := sha256.Sum256([]byte("import-rollback\x00" + importID + "\x00" + id))
-		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=NULL WHERE parent_id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE mindmax_notes SET parent_id=NULL WHERE parent_id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID); err != nil {
 			return 0, err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=clock_timestamp(),parent_id=NULL,favorite=false,is_templates=false,last_viewed_at=NULL,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$4,latest_payload_hash=$5 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, p.UserID, p.WorkspaceID, notes.NewID(), hash[:])
+		tag, err := tx.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now(),parent_id=NULL,favorite=false,is_templates=false,last_viewed_at=NULL,revision=revision+1,updated_at=mm_now(),latest_mutation_id=$4,latest_payload_hash=$5 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, p.UserID, p.WorkspaceID, notes.NewID(), hash[:])
 		if err != nil {
 			return 0, err
 		}
-		trashed += int(tag.RowsAffected())
+		n, err := tag.RowsAffected()
+		if err != nil {
+			return 0, err
+		}
+		trashed += int(n)
 	}
 	// A project this import created goes too, once it holds no live notes (P7.6); its grants end with it.
-	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_projects p USING public.mindmax_imports i
-		WHERE i.id=$1 AND i.created_project AND p.id=i.project_id AND p.owner_id=$2 AND p.workspace_id=$3
-		AND NOT EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.project_id=p.id AND n.deleted_at IS NULL)`, importID, p.UserID, p.WorkspaceID); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM mindmax_projects
+		WHERE owner_id=$2 AND workspace_id=$3 AND id=(SELECT i.project_id FROM mindmax_imports i WHERE i.id=$1 AND i.created_project)
+		AND NOT EXISTS(SELECT 1 FROM mindmax_notes n WHERE n.project_id=mindmax_projects.id AND n.deleted_at IS NULL)`, importID, p.UserID, p.WorkspaceID); err != nil {
 		return 0, err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_imports SET state='rolled-back',updated_at=CURRENT_TIMESTAMP WHERE id=$1`, importID); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_imports SET state='rolled-back',updated_at=mm_now() WHERE id=$1`, importID); err != nil {
 		return 0, err
 	}
-	return trashed, tx.Commit(ctx)
+	return trashed, tx.Commit()
 }
 
 // notionRun carries what a Notion export adds to a Markdown import: database CSVs read as pages.
@@ -658,10 +661,10 @@ func notionTitle(title string) string {
 }
 
 // importProject is the project an import's top-level notes go into (P7.6), or nil.
-func importProject(ctx context.Context, tx pgx.Tx, importID string) (*string, error) {
+func importProject(ctx context.Context, tx *database.Tx, importID string) (*string, error) {
 	var project *string
-	err := tx.QueryRow(ctx, `SELECT project_id::text FROM public.mindmax_imports WHERE id=$1`, importID).Scan(&project)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err := tx.QueryRow(ctx, `SELECT project_id FROM mindmax_imports WHERE id=$1`, importID).Scan(&project)
+	if errors.Is(err, database.ErrNoRows) {
 		return nil, nil
 	}
 	return project, err

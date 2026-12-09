@@ -18,10 +18,10 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/portability/archive"
 	"github.com/grejojoby/mindmax/internal/portability/markdown"
-	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -130,16 +130,17 @@ type Status struct {
 	ProjectID  *string         `json:"projectId"` // the project its notes go into (P7.6)
 }
 
-const statusColumns = `i.id::text,i.source_name,i.state,i.created_at,i.updated_at,i.report,
-	(SELECT count(*) FROM public.mindmax_import_items x WHERE x.import_id=i.id),
-	(SELECT count(*) FROM public.mindmax_import_items x WHERE x.import_id=i.id AND x.note_id IS NOT NULL),
-	(SELECT count(*) FROM public.mindmax_import_items x WHERE x.import_id=i.id AND x.converted),i.project_id::text`
+const statusColumns = `i.id,i.source_name,i.state,i.created_at,i.updated_at,i.report,
+	(SELECT count(*) FROM mindmax_import_items x WHERE x.import_id=i.id),
+	(SELECT count(*) FROM mindmax_import_items x WHERE x.import_id=i.id AND x.note_id IS NOT NULL),
+	(SELECT count(*) FROM mindmax_import_items x WHERE x.import_id=i.id AND x.converted),i.project_id`
 
-func (h *Handler) scanStatus(row pgx.Row) (Status, error) {
+func (h *Handler) scanStatus(row interface{ Scan(...any) error }) (Status, error) {
 	var s Status
 	var report []byte
-	err := row.Scan(&s.ID, &s.SourceName, &s.State, &s.CreatedAt, &s.UpdatedAt, &report, &s.Total, &s.Created, &s.Converted, &s.ProjectID)
-	s.CreatedAt, s.UpdatedAt = s.CreatedAt.UTC(), s.UpdatedAt.UTC()
+	var created, updated database.Time
+	err := row.Scan(&s.ID, &s.SourceName, &s.State, &created, &updated, &report, &s.Total, &s.Created, &s.Converted, &s.ProjectID)
+	s.CreatedAt, s.UpdatedAt = created.Time.UTC(), updated.Time.UTC()
 	if s.State == "done" && len(report) > 2 {
 		s.Report = report
 	}
@@ -155,8 +156,8 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request, p identity.Prin
 		fail(w, 400, "bad_request", "")
 		return
 	}
-	s, err := h.scanStatus(h.im.Pool.QueryRow(r.Context(), `SELECT `+statusColumns+` FROM public.mindmax_imports i WHERE i.id=$1 AND i.owner_id=$2 AND i.workspace_id=$3`, id, p.UserID, p.WorkspaceID))
-	if errors.Is(err, pgx.ErrNoRows) {
+	s, err := h.scanStatus(h.im.Pool.QueryRow(r.Context(), `SELECT `+statusColumns+` FROM mindmax_imports i WHERE i.id=$1 AND i.owner_id=$2 AND i.workspace_id=$3`, id, p.UserID, p.WorkspaceID))
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "")
 		return
 	}
@@ -168,7 +169,7 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request, p identity.Prin
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Principal) {
-	rows, err := h.im.Pool.Query(r.Context(), `SELECT `+statusColumns+` FROM public.mindmax_imports i WHERE i.owner_id=$1 AND i.workspace_id=$2 ORDER BY i.created_at DESC,i.id LIMIT 20`, p.UserID, p.WorkspaceID)
+	rows, err := h.im.Pool.Query(r.Context(), `SELECT `+statusColumns+` FROM mindmax_imports i WHERE i.owner_id=$1 AND i.workspace_id=$2 ORDER BY i.created_at DESC,i.id LIMIT 20`, p.UserID, p.WorkspaceID)
 	if err != nil {
 		fail(w, 503, "unavailable", "")
 		return
@@ -215,7 +216,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p identity.Prin
 	}
 	if projectID != "" {
 		var active bool
-		if err := h.im.Pool.QueryRow(r.Context(), `SELECT archived_at IS NULL FROM public.mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, projectID, p.UserID, p.WorkspaceID).Scan(&active); err != nil || !active {
+		if err := h.im.Pool.QueryRow(r.Context(), `SELECT archived_at IS NULL FROM mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, projectID, p.UserID, p.WorkspaceID).Scan(&active); err != nil || !active {
 			fail(w, 404, "project_not_found", "That project was not found or is archived.")
 			return
 		}
@@ -230,7 +231,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p identity.Prin
 		return
 	}
 	var owner, workspace string
-	err = h.im.Pool.QueryRow(r.Context(), `SELECT owner_id,workspace_id FROM public.mindmax_imports WHERE id=$1`, id).Scan(&owner, &workspace)
+	err = h.im.Pool.QueryRow(r.Context(), `SELECT owner_id,workspace_id FROM mindmax_imports WHERE id=$1`, id).Scan(&owner, &workspace)
 	switch {
 	case err == nil && (owner != p.UserID || workspace != p.WorkspaceID):
 		fail(w, 404, "not_found", "")
@@ -238,7 +239,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p identity.Prin
 	case err == nil:
 		h.status(w, r, p) // already received
 		return
-	case !errors.Is(err, pgx.ErrNoRows):
+	case !errors.Is(err, database.ErrNoRows):
 		fail(w, 503, "unavailable", "")
 		return
 	}
@@ -332,12 +333,12 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p identity.Prin
 	}
 	if !h.enqueue(job{p, id}) {
 		// Nothing has run yet, so forget the upload and let the client retry.
-		_, _ = h.im.Pool.Exec(r.Context(), `DELETE FROM public.mindmax_imports WHERE id=$1 AND state='running'`, id)
+		_, _ = h.im.Pool.Exec(r.Context(), `DELETE FROM mindmax_imports WHERE id=$1 AND state='running'`, id)
 		os.Remove(h.zipPath(id))
 		fail(w, 429, "busy", "Other imports are still running. Try again in a few minutes.")
 		return
 	}
-	s, err := h.scanStatus(h.im.Pool.QueryRow(r.Context(), `SELECT `+statusColumns+` FROM public.mindmax_imports i WHERE i.id=$1`, id))
+	s, err := h.scanStatus(h.im.Pool.QueryRow(r.Context(), `SELECT `+statusColumns+` FROM mindmax_imports i WHERE i.id=$1`, id))
 	if err != nil {
 		fail(w, 503, "unavailable", "")
 		return
@@ -374,8 +375,8 @@ func (h *Handler) owned(w http.ResponseWriter, r *http.Request, p identity.Princ
 		fail(w, 400, "bad_request", "")
 		return "", "", false
 	}
-	err := h.im.Pool.QueryRow(r.Context(), `SELECT state FROM public.mindmax_imports WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID).Scan(&state)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err := h.im.Pool.QueryRow(r.Context(), `SELECT state FROM mindmax_imports WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID).Scan(&state)
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "")
 		return "", "", false
 	}
@@ -427,7 +428,7 @@ func (h *Handler) rollback(w http.ResponseWriter, r *http.Request, p identity.Pr
 
 // Run is the single background worker. Imports left running by a stopped server continue first.
 func (h *Handler) Run(ctx context.Context) {
-	rows, err := h.im.Pool.Query(ctx, `SELECT id::text,owner_id,workspace_id FROM public.mindmax_imports WHERE state='running' ORDER BY created_at`)
+	rows, err := h.im.Pool.Query(ctx, `SELECT id,owner_id,workspace_id FROM mindmax_imports WHERE state='running' ORDER BY created_at`)
 	if err == nil {
 		for rows.Next() {
 			var j job
@@ -475,7 +476,7 @@ func (h *Handler) execute(ctx context.Context, j job) {
 		return
 	}
 	var name string
-	_ = h.im.Pool.QueryRow(ctx, `SELECT source_name FROM public.mindmax_imports WHERE id=$1`, j.id).Scan(&name)
+	_ = h.im.Pool.QueryRow(ctx, `SELECT source_name FROM mindmax_imports WHERE id=$1`, j.id).Scan(&name)
 	_, err = h.im.Run(ctx, j.p, j.id, name, arc)
 	switch {
 	case err == nil, errors.Is(err, ErrFinished):
@@ -489,7 +490,7 @@ func (h *Handler) execute(ctx context.Context, j job) {
 func (h *Handler) fail(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, _ = h.im.Pool.Exec(ctx, `UPDATE public.mindmax_imports SET state='failed',updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND state='running'`, id)
+	_, _ = h.im.Pool.Exec(ctx, `UPDATE mindmax_imports SET state='failed',updated_at=mm_now() WHERE id=$1 AND state='running'`, id)
 }
 
 // Kept uploads of failed imports and abandoned partial uploads expire, so they cannot fill the disk.
@@ -505,8 +506,8 @@ func (h *Handler) sweep(ctx context.Context) {
 			return true
 		}
 		var state string
-		err := h.im.Pool.QueryRow(ctx, `SELECT state FROM public.mindmax_imports WHERE id=$1`, id).Scan(&state)
-		return err != nil && !errors.Is(err, pgx.ErrNoRows) || state == "running" // keep on doubt
+		err := h.im.Pool.QueryRow(ctx, `SELECT state FROM mindmax_imports WHERE id=$1`, id).Scan(&state)
+		return err != nil && !errors.Is(err, database.ErrNoRows) || state == "running" // keep on doubt
 	})
 }
 
@@ -588,7 +589,7 @@ func (h *Handler) record(ctx context.Context, p identity.Principal, id, source, 
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
+	defer tx.Rollback()
 	var project any
 	created := false
 	if projectID != "" {
@@ -599,7 +600,7 @@ func (h *Handler) record(ctx context.Context, p identity.Principal, id, source, 
 		name := newProject
 		for n := 2; ; n++ {
 			var taken bool
-			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_projects WHERE owner_id=$1 AND workspace_id=$2 AND lower(name)=lower($3) AND id<>$4)`, p.UserID, p.WorkspaceID, name, pid).Scan(&taken); err != nil {
+			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_projects WHERE owner_id=$1 AND workspace_id=$2 AND lower(name)=lower($3) AND id<>$4)`, p.UserID, p.WorkspaceID, name, pid).Scan(&taken); err != nil {
 				return err
 			}
 			if !taken || n > 100 {
@@ -612,14 +613,14 @@ func (h *Handler) record(ctx context.Context, p identity.Principal, id, source, 
 			}
 			name = string(base) + suffix
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING`, pid, p.UserID, p.WorkspaceID, name); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING`, pid, p.UserID, p.WorkspaceID, name); err != nil {
 			return err
 		}
 		project, created = pid, true
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_imports(id,owner_id,workspace_id,source_name,kind,state,project_id,created_project) VALUES($1,$2,$3,$4,'markdown','running',$5,$6) ON CONFLICT(id) DO NOTHING`,
+	if _, err = tx.Exec(ctx, `INSERT INTO mindmax_imports(id,owner_id,workspace_id,source_name,kind,state,project_id,created_project) VALUES($1,$2,$3,$4,'markdown','running',$5,$6) ON CONFLICT(id) DO NOTHING`,
 		id, p.UserID, p.WorkspaceID, source, project, created); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	return tx.Commit()
 }

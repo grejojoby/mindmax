@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -17,52 +16,30 @@ import (
 	"github.com/grejojoby/mindmax/internal/notes"
 )
 
-// D3. Runs only with MINDMAX_MEETINGS_TEST_DATABASE_URL pointing at an empty, disposable PostgreSQL database.
+// Runs on a fresh SQLite database.
 // Minutes delivered by the Mac app are regenerated after the person worked on the action items through the
 // normal notes save.
 func TestMinutesRegenerationKeepsTaskState(t *testing.T) {
-	databaseURL := os.Getenv("MINDMAX_MEETINGS_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_MEETINGS_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	store, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("refusing nonempty public schema (%d, %v)", count, err)
-	}
-	defer func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	}()
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
+	var err error
 	token := strings.Repeat("a", 43)
 	for _, q := range []string{
-		`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES('user0','user0','user0@example.invalid','x','x')`,
-		`INSERT INTO public.mindmax_workspaces(id,name) VALUES('workspace0','workspace0')`,
-		`INSERT INTO public.mindmax_memberships VALUES('user0','workspace0','owner')`,
+		`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES('user0','user0','user0@example.invalid',x'00',x'00')`,
+		`INSERT INTO mindmax_workspaces(id,name) VALUES('workspace0','workspace0')`,
+		`INSERT INTO mindmax_memberships VALUES('user0','workspace0','owner')`,
 	} {
 		if _, err = pool.Exec(ctx, q); err != nil {
 			t.Fatal(err)
 		}
 	}
 	sum := sha256.Sum256([]byte(token))
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,'user0','workspace0',CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:]); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,'user0','workspace0',$2)`, sum[:], database.TS(time.Now().Add(24*time.Hour))); err != nil {
 		t.Fatal(err)
 	}
 	host := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','workspace0','Host note',1,$2,1,$3,$4)`,
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','workspace0','Host note',1,$2,1,$3,$4)`,
 		host, `{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc"}}]}`, "dddddddd-dddd-4ddd-8ddd-dddddddddddd", make([]byte, 32)); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +100,7 @@ func TestMinutesRegenerationKeepsTaskState(t *testing.T) {
 	minutesNote := func(n int) string {
 		t.Helper()
 		var id string
-		if err := pool.QueryRow(ctx, `SELECT minutes_note_id::text FROM public.mindmax_meetings WHERE id=$1`, fmt.Sprintf("5555555%d-5555-4555-8555-555555555555", n)).Scan(&id); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT minutes_note_id FROM mindmax_meetings WHERE id=$1`, fmt.Sprintf("5555555%d-5555-4555-8555-555555555555", n)).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -131,7 +108,7 @@ func TestMinutesRegenerationKeepsTaskState(t *testing.T) {
 	readDoc := func(noteID string) (title string, revision int64, doc any) {
 		t.Helper()
 		var content []byte
-		if err := pool.QueryRow(ctx, `SELECT title,revision,content FROM public.mindmax_notes WHERE id=$1`, noteID).Scan(&title, &revision, &content); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT title,revision,content FROM mindmax_notes WHERE id=$1`, noteID).Scan(&title, &revision, &content); err != nil {
 			t.Fatal(err)
 		}
 		if err := json.Unmarshal(content, &doc); err != nil {
@@ -165,7 +142,7 @@ func TestMinutesRegenerationKeepsTaskState(t *testing.T) {
 	siblings := func(n int) int {
 		t.Helper()
 		var c int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE parent_id=$1 AND title LIKE $2`, host, fmt.Sprintf("M%d — minutes%%", n)).Scan(&c); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_notes WHERE parent_id=$1 AND title LIKE $2`, host, fmt.Sprintf("M%d — minutes%%", n)).Scan(&c); err != nil {
 			t.Fatal(err)
 		}
 		return c
@@ -266,7 +243,7 @@ func TestMinutesRegenerationKeepsTaskState(t *testing.T) {
 	t.Run("legacy meeting without fingerprint", func(t *testing.T) {
 		deliver(6, "Ship Friday", release, notesTask)
 		id := minutesNote(6)
-		if _, err := pool.Exec(ctx, `UPDATE public.mindmax_meetings SET minutes_note_fingerprint=NULL WHERE id=$1`, fmt.Sprintf("5555555%d-5555-4555-8555-555555555555", 6)); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE mindmax_meetings SET minutes_note_fingerprint=NULL WHERE id=$1`, fmt.Sprintf("5555555%d-5555-4555-8555-555555555555", 6)); err != nil {
 			t.Fatal(err)
 		}
 		edit(id, func(items []map[string]any) { attrsOf(itemOf(items, "Own the release"))["checked"] = true })
@@ -279,11 +256,11 @@ func TestMinutesRegenerationKeepsTaskState(t *testing.T) {
 		deliver(7, "Ship Friday", release, notesTask)
 		id := minutesNote(7)
 		edit(id, func(items []map[string]any) { attrsOf(itemOf(items, "Own the release"))["checked"] = true })
-		// The row lock is taken by the regeneration; an edit that lands after it reads the new revision.
+		// The regeneration runs in one write transaction; an edit that lands after it reads the new revision.
 		deliver(7, "Ship Friday, again", release, notesTask)
 		_, rev, _ := readDoc(id)
 		var stored int64
-		if err := pool.QueryRow(ctx, `SELECT minutes_note_revision FROM public.mindmax_meetings WHERE id=$1`, fmt.Sprintf("5555555%d-5555-4555-8555-555555555555", 7)).Scan(&stored); err != nil || stored != rev {
+		if err := pool.QueryRow(ctx, `SELECT minutes_note_revision FROM mindmax_meetings WHERE id=$1`, fmt.Sprintf("5555555%d-5555-4555-8555-555555555555", 7)).Scan(&stored); err != nil || stored != rev {
 			t.Fatalf("the recorded revision must follow the in-place replace: %d vs %d (%v)", stored, rev, err)
 		}
 	})

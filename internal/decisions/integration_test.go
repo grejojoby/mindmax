@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sort"
 	"strings"
 	"testing"
@@ -14,44 +13,21 @@ import (
 
 	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // disposableDB migrates an empty database and returns a pool with two accounts (user0/workspace0, user1/workspace1).
-func disposableDB(t *testing.T) (context.Context, *pgxpool.Pool) {
+func disposableDB(t *testing.T) (context.Context, *database.DB) {
 	t.Helper()
-	databaseURL := os.Getenv("MINDMAX_DECISIONS_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_DECISIONS_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
-	store, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(store.Close)
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public')`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("refusing a nonempty public schema (%d, %v)", count, err)
-	}
-	t.Cleanup(func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
-		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	})
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
+	var err error
 	for _, u := range []string{"user0", "user1"} {
 		ws := strings.Replace(u, "user", "workspace", 1)
 		for _, q := range []string{
-			`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES('` + u + `','` + u + `','` + u + `@example.invalid','x','x')`,
-			`INSERT INTO public.mindmax_workspaces(id,name) VALUES('` + ws + `','` + ws + `')`,
-			`INSERT INTO public.mindmax_memberships VALUES('` + u + `','` + ws + `','owner')`,
+			`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES('` + u + `','` + u + `','` + u + `@example.invalid',x'78',x'78')`,
+			`INSERT INTO mindmax_workspaces(id,name) VALUES('` + ws + `','` + ws + `')`,
+			`INSERT INTO mindmax_memberships VALUES('` + u + `','` + ws + `','owner')`,
 		} {
 			if _, err = pool.Exec(ctx, q); err != nil {
 				t.Fatal(err)
@@ -74,7 +50,7 @@ func TestDecisionsAPIIntegration(t *testing.T) {
 	tokens := []string{strings.Repeat("a", 43), strings.Repeat("b", 43)}
 	for i, tok := range tokens {
 		sum := sha256.Sum256([]byte(tok))
-		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], []string{"user0", "user1"}[i], []string{"workspace0", "workspace1"}[i]); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,$2,$3,$4)`, sum[:], []string{"user0", "user1"}[i], []string{"workspace0", "workspace1"}[i], database.TS(time.Now().Add(24*time.Hour))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -118,8 +94,8 @@ func TestDecisionsAPIIntegration(t *testing.T) {
 	insertNote := func(id, owner, workspace, title string, parent, project any, content any) {
 		t.Helper()
 		body, _ := json.Marshal(map[string]any{"type": "doc", "content": content})
-		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,parent_id,project_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,$4,$5,$6,5,$7,1,'dddddddd-dddd-4ddd-8ddd-dddddddddddd',$8)`,
-			id, owner, workspace, parent, project, title, body, make([]byte, 32)); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO mindmax_notes(id,owner_id,workspace_id,parent_id,project_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,$4,$5,$6,5,$7,1,'dddddddd-dddd-4ddd-8ddd-dddddddddddd',$8)`,
+			id, owner, workspace, parent, project, title, string(body), make([]byte, 32)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -140,8 +116,8 @@ func TestDecisionsAPIIntegration(t *testing.T) {
 		t.Fatalf("a new workspace has no decisions, got %d", n)
 	}
 	for _, q := range []string{
-		`INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES('` + parent + `','user0','workspace0','Payments')`,
-		`INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name,parent_id) VALUES('` + child + `','user0','workspace0','Retries','` + parent + `')`,
+		`INSERT INTO mindmax_projects(id,owner_id,workspace_id,name) VALUES('` + parent + `','user0','workspace0','Payments')`,
+		`INSERT INTO mindmax_projects(id,owner_id,workspace_id,name,parent_id) VALUES('` + child + `','user0','workspace0','Retries','` + parent + `')`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatal(err)
@@ -157,7 +133,7 @@ func TestDecisionsAPIIntegration(t *testing.T) {
 	insertNote(minutes, "user0", "workspace0", "Payments sync minutes", noteA, parent, []any{block("m1", "decision", "Use advisory locks", d("2026-12-02"))})
 	insertNote(other, "user1", "workspace1", "Other", nil, nil, []any{block("o1", "decision", "Secret decision", d("2026-12-01"))})
 	conclusions := `{"conclusions":[{"kind":"decision","text":"  use ADVISORY locks","evidence":[]},{"kind":"rejected","text":"Never retry payments","evidence":[]},{"kind":"conditional","text":"Roll out Monday","condition":"QA signs off","replaces":"the old schedule","evidence":[]}]}`
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,minutes_note_id,timezone,minutes,created_at) VALUES($1,'user0','workspace0','Payments sync','native',$2,$3,'Asia/Kolkata',$4,'2026-12-03T20:00:00Z')`, meeting, noteA, minutes, conclusions); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,minutes_note_id,timezone,minutes,created_at) VALUES($1,'user0','workspace0','Payments sync','native',$2,$3,'Asia/Kolkata',$4,'2026-12-03T20:00:00Z')`, meeting, noteA, minutes, conclusions); err != nil {
 		t.Fatal(err)
 	}
 	all := "/api/v1/decisions?kind=decision&kind=conditional,rejected,proposal,open"
@@ -229,33 +205,33 @@ func TestDecisionsAPIIntegration(t *testing.T) {
 		t.Fatal("account 0 saw account 1's decision")
 	}
 	// Edit: a changed block shows its new text.
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET content=replace(content::text,'Try a calendar','Try a timeline')::jsonb WHERE id=$1`, noteC); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET content=replace(content,'Try a calendar','Try a timeline') WHERE id=$1`, noteC); err != nil {
 		t.Fatal(err)
 	}
 	if got := list(all, 0); byText(got, "Try a timeline") == nil || byText(got, "Try a calendar") != nil {
 		t.Fatal("edit must show")
 	}
 	// Trash and restore a source note.
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=CURRENT_TIMESTAMP WHERE id=$1`, noteC); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, noteC); err != nil {
 		t.Fatal(err)
 	}
 	if got := list(all, 0); byText(got, "Try a timeline") != nil || len(got) != 6 {
 		t.Fatalf("trashed note's decision must leave: %d", len(got))
 	}
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=NULL WHERE id=$1`, noteC); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=NULL WHERE id=$1`, noteC); err != nil {
 		t.Fatal(err)
 	}
 	if got := list(all, 0); byText(got, "Try a timeline") == nil {
 		t.Fatal("a restored note's decision must return")
 	}
 	// Trashing the host note removes the meeting's conclusions (and its blocks) together.
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=CURRENT_TIMESTAMP WHERE id=$1`, noteA); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, noteA); err != nil {
 		t.Fatal(err)
 	}
 	if got := list(all, 0); byText(got, "Roll out Monday") != nil || byText(got, "Never retry payments") != nil {
 		t.Fatalf("meeting rows must leave with the host note: %v", got)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=NULL WHERE id=$1`, noteA); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=NULL WHERE id=$1`, noteA); err != nil {
 		t.Fatal(err)
 	}
 	if got := list(all, 0); byText(got, "Roll out Monday") == nil {
@@ -268,7 +244,7 @@ func TestDecisionsLeaveOutTemplatesIntegration(t *testing.T) {
 	ctx, pool := disposableDB(t)
 	tok := strings.Repeat("a", 43)
 	sum := sha256.Sum256([]byte(tok))
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,'user0','workspace0',CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:]); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,'user0','workspace0',$2)`, sum[:], database.TS(time.Now().Add(24*time.Hour))); err != nil {
 		t.Fatal(err)
 	}
 	auth, err := identity.New(pool, "")
@@ -279,7 +255,7 @@ func TestDecisionsLeaveOutTemplatesIntegration(t *testing.T) {
 	insert := func(id string, parent any, title string, b map[string]any) {
 		t.Helper()
 		body, _ := json.Marshal(map[string]any{"type": "doc", "content": []any{b}})
-		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,parent_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','workspace0',$2,$3,5,$4,1,'dddddddd-dddd-4ddd-8ddd-dddddddddddd',$5)`, id, parent, title, body, make([]byte, 32)); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO mindmax_notes(id,owner_id,workspace_id,parent_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','workspace0',$2,$3,5,$4,1,'dddddddd-dddd-4ddd-8ddd-dddddddddddd',$5)`, id, parent, title, string(body), make([]byte, 32)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -306,7 +282,7 @@ func TestDecisionsLeaveOutTemplatesIntegration(t *testing.T) {
 	if got := texts(); got != "a real decision,in a template,in the Templates note" {
 		t.Fatalf("before marking: %q", got)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET is_templates=true WHERE id=$1`, tpl); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET is_templates=1 WHERE id=$1`, tpl); err != nil {
 		t.Fatal(err)
 	}
 	if got := texts(); got != "a real decision" {

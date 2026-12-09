@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -19,72 +20,49 @@ import (
 	"github.com/grejojoby/mindmax/internal/notes"
 )
 
-// Runs only with MINDMAX_MEETINGS_TEST_DATABASE_URL pointing at an empty,
-// disposable PostgreSQL database. The provider and audio decoder are fakes.
+// Runs on a fresh SQLite database. The provider and audio decoder are fakes.
 func TestMeetingsIntegration(t *testing.T) {
-	databaseURL := os.Getenv("MINDMAX_MEETINGS_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_MEETINGS_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	store, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("refusing nonempty public schema (%d, %v)", count, err)
-	}
-	defer func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	}()
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
+	var err error
 	tokens := []string{strings.Repeat("a", 43), strings.Repeat("b", 43)}
 	for i, token := range tokens {
 		u, ws := fmt.Sprintf("user%d", i), fmt.Sprintf("workspace%d", i)
 		for _, q := range []string{
-			fmt.Sprintf(`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES('%s','%s','%s@example.invalid','x','x')`, u, u, u),
-			fmt.Sprintf(`INSERT INTO public.mindmax_workspaces(id,name) VALUES('%s','%s')`, ws, ws),
-			fmt.Sprintf(`INSERT INTO public.mindmax_memberships VALUES('%s','%s','owner')`, u, ws),
+			fmt.Sprintf(`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES('%s','%s','%s@example.invalid',x'00',x'00')`, u, u, u),
+			fmt.Sprintf(`INSERT INTO mindmax_workspaces(id,name) VALUES('%s','%s')`, ws, ws),
+			fmt.Sprintf(`INSERT INTO mindmax_memberships VALUES('%s','%s','owner')`, u, ws),
 		} {
 			if _, err = pool.Exec(ctx, q); err != nil {
 				t.Fatal(err)
 			}
 		}
 		sum := sha256.Sum256([]byte(token))
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], u, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,$2,$3,$4)`, sum[:], u, ws, database.TS(time.Now().Add(24*time.Hour))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	noteA, noteB := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 	for i, n := range []string{noteA, noteB} {
 		body := `{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc"}}]}`
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,'Host note',1,$4,1,$5,$6)`,
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,'Host note',1,$4,1,$5,$6)`,
 			n, fmt.Sprintf("user%d", i), fmt.Sprintf("workspace%d", i), body, "dddddddd-dddd-4ddd-8ddd-dddddddddddd", make([]byte, 32)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// P7.3: the host note is in a project; minutes notes (first, regenerated) follow it.
 	projectA := "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch')`, projectA); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch')`, projectA); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=$1 WHERE id=$2`, projectA, noteA); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET project_id=$1 WHERE id=$2`, projectA, noteA); err != nil {
 		t.Fatal(err)
 	}
 	projectOf := func(noteID string) string {
 		t.Helper()
 		var project *string
-		if err := pool.QueryRow(ctx, `SELECT project_id::text FROM public.mindmax_notes WHERE id=$1`, noteID).Scan(&project); err != nil || project == nil {
+		if err := pool.QueryRow(ctx, `SELECT project_id FROM mindmax_notes WHERE id=$1`, noteID).Scan(&project); err != nil || project == nil {
 			return ""
 		}
 		return *project
@@ -120,7 +98,7 @@ func TestMeetingsIntegration(t *testing.T) {
 		}
 		var units int64
 		var requests int
-		_ = pool.QueryRow(ctx, `SELECT units,requests FROM public.mindmax_ai_usage WHERE workspace_id='workspace0' AND capability='audio' AND month='2026-11-01'`).Scan(&units, &requests)
+		_ = pool.QueryRow(ctx, `SELECT units,requests FROM mindmax_ai_usage WHERE workspace_id='workspace0' AND capability='audio' AND month='2026-11-01'`).Scan(&units, &requests)
 		if units != 10 || requests != 2 {
 			t.Fatalf("refused reservations must not count: %d units, %d requests", units, requests)
 		}
@@ -203,7 +181,7 @@ func TestMeetingsIntegration(t *testing.T) {
 		t.Fatal("GET returned the key")
 	}
 	var stored []byte
-	if err = pool.QueryRow(ctx, `SELECT api_key_ciphertext FROM public.mindmax_meeting_settings WHERE workspace_id='workspace0'`).Scan(&stored); err != nil || len(stored) == 0 || bytes.Contains(stored, []byte("sk-test-key")) {
+	if err = pool.QueryRow(ctx, `SELECT api_key_ciphertext FROM mindmax_meeting_settings WHERE workspace_id='workspace0'`).Scan(&stored); err != nil || len(stored) == 0 || bytes.Contains(stored, []byte("sk-test-key")) {
 		t.Fatalf("key not encrypted at rest: %v", err)
 	}
 	// Omitting apiKey keeps it; another workspace has its own defaults.
@@ -249,13 +227,13 @@ func TestMeetingsIntegration(t *testing.T) {
 	expect(js("GET", "?limit=0", "", 0), 400)
 	expect(js("GET", "?limit=21", "", 0), 400)
 	expect(js("GET", "", "", -1), 401)
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=CURRENT_TIMESTAMP WHERE id=$1`, noteA); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, noteA); err != nil {
 		t.Fatal(err)
 	}
 	if list := recentList(0, "?limit=5"); len(list) != 0 {
 		t.Fatalf("a meeting in a trashed note is listed: %+v", list)
 	}
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=NULL WHERE id=$1`, noteA); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=NULL WHERE id=$1`, noteA); err != nil {
 		t.Fatal(err)
 	}
 
@@ -395,7 +373,7 @@ func TestMeetingsIntegration(t *testing.T) {
 	readNote := func(noteID string) noteRow {
 		t.Helper()
 		var n noteRow
-		if err := pool.QueryRow(ctx, `SELECT parent_id::text,title,content::text,revision,schema_version,deleted_at IS NOT NULL FROM public.mindmax_notes WHERE id=$1`, noteID).Scan(&n.Parent, &n.Title, &n.Content, &n.Revision, &n.Schema, &n.Deleted); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT parent_id,title,content,revision,schema_version,deleted_at IS NOT NULL FROM mindmax_notes WHERE id=$1`, noteID).Scan(&n.Parent, &n.Title, &n.Content, &n.Revision, &n.Schema, &n.Deleted); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -410,7 +388,7 @@ func TestMeetingsIntegration(t *testing.T) {
 	if err := notes.ValidateContent(first.Title, first.Schema, json.RawMessage(first.Content)); err != nil {
 		t.Fatalf("the generated note must pass the note validator: %v", err)
 	}
-	for _, want := range []string{`"Summary"`, `"Action items"`, `"Conclusions"`, `"Transcript · `, `"type": "toggle"`, `"Source"`, "~00:00", "Times are estimated", "Output language English", "Spoken language auto", "We ship on Friday."} {
+	for _, want := range []string{`"Summary"`, `"Action items"`, `"Conclusions"`, `"Transcript · `, `"type":"toggle"`, `"Source"`, "~00:00", "Times are estimated", "Output language English", "Spoken language auto", "We ship on Friday."} {
 		if !strings.Contains(first.Content, want) {
 			t.Errorf("minutes note lacks %s", want)
 		}
@@ -428,12 +406,12 @@ func TestMeetingsIntegration(t *testing.T) {
 		t.Fatalf("expected an in-place rewrite: %+v", again)
 	}
 	var versions int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_note_versions WHERE note_id=$1`, *m.MinutesNoteID).Scan(&versions); err != nil || int64(versions) != first.Revision {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_note_versions WHERE note_id=$1`, *m.MinutesNoteID).Scan(&versions); err != nil || int64(versions) != first.Revision {
 		t.Fatalf("the replaced version must be kept in history: %d %v", versions, err)
 	}
 	// Once the person edits it, regeneration never overwrites: a sibling is created.
 	editedID := *m.MinutesNoteID
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET revision=revision+1,title='My edited minutes' WHERE id=$1`, editedID); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET revision=revision+1,title='My edited minutes' WHERE id=$1`, editedID); err != nil {
 		t.Fatal(err)
 	}
 	router.chat = `{"summary":[{"text":"Third version","evidence":["s0001"]}],"actionItems":[],"conclusions":[]}`
@@ -452,7 +430,7 @@ func TestMeetingsIntegration(t *testing.T) {
 	}
 	// The note shows up in the sync feed like any other write.
 	var changes int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_sync_changes WHERE note_id=$1`, editedID).Scan(&changes); err != nil || changes == 0 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_sync_changes WHERE note_id=$1`, editedID).Scan(&changes); err != nil || changes == 0 {
 		t.Fatalf("minutes note missing from the sync feed: %d %v", changes, err)
 	}
 
@@ -491,7 +469,7 @@ func TestMeetingsIntegration(t *testing.T) {
 		t.Fatal("the same results must change nothing")
 	}
 	var kids int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE parent_id=$1 AND title LIKE 'Meeting %'`, noteA).Scan(&kids); err != nil || kids != 1 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_notes WHERE parent_id=$1 AND title LIKE 'Meeting %'`, noteA).Scan(&kids); err != nil || kids != 1 {
 		t.Fatalf("one minutes note expected: %d %v", kids, err)
 	}
 	if h.runOne(ctx) {
@@ -501,12 +479,12 @@ func TestMeetingsIntegration(t *testing.T) {
 	// The Mac's direct provider path reserves audio and text together, before the Mac sends anything.
 	thisMonth := func(capability string) (units int64) {
 		t.Helper()
-		if err := pool.QueryRow(ctx, `SELECT coalesce(sum(units),0) FROM public.mindmax_ai_usage WHERE workspace_id='workspace0' AND capability=$1 AND month=(date_trunc('month', now() AT TIME ZONE 'UTC'))::date`, capability).Scan(&units); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT coalesce(sum(units),0) FROM mindmax_ai_usage WHERE workspace_id='workspace0' AND capability=$1 AND month=$2`, capability, monthOf(time.Now()).Format("2006-01-02")).Scan(&units); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_meeting_settings SET budget_audio_minutes=NULL, budget_text_requests=NULL WHERE workspace_id='workspace0'`); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_meeting_settings SET budget_audio_minutes=NULL, budget_text_requests=NULL WHERE workspace_id='workspace0'`); err != nil {
 		t.Fatal(err)
 	}
 	audio0, text0 := thisMonth("audio"), thisMonth("text")
@@ -519,7 +497,7 @@ func TestMeetingsIntegration(t *testing.T) {
 	}
 	expect(js("POST", "/"+id+"/reserve", `{"audioSeconds":1,"textRequests":0}`, 0), 409)  // not a Mac recording
 	expect(js("POST", "/"+nat+"/reserve", `{"audioSeconds":1,"textRequests":0}`, 1), 404) // another account
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_meeting_settings SET budget_text_requests=$1 WHERE workspace_id='workspace0'`, text0+1); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_meeting_settings SET budget_text_requests=$1 WHERE workspace_id='workspace0'`, text0+1); err != nil {
 		t.Fatal(err)
 	}
 	over := js("POST", "/"+nat+"/reserve", `{"audioSeconds":30,"textRequests":1}`, 0)
@@ -531,7 +509,7 @@ func TestMeetingsIntegration(t *testing.T) {
 		t.Fatal("a refused native reservation must reserve nothing, audio included")
 	}
 	expect(js("POST", "/"+nat+"/reserve", `{"audioSeconds":0,"textRequests":0}`, 0), 204) // nothing left to send
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_meeting_settings SET budget_text_requests=NULL WHERE workspace_id='workspace0'`); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_meeting_settings SET budget_text_requests=NULL WHERE workspace_id='workspace0'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -548,12 +526,12 @@ func TestMeetingsIntegration(t *testing.T) {
 	expect(js("POST", "/"+bad+"/finalize", `{"parts":[{"part":0,"chunks":1}]}`, 0), 422)
 
 	// Interrupted jobs are reclaimed after their lease, then fail after three attempts.
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_meeting_jobs(id,meeting_id,kind,state,attempts,lease_until) VALUES($1,$2,'minutes','running',3,CURRENT_TIMESTAMP-INTERVAL '1 minute')`, newUUID(), id); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_meeting_jobs(id,meeting_id,kind,state,attempts,lease_until) VALUES($1,$2,'minutes','running',3,$3)`, newUUID(), id, database.TS(time.Now().Add(-time.Minute))); err != nil {
 		t.Fatal(err)
 	}
 	h.runOne(ctx)
 	var code string
-	if err = pool.QueryRow(ctx, `SELECT error_code FROM public.mindmax_meeting_jobs WHERE state='failed' AND attempts=3`).Scan(&code); err != nil || code != "interrupted" {
+	if err = pool.QueryRow(ctx, `SELECT error_code FROM mindmax_meeting_jobs WHERE state='failed' AND attempts=3`).Scan(&code); err != nil || code != "interrupted" {
 		t.Fatalf("%q %v", code, err)
 	}
 
@@ -576,11 +554,11 @@ func TestMeetingsIntegration(t *testing.T) {
 	mk := func(ago time.Duration) string {
 		t.Helper()
 		mid := newUUID()
-		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,parts,audio_bytes,transcript,transcribed_at)
-			VALUES($1,'user0','workspace0','Kept?','upload',$2,'[{"part":0,"chunks":1,"format":"webm"}]',4,'{"segments":[]}',CURRENT_TIMESTAMP-$3::interval)`, mid, noteA, ago.String()); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,parts,audio_bytes,transcript,transcribed_at)
+			VALUES($1,'user0','workspace0','Kept?','upload',$2,'[{"part":0,"chunks":1,"format":"webm"}]',4,'{"segments":[]}',$3)`, mid, noteA, database.TS(time.Now().Add(-ago))); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_meeting_chunks VALUES($1,0,0,4,$2)`, mid, make([]byte, 32)); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO mindmax_meeting_chunks VALUES($1,0,0,4,$2)`, mid, make([]byte, 32)); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(files.dir+"/"+chunkName(mid, 0, 0), []byte("abcd"), 0o600); err != nil {
@@ -618,7 +596,7 @@ func TestMeetingsIntegration(t *testing.T) {
 		t.Fatalf("only the audio goes: %+v", after)
 	}
 	var chunkRows int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_meeting_chunks WHERE meeting_id=$1`, id).Scan(&chunkRows); err != nil || chunkRows != 0 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_meeting_chunks WHERE meeting_id=$1`, id).Scan(&chunkRows); err != nil || chunkRows != 0 {
 		t.Fatalf("chunk rows left: %d %v", chunkRows, err)
 	}
 	if w := js("POST", "/"+id+"/process", "{}", 0); w.Code != 409 || !strings.Contains(w.Body.String(), "audio_deleted") {
@@ -639,11 +617,11 @@ func TestMeetingsIntegration(t *testing.T) {
 
 	// A failed latest transcription, or a job in progress, protects the only audio.
 	failedT := mk(40 * 24 * time.Hour)
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_meeting_jobs(id,meeting_id,kind,state) VALUES($1,$2,'transcribe','failed')`, newUUID(), failedT); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_meeting_jobs(id,meeting_id,kind,state) VALUES($1,$2,'transcribe','failed')`, newUUID(), failedT); err != nil {
 		t.Fatal(err)
 	}
 	busy := mk(40 * 24 * time.Hour)
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_meeting_jobs(id,meeting_id,kind,state) VALUES($1,$2,'minutes','queued')`, newUUID(), busy); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_meeting_jobs(id,meeting_id,kind,state) VALUES($1,$2,'minutes','queued')`, newUUID(), busy); err != nil {
 		t.Fatal(err)
 	}
 	if expire(now) != 0 || audioFiles(failedT) != 1 || audioFiles(busy) != 1 {
@@ -694,14 +672,14 @@ func TestMeetingsIntegration(t *testing.T) {
 	if !strings.Contains(del.Body.String(), `"minutesTrashed":true`) {
 		t.Fatalf("minutes note not trashed: %s", del.Body.String())
 	}
-	var trashedAt *time.Time
+	var trashedAt database.NullTime
 	var parent *string
-	if err = pool.QueryRow(ctx, `SELECT deleted_at,parent_id::text FROM public.mindmax_notes WHERE id=$1`, natMinutes).Scan(&trashedAt, &parent); err != nil || trashedAt == nil || parent != nil {
+	if err = pool.QueryRow(ctx, `SELECT deleted_at,parent_id FROM mindmax_notes WHERE id=$1`, natMinutes).Scan(&trashedAt, &parent); err != nil || !trashedAt.Valid || parent != nil {
 		t.Fatalf("minutes note must be in the trash: %v %v %v", trashedAt, parent, err)
 	}
 	expect(js("DELETE", "/"+busy+"?minutes=keep", "", 0), 200) // a queued job does not block deletion
 	var jobsLeft int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_meeting_jobs WHERE meeting_id=$1`, busy).Scan(&jobsLeft); err != nil || jobsLeft != 0 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_meeting_jobs WHERE meeting_id=$1`, busy).Scan(&jobsLeft); err != nil || jobsLeft != 0 {
 		t.Fatalf("jobs of a deleted meeting: %d %v", jobsLeft, err)
 	}
 
@@ -730,10 +708,10 @@ func TestMeetingsIntegration(t *testing.T) {
 	expect(settings(0, fmt.Sprintf(sarvamBody, `,"sarvamApiKey":"short"`)), 400)
 	expect(settings(0, fmt.Sprintf(sarvamBody, ``)), 200)
 	pendingT := newUUID()
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,parts,audio_bytes) VALUES($1,'user0','workspace0','Standup','upload',$2,'[{"part":0,"chunks":1,"format":"webm"}]',4)`, pendingT, noteA); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,parts,audio_bytes) VALUES($1,'user0','workspace0','Standup','upload',$2,'[{"part":0,"chunks":1,"format":"webm"}]',4)`, pendingT, noteA); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_meeting_chunks VALUES($1,0,0,4,$2)`, pendingT, make([]byte, 32)); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_meeting_chunks VALUES($1,0,0,4,$2)`, pendingT, make([]byte, 32)); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.WriteFile(files.dir+"/"+chunkName(pendingT, 0, 0), []byte("abcd"), 0o600); err != nil {
@@ -745,7 +723,7 @@ func TestMeetingsIntegration(t *testing.T) {
 	expect(js("POST", "/"+pendingT+"/process", "{}", 0), 409)
 	expect(settings(0, fmt.Sprintf(sarvamBody, `,"sarvamMode":"codemix","sarvamApiKey":"`+sarvamKey+`"`)), 200)
 	var sarvamStored, routerStored []byte
-	if err = pool.QueryRow(ctx, `SELECT sarvam_key_ciphertext, api_key_ciphertext FROM public.mindmax_meeting_settings WHERE workspace_id='workspace0'`).Scan(&sarvamStored, &routerStored); err != nil || len(sarvamStored) == 0 || bytes.Contains(sarvamStored, []byte(sarvamKey)) || len(routerStored) == 0 {
+	if err = pool.QueryRow(ctx, `SELECT sarvam_key_ciphertext, api_key_ciphertext FROM mindmax_meeting_settings WHERE workspace_id='workspace0'`).Scan(&sarvamStored, &routerStored); err != nil || len(sarvamStored) == 0 || bytes.Contains(sarvamStored, []byte(sarvamKey)) || len(routerStored) == 0 {
 		t.Fatalf("the Sarvam key is stored sealed and the FastRouter key is kept: %v", err)
 	}
 	if _, err = sealer.Open(sarvamStored, []byte("workspace0")); err == nil {
@@ -782,7 +760,7 @@ func TestMeetingsIntegration(t *testing.T) {
 		t.Fatalf("Claude settings: %s", got)
 	}
 	var claudeStored []byte
-	if err = pool.QueryRow(ctx, `SELECT anthropic_key_ciphertext FROM public.mindmax_meeting_settings WHERE workspace_id='workspace0'`).Scan(&claudeStored); err != nil || bytes.Contains(claudeStored, []byte("sk-ant")) {
+	if err = pool.QueryRow(ctx, `SELECT anthropic_key_ciphertext FROM mindmax_meeting_settings WHERE workspace_id='workspace0'`).Scan(&claudeStored); err != nil || bytes.Contains(claudeStored, []byte("sk-ant")) {
 		t.Fatalf("the Claude key is stored sealed: %v", err)
 	}
 	if _, err = sealer.Open(claudeStored, []byte("workspace0")); err == nil {
@@ -868,11 +846,11 @@ func TestMeetingsIntegration(t *testing.T) {
 	}
 	// A running job blocks corrections.
 	// (Finishing the transcript queued the minutes job; mark it running for this check.)
-	if tag, err := pool.Exec(ctx, `UPDATE public.mindmax_meeting_jobs SET state='running',lease_until=CURRENT_TIMESTAMP+INTERVAL '5 minutes' WHERE meeting_id=$1 AND state='queued'`, pendingT); err != nil || tag.RowsAffected() != 1 {
+	if tag, err := pool.Exec(ctx, `UPDATE mindmax_meeting_jobs SET state='running',lease_until=$2 WHERE meeting_id=$1 AND state='queued'`, pendingT, database.TS(time.Now().Add(5*time.Minute))); err != nil || rowsAffected(tag) != 1 {
 		t.Fatalf("queued minutes job: %v", err)
 	}
 	expect(correct(pendingT, 1, orig, 0), 409)
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_meeting_jobs SET state='queued',lease_until=NULL WHERE meeting_id=$1 AND state='running'`, pendingT); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_meeting_jobs SET state='queued',lease_until=NULL WHERE meeting_id=$1 AND state='running'`, pendingT); err != nil {
 		t.Fatal(err)
 	}
 	// Restore the provider's original: a new revision, nothing left to restore.
@@ -885,3 +863,5 @@ func TestMeetingsIntegration(t *testing.T) {
 	}
 	expect(restore(2), 409)
 }
+
+func rowsAffected(r sql.Result) int64 { n, _ := r.RowsAffected(); return n }

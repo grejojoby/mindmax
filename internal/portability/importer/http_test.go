@@ -43,7 +43,7 @@ func TestImportAPIIntegration(t *testing.T) {
 	for i, tok := range tokens {
 		sum := sha256.Sum256([]byte(tok))
 		u, ws := []string{"user0", "user1"}[i], []string{"workspace0", "workspace1"}[i]
-		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], u, ws); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,$2,$3,strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 day'))`, sum[:], u, ws); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -131,7 +131,7 @@ func TestImportAPIIntegration(t *testing.T) {
 	// A retried upload returns the existing import instead of running a second one.
 	want(put(id, good, 0), 200)
 	var notesCount int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes`).Scan(&notesCount)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_notes`).Scan(&notesCount)
 	if notesCount != 4 {
 		t.Fatalf("a retry must not duplicate notes: %d", notesCount)
 	}
@@ -211,7 +211,7 @@ func TestImportAPIIntegration(t *testing.T) {
 		t.Fatalf("complete archive through the API: %+v", st)
 	}
 	var inProject int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes n JOIN public.mindmax_projects p ON p.id=n.project_id WHERE n.title='Restored' AND p.name='Archived project'`).Scan(&inProject)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_notes n JOIN mindmax_projects p ON p.id=n.project_id WHERE n.title='Restored' AND p.name='Archived project'`).Scan(&inProject)
 	if inProject != 1 {
 		t.Fatal("the restored note must be in the new project")
 	}
@@ -220,6 +220,6 @@ func TestImportAPIIntegration(t *testing.T) {
 	want(do("PUT", "/api/v1/imports/cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd?project=x&newProject=y", "application/octet-stream", good, 0, "X-Filename", "v.zip"), 400)
 	want(do("PUT", "/api/v1/imports/cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd?other=1", "application/octet-stream", good, 0, "X-Filename", "v.zip"), 400)
 	var theirs string
-	_ = pool.QueryRow(ctx, `SELECT id::text FROM public.mindmax_projects WHERE name='Archived project'`).Scan(&theirs)
+	_ = pool.QueryRow(ctx, `SELECT id FROM mindmax_projects WHERE name='Archived project'`).Scan(&theirs)
 	want(do("PUT", "/api/v1/imports/cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd?project="+theirs, "application/octet-stream", good, 1, "X-Filename", "v.zip"), 404)
 }

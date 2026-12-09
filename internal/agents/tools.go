@@ -8,12 +8,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/search"
 	"github.com/grejojoby/mindmax/internal/sharing"
-	"github.com/jackc/pgx/v5"
 )
 
 func spec(name, description, parameters string) meetings.ToolSpec {
@@ -125,7 +125,7 @@ func (h *Handler) exec(ctx context.Context, st *runState, name, args string) (st
 			return "", toolError{fmt.Sprintf("read limit reached (%d notes)", lim.Reads)}
 		}
 		title, revision, content, shared, err := h.readable(ctx, st.p, strings.ToLower(in.NoteID), strings.ToLower(in.ShareID))
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return "", toolError{"that note does not exist or is not readable"}
 		}
 		if err != nil {
@@ -173,30 +173,30 @@ func (h *Handler) exec(ctx context.Context, st *runState, name, args string) (st
 // an active owner (the shared note itself, or a sub-note when the share includes sub-notes).
 func (h *Handler) readable(ctx context.Context, p identity.Principal, noteID, shareID string) (title string, revision int64, content json.RawMessage, shared bool, err error) {
 	if shareID == "" {
-		err = h.Pool.QueryRow(ctx, `SELECT n.title,n.revision,n.content FROM public.mindmax_notes n WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL
-			AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)`, noteID, p.UserID, p.WorkspaceID).Scan(&title, &revision, &content)
+		err = h.Pool.QueryRow(ctx, `SELECT n.title,n.revision,n.content FROM mindmax_notes n WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL
+			AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)`, noteID, p.UserID, p.WorkspaceID).Scan(&title, &revision, (*[]byte)(&content))
 		return title, revision, content, false, err
 	}
 	err = h.Pool.QueryRow(ctx, `WITH RECURSIVE s AS (
-			SELECT s.owner_id,s.workspace_id,s.note_id,s.include_children FROM public.mindmax_shares s JOIN public.mindmax_users u ON u.id=s.owner_id
-			JOIN public.mindmax_notes n ON n.id=s.note_id AND n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id
+			SELECT s.owner_id,s.workspace_id,s.note_id,s.include_children FROM mindmax_shares s JOIN mindmax_users u ON u.id=s.owner_id
+			JOIN mindmax_notes n ON n.id=s.note_id AND n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id
 			WHERE s.id=$2 AND s.recipient_id=$3 AND s.revoked_at IS NULL AND u.disabled_at IS NULL AND n.deleted_at IS NULL),
 		up(id,parent_id,depth) AS (
-			SELECT n.id,n.parent_id,0 FROM public.mindmax_notes n, s WHERE n.id=$1 AND n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id AND n.deleted_at IS NULL
-			UNION ALL SELECT n.id,n.parent_id,up.depth+1 FROM public.mindmax_notes n JOIN up ON n.id=up.parent_id, s WHERE n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id AND n.deleted_at IS NULL AND up.depth<64)
-		SELECT n.title,n.revision,n.content FROM public.mindmax_notes n WHERE n.id=$1 AND EXISTS(SELECT 1 FROM up, s WHERE up.id=s.note_id AND (up.depth=0 OR s.include_children))`,
-		noteID, shareID, p.UserID).Scan(&title, &revision, &content)
-	if errors.Is(err, pgx.ErrNoRows) { // a project grant (P7.4): any live note of the shared project
-		err = h.Pool.QueryRow(ctx, `SELECT n.title,n.revision,n.content FROM public.mindmax_notes n WHERE n.id=$1 AND `+
-			fmt.Sprintf(sharing.ProjectGrantNoteSQL, "$2", "$3"), noteID, shareID, p.UserID).Scan(&title, &revision, &content)
+			SELECT n.id,n.parent_id,0 FROM mindmax_notes n, s WHERE n.id=$1 AND n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id AND n.deleted_at IS NULL
+			UNION ALL SELECT n.id,n.parent_id,up.depth+1 FROM mindmax_notes n JOIN up ON n.id=up.parent_id, s WHERE n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id AND n.deleted_at IS NULL AND up.depth<64)
+		SELECT n.title,n.revision,n.content FROM mindmax_notes n WHERE n.id=$1 AND EXISTS(SELECT 1 FROM up, s WHERE up.id=s.note_id AND (up.depth=0 OR s.include_children))`,
+		noteID, shareID, p.UserID).Scan(&title, &revision, (*[]byte)(&content))
+	if errors.Is(err, database.ErrNoRows) { // a project grant (P7.4): any live note of the shared project
+		err = h.Pool.QueryRow(ctx, `SELECT n.title,n.revision,n.content FROM mindmax_notes n WHERE n.id=$1 AND `+
+			fmt.Sprintf(sharing.ProjectGrantNoteSQL, "$2", "$3"), noteID, shareID, p.UserID).Scan(&title, &revision, (*[]byte)(&content))
 	}
 	return title, revision, content, true, err
 }
 
 // ownNote loads one of the person's own live notes.
 func (h *Handler) ownNote(ctx context.Context, p identity.Principal, id string) (title string, revision int64, parent *string, content json.RawMessage, err error) {
-	err = h.Pool.QueryRow(ctx, `SELECT title,revision,parent_id::text,content FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`,
-		id, p.UserID, p.WorkspaceID).Scan(&title, &revision, &parent, &content)
+	err = h.Pool.QueryRow(ctx, `SELECT title,revision,parent_id,content FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`,
+		id, p.UserID, p.WorkspaceID).Scan(&title, &revision, &parent, (*[]byte)(&content))
 	return
 }
 
@@ -219,7 +219,7 @@ func (h *Handler) propose(ctx context.Context, st *runState, name string, dec *j
 				return Operation{}, notOwn
 			}
 			title, _, _, _, err := h.ownNote(ctx, st.p, id)
-			if errors.Is(err, pgx.ErrNoRows) {
+			if errors.Is(err, database.ErrNoRows) {
 				return Operation{}, notOwn
 			}
 			if err != nil {
@@ -252,7 +252,7 @@ func (h *Handler) propose(ctx context.Context, st *runState, name string, dec *j
 			return Operation{}, toolError{"this proposal already edits that note; put all its changes in one edit"}
 		}
 		title, revision, _, content, err := h.ownNote(ctx, st.p, id)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return Operation{}, notOwn
 		}
 		if err != nil {
@@ -288,7 +288,7 @@ func (h *Handler) propose(ctx context.Context, st *runState, name string, dec *j
 		}
 		id := strings.ToLower(in.NoteID)
 		title, _, parent, _, err := h.ownNote(ctx, st.p, id)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return Operation{}, notOwn
 		}
 		if err != nil {
@@ -304,7 +304,7 @@ func (h *Handler) propose(ctx context.Context, st *runState, name string, dec *j
 				return Operation{}, toolError{"a note cannot move into itself"}
 			}
 			ptitle, _, _, _, err := h.ownNote(ctx, st.p, np)
-			if errors.Is(err, pgx.ErrNoRows) {
+			if errors.Is(err, database.ErrNoRows) {
 				return Operation{}, notOwn
 			}
 			if err != nil {

@@ -192,7 +192,7 @@ func FollowParentProject(ctx context.Context, tx *database.Tx, owner, workspace,
 			SELECT n.id, p.project_id AS target FROM mindmax_notes n JOIN mindmax_notes p ON p.id=n.parent_id
 			WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3
 			UNION ALL SELECT c.id, sub.target FROM mindmax_notes c JOIN sub ON c.parent_id=sub.id WHERE c.owner_id=$2 AND c.workspace_id=$3)
-		UPDATE mindmax_notes n SET project_id=sub.target FROM sub WHERE n.id=sub.id AND n.project_id IS NOT sub.target`, id, owner, workspace)
+		UPDATE mindmax_notes AS n SET project_id=sub.target FROM sub WHERE n.id=sub.id AND n.project_id IS NOT sub.target`, id, owner, workspace)
 	return err
 }
 
@@ -202,7 +202,7 @@ func SetProject(ctx context.Context, tx *database.Tx, owner, workspace, id strin
 	tag, err := tx.Exec(ctx, `WITH RECURSIVE sub AS (
 			SELECT id FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND parent_id IS NULL AND deleted_at IS NULL
 			UNION ALL SELECT c.id FROM mindmax_notes c JOIN sub ON c.parent_id=sub.id WHERE c.owner_id=$2 AND c.workspace_id=$3)
-		UPDATE mindmax_notes n SET project_id=$4 FROM sub WHERE n.id=sub.id`, id, owner, workspace, project)
+		UPDATE mindmax_notes AS n SET project_id=$4 FROM sub WHERE n.id=sub.id`, id, owner, workspace, project)
 	if err != nil {
 		return false, err
 	}

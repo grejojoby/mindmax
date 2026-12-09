@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/search"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Limits bound one run (P5.7).
@@ -34,7 +34,7 @@ const (
 
 // Handler serves /api/v1/agents and runs agents in the background.
 type Handler struct {
-	Pool   *pgxpool.Pool
+	Pool   *database.DB
 	Config func(ctx context.Context, workspace string) (meetings.ProviderConfig, error)
 	Chat   func(ctx context.Context, cfg meetings.ProviderConfig, messages []meetings.ChatMessage, tools []meetings.ToolSpec) (meetings.ChatMessage, error)
 	Search func(ctx context.Context, p identity.Principal, q string, limit int) ([]search.Result, error)

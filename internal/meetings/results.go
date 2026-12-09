@@ -15,9 +15,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5"
 )
 
 var (
@@ -175,11 +175,11 @@ func (h *Handler) results(w http.ResponseWriter, r *http.Request, p identity.Pri
 		fail(w, 503, "unavailable", "")
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer tx.Rollback()
 	var source string
 	var previous []byte
-	err = tx.QueryRow(r.Context(), `SELECT m.source,m.results_hash FROM public.mindmax_meetings m WHERE m.id=$1`+scope+` FOR UPDATE OF m`, id, p.UserID, p.WorkspaceID).Scan(&source, &previous)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(r.Context(), `SELECT m.source,m.results_hash FROM mindmax_meetings m WHERE m.id=$1`+scope+``, id, p.UserID, p.WorkspaceID).Scan(&source, &previous)
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "")
 		return
 	}
@@ -202,9 +202,9 @@ func (h *Handler) results(w http.ResponseWriter, r *http.Request, p identity.Pri
 	var mj any
 	if minutes != nil {
 		b, _ := json.Marshal(minutes)
-		mj = b
+		mj = string(b)
 	}
-	if _, err = tx.Exec(r.Context(), `UPDATE public.mindmax_meetings SET transcript=$2,minutes=$3,duration_seconds=$4,results_hash=$5,transcribed_at=COALESCE(transcribed_at,CURRENT_TIMESTAMP),transcript_revision=0,transcript_original=NULL,minutes_transcript_revision=CASE WHEN $3::jsonb IS NULL THEN NULL ELSE 0 END,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, id, tj, mj, transcript.DurationSeconds, hash[:]); err != nil {
+	if _, err = tx.Exec(r.Context(), `UPDATE mindmax_meetings SET transcript=$2,minutes=$3,duration_seconds=$4,results_hash=$5,transcribed_at=COALESCE(transcribed_at,mm_now()),transcript_revision=0,transcript_original=NULL,minutes_transcript_revision=CASE WHEN $3 IS NULL THEN NULL ELSE 0 END,updated_at=mm_now() WHERE id=$1`, id, string(tj), mj, transcript.DurationSeconds, hash[:]); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
@@ -212,7 +212,7 @@ func (h *Handler) results(w http.ResponseWriter, r *http.Request, p identity.Pri
 		fail(w, 503, "note_failed", "The results were valid but the minutes note could not be created. Try again.")
 		return
 	}
-	if err = tx.Commit(r.Context()); err != nil {
+	if err = tx.Commit(); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
@@ -226,15 +226,15 @@ func (h *Handler) results(w http.ResponseWriter, r *http.Request, p identity.Pri
 // row must already hold the transcript (and minutes, when written). A note the
 // person has edited since it was generated is never overwritten: a sibling is
 // created instead.
-func (h *Handler) publishNote(ctx context.Context, tx pgx.Tx, meetingID string) error {
+func (h *Handler) publishNote(ctx context.Context, tx *database.Tx, meetingID string) error {
 	var owner, workspace, title, tz string
 	var noteID, minutesID *string
 	var revision *int64
 	var stored []byte
-	var created time.Time
+	var created database.Time
 	var tRaw, mRaw []byte
 	var duration *float64
-	err := tx.QueryRow(ctx, `SELECT owner_id,workspace_id,title,timezone,note_id::text,minutes_note_id::text,minutes_note_revision,minutes_note_fingerprint,created_at,transcript,minutes,duration_seconds FROM public.mindmax_meetings WHERE id=$1 FOR UPDATE`, meetingID).
+	err := tx.QueryRow(ctx, `SELECT owner_id,workspace_id,title,timezone,note_id,minutes_note_id,minutes_note_revision,minutes_note_fingerprint,created_at,transcript,minutes,duration_seconds FROM mindmax_meetings WHERE id=$1`, meetingID).
 		Scan(&owner, &workspace, &title, &tz, &noteID, &minutesID, &revision, &stored, &created, &tRaw, &mRaw, &duration)
 	if err != nil {
 		return err
@@ -254,7 +254,7 @@ func (h *Handler) publishNote(ctx context.Context, tx pgx.Tx, meetingID string) 
 	if duration != nil {
 		d = *duration
 	}
-	meta := noteMeta{Title: title, Created: created, Timezone: tz}
+	meta := noteMeta{Title: title, Created: created.Time, Timezone: tz}
 	noteTitle, content, err := buildMinutesNote(meta, t, m, d)
 	if err != nil {
 		return err
@@ -269,18 +269,18 @@ func (h *Handler) publishNote(ctx context.Context, tx pgx.Tx, meetingID string) 
 		if stored != nil {
 			// Same lock order as ReplaceIfRevision: member, then note.
 			var member string
-			if err := tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, owner, workspace).Scan(&member); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT user_id FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2`, owner, workspace).Scan(&member); err != nil {
 				return err
 			}
 			var curTitle string
 			var curRevision int64
 			var curBody []byte
-			err := tx.QueryRow(ctx, `SELECT title,revision,content FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL FOR UPDATE`, *minutesID, owner, workspace).Scan(&curTitle, &curRevision, &curBody)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			err := tx.QueryRow(ctx, `SELECT title,revision,content FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, *minutesID, owner, workspace).Scan(&curTitle, &curRevision, &curBody)
+			if err != nil && !errors.Is(err, database.ErrNoRows) {
 				return err
 			}
 			// Only task-item state differs from what was generated: still unedited. The replace below is
-			// checked against this revision under the row lock taken above.
+			// checked against this revision in the same write transaction (one writer, so nothing changes in between).
 			if err == nil && curRevision != expected && bytes.Equal(noteFingerprint(curTitle, curBody), stored) {
 				if carried, cerr := carryTaskState(content, curBody); cerr == nil {
 					expected, body = curRevision, carried
@@ -292,7 +292,7 @@ func (h *Handler) publishNote(ctx context.Context, tx pgx.Tx, meetingID string) 
 			return err
 		}
 		if ok {
-			_, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET minutes_note_revision=$2,minutes_note_fingerprint=$3 WHERE id=$1`, meetingID, newRevision, fingerprint)
+			_, err = tx.Exec(ctx, `UPDATE mindmax_meetings SET minutes_note_revision=$2,minutes_note_fingerprint=$3 WHERE id=$1`, meetingID, newRevision, fingerprint)
 			return err
 		}
 		noteTitle = truncate(strings.TrimSuffix(noteTitle, "")+fmt.Sprintf(" (regenerated %s)", time.Now().In(location(tz)).Format("2006-01-02 15:04")), 300)
@@ -302,6 +302,6 @@ func (h *Handler) publishNote(ctx context.Context, tx pgx.Tx, meetingID string) 
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET minutes_note_id=$2,minutes_note_revision=$3,minutes_note_fingerprint=$4 WHERE id=$1`, meetingID, newID, newRevision, fingerprint)
+	_, err = tx.Exec(ctx, `UPDATE mindmax_meetings SET minutes_note_id=$2,minutes_note_revision=$3,minutes_note_fingerprint=$4 WHERE id=$1`, meetingID, newID, newRevision, fingerprint)
 	return err
 }

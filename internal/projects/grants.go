@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/sharing"
-	"github.com/jackc/pgx/v5"
 )
 
 // Read-only project grants (P7.4, docs/projects-contract.md): named people only, every live note of the project.
@@ -20,7 +20,7 @@ func (h *Handler) ownProject(ctx context.Context, w http.ResponseWriter, r *http
 		return "", false
 	}
 	var exists bool
-	if err := h.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3)`, id, p.UserID, p.WorkspaceID).Scan(&exists); err != nil {
+	if err := h.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3)`, id, p.UserID, p.WorkspaceID).Scan(&exists); err != nil {
 		unavailable(w)
 		return "", false
 	}
@@ -65,7 +65,7 @@ func (h *Handler) grant(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var active bool
-	if err := h.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_users WHERE id=$1 AND disabled_at IS NULL)`, in.RecipientID).Scan(&active); err != nil {
+	if err := h.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_users WHERE id=$1 AND disabled_at IS NULL)`, in.RecipientID).Scan(&active); err != nil {
 		unavailable(w)
 		return
 	}
@@ -73,7 +73,7 @@ func (h *Handler) grant(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		fail(w, 404, "not_found", "That person was not found.")
 		return
 	}
-	if _, err := h.Pool.Exec(ctx, `INSERT INTO public.mindmax_project_shares(id,owner_id,workspace_id,project_id,recipient_id) VALUES($1,$2,$3,$4,$5)
+	if _, err := h.Pool.Exec(ctx, `INSERT INTO mindmax_project_shares(id,owner_id,workspace_id,project_id,recipient_id) VALUES($1,$2,$3,$4,$5)
 		ON CONFLICT (project_id, recipient_id) WHERE revoked_at IS NULL DO NOTHING`, notes.NewID(), p.UserID, p.WorkspaceID, id, in.RecipientID); err != nil {
 		unavailable(w)
 		return
@@ -96,12 +96,12 @@ func (h *Handler) revokeGrant(ctx context.Context, w http.ResponseWriter, r *htt
 		fail(w, 404, "not_found", "That share was not found.")
 		return
 	}
-	tag, err := h.Pool.Exec(ctx, `UPDATE public.mindmax_project_shares SET revoked_at=CURRENT_TIMESTAMP WHERE id=$1 AND project_id=$2 AND owner_id=$3 AND workspace_id=$4 AND revoked_at IS NULL`, share, id, p.UserID, p.WorkspaceID)
+	tag, err := h.Pool.Exec(ctx, `UPDATE mindmax_project_shares SET revoked_at=mm_now() WHERE id=$1 AND project_id=$2 AND owner_id=$3 AND workspace_id=$4 AND revoked_at IS NULL`, share, id, p.UserID, p.WorkspaceID)
 	if err != nil {
 		unavailable(w)
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	if n, _ := tag.RowsAffected(); n == 0 {
 		fail(w, 404, "not_found", "That share was not found.")
 		return
 	}
@@ -120,7 +120,7 @@ func (h *Handler) assignPreview(ctx context.Context, w http.ResponseWriter, r *h
 	if project != "" {
 		to = &project
 		var exists bool
-		if err := h.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3)`, project, p.UserID, p.WorkspaceID).Scan(&exists); err != nil || !exists {
+		if err := h.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3)`, project, p.UserID, p.WorkspaceID).Scan(&exists); err != nil || !exists {
 			if err != nil {
 				unavailable(w)
 			} else {
@@ -130,7 +130,7 @@ func (h *Handler) assignPreview(ctx context.Context, w http.ResponseWriter, r *h
 		}
 	}
 	lost, gained, err := sharing.ProjectAccessChange(ctx, h.Pool, p.UserID, p.WorkspaceID, noteID, to)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "This note no longer exists.")
 		return
 	}

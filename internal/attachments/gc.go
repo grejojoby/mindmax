@@ -6,7 +6,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/grejojoby/mindmax/internal/database"
 )
 
 type GCCounts struct {
@@ -15,20 +15,18 @@ type GCCounts struct {
 }
 
 // CollectGarbage removes only generated regular files older than a day with no
-// committed metadata reference. An exclusive transaction lock waits for every
+// committed metadata reference. This write transaction waits for every
 // finalizer (and unknown commit outcome) before references are read or removed.
-func CollectGarbage(ctx context.Context, pool *pgxpool.Pool, store *Store) (counts GCCounts, err error) {
-	if pool == nil || store == nil {
+func CollectGarbage(ctx context.Context, db *database.DB, store *Store) (counts GCCounts, err error) {
+	if db == nil || store == nil {
 		return counts, errors.New("attachment maintenance unavailable")
 	}
-	tx, err := pool.Begin(ctx)
+	tx, err := db.Begin(ctx)
 	if err != nil {
 		return counts, errors.New("attachment maintenance unavailable")
 	}
 	defer rollback(tx)
-	if _, err = tx.Exec(ctx, `SELECT pg_catalog.pg_advisory_xact_lock($1)`, gcLock); err != nil {
-		return counts, errors.New("attachment maintenance lock unavailable")
-	}
+	// The single writer serialises this write transaction with every upload finalizer, so no upload can reference a blob between the read and the delete.
 	dir, err := store.root.Open(".")
 	if err != nil {
 		return counts, errors.New("attachment maintenance directory unavailable")
@@ -60,7 +58,7 @@ func CollectGarbage(ctx context.Context, pool *pgxpool.Pool, store *Store) (coun
 				continue
 			}
 			var referenced bool
-			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_attachments WHERE storage_key=$1)`, key).Scan(&referenced); err != nil {
+			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_attachments WHERE storage_key=$1)`, key).Scan(&referenced); err != nil {
 				return counts, errors.New("attachment maintenance references unavailable")
 			}
 			if referenced {
@@ -75,7 +73,7 @@ func CollectGarbage(ctx context.Context, pool *pgxpool.Pool, store *Store) (coun
 			break
 		}
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = tx.Commit(); err != nil {
 		return counts, errors.New("attachment maintenance completion unavailable")
 	}
 	return counts, nil
@@ -83,7 +81,7 @@ func CollectGarbage(ctx context.Context, pool *pgxpool.Pool, store *Store) (coun
 
 // RunGarbageCollection runs CollectGarbage an hour after start and then every interval until ctx ends. It is
 // housekeeping: failures wait for the next run, and `mindmax files-gc` still runs it on demand.
-func RunGarbageCollection(ctx context.Context, pool *pgxpool.Pool, store *Store, interval time.Duration) {
+func RunGarbageCollection(ctx context.Context, db *database.DB, store *Store, interval time.Duration) {
 	wait := time.Hour
 	for {
 		select {
@@ -92,7 +90,7 @@ func RunGarbageCollection(ctx context.Context, pool *pgxpool.Pool, store *Store,
 		case <-time.After(wait):
 		}
 		run, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		_, _ = CollectGarbage(run, pool, store)
+		_, _ = CollectGarbage(run, db, store)
 		cancel()
 		wait = interval
 	}

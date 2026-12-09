@@ -17,13 +17,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/search"
 	"github.com/grejojoby/mindmax/internal/semantic"
 	"github.com/grejojoby/mindmax/internal/sharing"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -35,7 +34,7 @@ const (
 )
 
 type Handler struct {
-	Pool    *pgxpool.Pool
+	Pool    *database.DB
 	Config  func(ctx context.Context, workspace string) (meetings.ProviderConfig, error)
 	Chat    func(ctx context.Context, cfg meetings.ProviderConfig, system, user string) (string, error)
 	Timeout time.Duration // default 90 seconds
@@ -80,30 +79,30 @@ func (h *Handler) load(ctx context.Context, p identity.Principal, sel []Selected
 		var title, text string
 		var err error
 		if s.ShareID == "" {
-			err = h.Pool.QueryRow(ctx, `SELECT title, public.mindmax_note_text(content) FROM public.mindmax_notes
+			err = h.Pool.QueryRow(ctx, `SELECT title, mm_note_text(content) FROM mindmax_notes
 				WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
-				AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)`, s.NoteID, p.UserID, p.WorkspaceID).Scan(&title, &text)
+				AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)`, s.NoteID, p.UserID, p.WorkspaceID).Scan(&title, &text)
 		} else {
 			// The same rule as reading a share: live share to this person from an active owner, and the note is the
 			// shared one or, when sub-notes are included, a live descendant of it.
 			err = h.Pool.QueryRow(ctx, `WITH RECURSIVE sh AS (
-					SELECT s.note_id, s.owner_id, s.workspace_id, s.include_children FROM public.mindmax_shares s
-					JOIN public.mindmax_users u ON u.id=s.owner_id
-					JOIN public.mindmax_notes r ON r.id=s.note_id AND r.owner_id=s.owner_id AND r.workspace_id=s.workspace_id AND r.deleted_at IS NULL
+					SELECT s.note_id, s.owner_id, s.workspace_id, s.include_children FROM mindmax_shares s
+					JOIN mindmax_users u ON u.id=s.owner_id
+					JOIN mindmax_notes r ON r.id=s.note_id AND r.owner_id=s.owner_id AND r.workspace_id=s.workspace_id AND r.deleted_at IS NULL
 					WHERE s.id=$2 AND s.recipient_id=$3 AND s.revoked_at IS NULL AND u.disabled_at IS NULL),
 				up(id, parent_id, depth) AS (
-					SELECT n.id, n.parent_id, 0 FROM public.mindmax_notes n, sh WHERE n.id=$1 AND n.owner_id=sh.owner_id AND n.workspace_id=sh.workspace_id AND n.deleted_at IS NULL
+					SELECT n.id, n.parent_id, 0 FROM mindmax_notes n, sh WHERE n.id=$1 AND n.owner_id=sh.owner_id AND n.workspace_id=sh.workspace_id AND n.deleted_at IS NULL
 					UNION ALL
-					SELECT n.id, n.parent_id, up.depth+1 FROM public.mindmax_notes n JOIN up ON n.id=up.parent_id, sh
+					SELECT n.id, n.parent_id, up.depth+1 FROM mindmax_notes n JOIN up ON n.id=up.parent_id, sh
 					WHERE n.owner_id=sh.owner_id AND n.workspace_id=sh.workspace_id AND n.deleted_at IS NULL AND up.depth<64)
-				SELECT n.title, public.mindmax_note_text(n.content) FROM public.mindmax_notes n, sh
+				SELECT n.title, mm_note_text(n.content) FROM mindmax_notes n, sh
 				WHERE n.id=$1 AND EXISTS(SELECT 1 FROM up WHERE up.id=sh.note_id AND (up.depth=0 OR sh.include_children))`, s.NoteID, s.ShareID, p.UserID).Scan(&title, &text)
-			if errors.Is(err, pgx.ErrNoRows) { // a project grant (P7.4): any live note of the shared project
-				err = h.Pool.QueryRow(ctx, `SELECT n.title, public.mindmax_note_text(n.content) FROM public.mindmax_notes n WHERE n.id=$1 AND `+
+			if errors.Is(err, database.ErrNoRows) { // a project grant (P7.4): any live note of the shared project
+				err = h.Pool.QueryRow(ctx, `SELECT n.title, mm_note_text(n.content) FROM mindmax_notes n WHERE n.id=$1 AND `+
 					fmt.Sprintf(sharing.ProjectGrantNoteSQL, "$2", "$3"), s.NoteID, s.ShareID, p.UserID).Scan(&title, &text)
 			}
 		}
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return nil, ErrUnavailable
 		}
 		if err != nil {

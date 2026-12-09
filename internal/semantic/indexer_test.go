@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -13,41 +12,18 @@ import (
 	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func disposableDB(t *testing.T) (context.Context, *pgxpool.Pool) {
+func disposableDB(t *testing.T) (context.Context, *database.DB) {
 	t.Helper()
-	databaseURL := os.Getenv("MINDMAX_SEMANTIC_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_SEMANTIC_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	t.Cleanup(cancel)
-	store, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(store.Close)
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("refusing a nonempty public schema (%d, %v)", count, err)
-	}
-	t.Cleanup(func() {
-		c, stop := context.WithTimeout(context.Background(), 10*time.Second)
-		defer stop()
-		if _, err := pool.Exec(c, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	})
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
+	var err error
 	for _, q := range []string{
-		`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES('user0','u','u@example.invalid','x','x')`,
-		`INSERT INTO public.mindmax_workspaces(id,name) VALUES('workspace0','w')`,
-		`INSERT INTO public.mindmax_memberships VALUES('user0','workspace0','owner')`,
+		`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES('user0','u','u@example.invalid',x'01',x'01')`,
+		`INSERT INTO mindmax_workspaces(id,name) VALUES('workspace0','w')`,
+		`INSERT INTO mindmax_memberships VALUES('user0','workspace0','owner')`,
 	} {
 		if _, err = pool.Exec(ctx, q); err != nil {
 			t.Fatal(err)
@@ -108,7 +84,7 @@ func TestIndexerIntegration(t *testing.T) {
 	drain := func() {
 		t.Helper()
 		// Make everything due, then run until nothing is left to claim.
-		if _, err := pool.Exec(ctx, `UPDATE public.mindmax_embedding_queue SET not_before=clock_timestamp()`); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE mindmax_embedding_queue SET not_before=mm_now()`); err != nil {
 			t.Fatal(err)
 		}
 		for i := 0; i < 50; i++ {
@@ -133,13 +109,13 @@ func TestIndexerIntegration(t *testing.T) {
 	save := func(id, title string, rev int64, paras ...string) int64 {
 		t.Helper()
 		tx, _ := pool.Begin(ctx)
-		defer tx.Rollback(ctx)
+		defer tx.Rollback()
 		if id == "" {
 			nid, nrev, err := notes.CreateChild(ctx, tx, "user0", "workspace0", "", title, doc(paras...))
 			if err != nil {
 				t.Fatal(err)
 			}
-			_ = tx.Commit(ctx)
+			_ = tx.Commit()
 			lastID = nid
 			return nrev
 		}
@@ -147,11 +123,11 @@ func TestIndexerIntegration(t *testing.T) {
 		if err != nil || !ok {
 			t.Fatalf("save %v %v", ok, err)
 		}
-		_ = tx.Commit(ctx)
+		_ = tx.Commit()
 		return next
 	}
 	chunks := func(id string) (n int, model string) {
-		_ = pool.QueryRow(ctx, `SELECT count(*), coalesce(max(model),'') FROM public.mindmax_note_chunks WHERE note_id=$1`, id).Scan(&n, &model)
+		_ = pool.QueryRow(ctx, `SELECT count(*), coalesce(max(model),'') FROM mindmax_note_chunks WHERE note_id=$1`, id).Scan(&n, &model)
 		return
 	}
 	long := strings.Repeat("The budget for the launch was discussed in detail. ", 60) // about three chunks
@@ -165,7 +141,7 @@ func TestIndexerIntegration(t *testing.T) {
 		t.Fatal("nothing may be sent without consent")
 	}
 	var queued int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_embedding_queue WHERE note_id=$1`, plan).Scan(&queued)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_embedding_queue WHERE note_id=$1`, plan).Scan(&queued)
 	if queued != 1 {
 		t.Fatal("the note must stay queued until embeddings are allowed")
 	}
@@ -196,7 +172,7 @@ func TestIndexerIntegration(t *testing.T) {
 	drain()
 	var attempts int
 	var lastError string
-	_ = pool.QueryRow(ctx, `SELECT attempts,last_error FROM public.mindmax_embedding_queue WHERE note_id=$1`, plan).Scan(&attempts, &lastError)
+	_ = pool.QueryRow(ctx, `SELECT attempts,last_error FROM mindmax_embedding_queue WHERE note_id=$1`, plan).Scan(&attempts, &lastError)
 	if attempts != 1 || !strings.Contains(lastError, "provider down") {
 		t.Fatalf("failure must be recorded: %d %q", attempts, lastError)
 	}
@@ -205,7 +181,7 @@ func TestIndexerIntegration(t *testing.T) {
 	}
 	drain()
 	var stillQueued int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_embedding_queue`).Scan(&stillQueued)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_embedding_queue`).Scan(&stillQueued)
 	if stillQueued != 0 {
 		t.Fatal("the retry must finish the job")
 	}
@@ -217,10 +193,10 @@ func TestIndexerIntegration(t *testing.T) {
 	rev = save(plan, "Plan", rev, long+"Before the race.")
 	drain()
 	var text string
-	_ = pool.QueryRow(ctx, `SELECT string_agg(text,' ') FROM public.mindmax_note_chunks WHERE note_id=$1`, plan).Scan(&text)
+	_ = pool.QueryRow(ctx, `SELECT group_concat(text,' ') FROM mindmax_note_chunks WHERE note_id=$1`, plan).Scan(&text)
 	var noteRev, chunkRev int64
-	_ = pool.QueryRow(ctx, `SELECT revision FROM public.mindmax_notes WHERE id=$1`, plan).Scan(&noteRev)
-	_ = pool.QueryRow(ctx, `SELECT max(note_revision) FROM public.mindmax_note_chunks WHERE note_id=$1`, plan).Scan(&chunkRev)
+	_ = pool.QueryRow(ctx, `SELECT revision FROM mindmax_notes WHERE id=$1`, plan).Scan(&noteRev)
+	_ = pool.QueryRow(ctx, `SELECT max(note_revision) FROM mindmax_note_chunks WHERE note_id=$1`, plan).Scan(&chunkRev)
 	if !strings.Contains(text, "Changed during embedding.") || strings.Contains(text, "Before the race.") || chunkRev != noteRev {
 		t.Fatalf("stale result written: rev %d vs chunks %d: %q", noteRev, chunkRev, text[len(text)-60:])
 	}
@@ -242,14 +218,14 @@ func TestIndexerIntegration(t *testing.T) {
 
 	// A model change re-embeds everything; trash removes a note's chunks; restoring would re-queue it.
 	f.model = "embed-2"
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_embedding_queue(note_id,owner_id,workspace_id) SELECT id,owner_id,workspace_id FROM public.mindmax_notes ON CONFLICT(note_id) DO UPDATE SET not_before=clock_timestamp()`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_embedding_queue(note_id,owner_id,workspace_id) SELECT id,owner_id,workspace_id FROM mindmax_notes WHERE true ON CONFLICT(note_id) DO UPDATE SET not_before=mm_now()`); err != nil {
 		t.Fatal(err)
 	}
 	drain()
 	if n3, m3 := chunks(plan); len(f.take()) == 0 || m3 != "embed-2" || n3 == 0 {
 		t.Fatalf("a model change must re-embed: %d %q", n3, m3)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=now() WHERE id=$1`, other); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, other); err != nil {
 		t.Fatal(err)
 	}
 	drain()

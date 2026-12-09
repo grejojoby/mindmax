@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/meetings"
-	"github.com/jackc/pgx/v5"
 )
 
 // Routes serves /api/v1/agents behind session (which checks the session, origin and JSON requests).
@@ -107,7 +107,7 @@ func (h *Handler) getRun(w http.ResponseWriter, r *http.Request, p identity.Prin
 		return
 	}
 	run, err := h.loadRun(r.Context(), p, id)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "Not found.")
 		return
 	}

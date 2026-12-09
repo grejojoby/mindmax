@@ -3,6 +3,7 @@ package recovery
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,27 +14,27 @@ import (
 	"time"
 
 	"github.com/grejojoby/mindmax/internal/attachments"
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Handler struct {
-	pool  *pgxpool.Pool
+	pool  *database.DB
 	files *attachments.Store
 	audio *meetings.Store
 }
 
-func New(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
+func New(pool *database.DB) *Handler { return &Handler{pool: pool} }
 
 type trashSummary struct {
 	notes.Summary
-	DeletedAt time.Time `json:"deletedAt"`
+	DeletedAt database.Time `json:"deletedAt"`
 	// SubNotes went to the trash with it and come back with it.
 	SubNotes int `json:"subNotes"`
 }
+
 func reply(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
@@ -57,12 +58,14 @@ func fail(w http.ResponseWriter, status int) {
 	reply(w, status, map[string]string{"error": message})
 }
 
-const columns = `id::text,title,revision,updated_at,schema_version,content`
+const columns = `id,title,revision,updated_at,schema_version,content`
 
-func scan(row pgx.Row) (notes.Note, error) {
+func scan(row *sql.Row) (notes.Note, error) {
 	var n notes.Note
-	err := row.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content)
-	n.UpdatedAt = n.UpdatedAt.UTC()
+	var updated database.Time
+	var content []byte
+	err := row.Scan(&n.ID, &n.Title, &n.Revision, &updated, &n.SchemaVersion, &content)
+	n.UpdatedAt, n.Content = updated.Time.UTC(), content
 	return n, err
 }
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -180,12 +183,12 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 			after = cursor
 		}
 		// Only the top of each trashed branch is listed; its sub-notes come back with it.
-		rows, err := h.pool.Query(ctx, `SELECT n.id::text,n.title,n.revision,n.updated_at,n.deleted_at,
-				(WITH RECURSIVE sub AS (SELECT c.id FROM public.mindmax_notes c WHERE c.parent_id=n.id AND c.deleted_at=n.deleted_at
-					UNION SELECT c.id FROM public.mindmax_notes c JOIN sub ON c.parent_id=sub.id WHERE c.deleted_at=n.deleted_at) SELECT count(*) FROM sub)
-			FROM public.mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NOT NULL AND ($3::uuid IS NULL OR n.id>$3)
-			AND NOT EXISTS(SELECT 1 FROM public.mindmax_notes p WHERE p.id=n.parent_id AND p.deleted_at IS NOT NULL)
-			AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2) ORDER BY n.id LIMIT 51`, p.UserID, p.WorkspaceID, after)
+		rows, err := h.pool.Query(ctx, `SELECT n.id,n.title,n.revision,n.updated_at,n.deleted_at,
+				(WITH RECURSIVE sub AS (SELECT c.id FROM mindmax_notes c WHERE c.parent_id=n.id AND c.deleted_at=n.deleted_at
+					UNION SELECT c.id FROM mindmax_notes c JOIN sub ON c.parent_id=sub.id WHERE c.deleted_at=n.deleted_at) SELECT count(*) FROM sub)
+			FROM mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NOT NULL AND ($3 IS NULL OR n.id>$3)
+			AND NOT EXISTS(SELECT 1 FROM mindmax_notes p WHERE p.id=n.parent_id AND p.deleted_at IS NOT NULL)
+			AND EXISTS(SELECT 1 FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2) ORDER BY n.id LIMIT 51`, p.UserID, p.WorkspaceID, after)
 		if err != nil {
 			fail(w, 503)
 			return
@@ -194,12 +197,13 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 		list := make([]trashSummary, 0)
 		for rows.Next() {
 			var n trashSummary
-			if rows.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.DeletedAt, &n.SubNotes) != nil {
+			var updated database.Time
+			if rows.Scan(&n.ID, &n.Title, &n.Revision, &updated, &n.DeletedAt, &n.SubNotes) != nil {
 				fail(w, 503)
 				return
 			}
-			n.UpdatedAt = n.UpdatedAt.UTC()
-			n.DeletedAt = n.DeletedAt.UTC()
+			n.UpdatedAt = updated.Time.UTC()
+			n.DeletedAt.Time = n.DeletedAt.Time.UTC()
 			list = append(list, n)
 		}
 		if rows.Err() != nil {
@@ -215,10 +219,10 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 		return
 	}
 	// Authorize within each history query so state/ownership never comes from IDs supplied by clients.
-	auth := ` EXISTS(SELECT 1 FROM public.mindmax_notes n JOIN public.mindmax_memberships m ON m.user_id=n.owner_id AND m.workspace_id=n.workspace_id WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL)`
+	auth := ` EXISTS(SELECT 1 FROM mindmax_notes n JOIN mindmax_memberships m ON m.user_id=n.owner_id AND m.workspace_id=n.workspace_id WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL)`
 	if revision > 0 {
-		n, err := scan(h.pool.QueryRow(ctx, `SELECT note_id::text,title,revision,updated_at,schema_version,content FROM public.mindmax_note_versions WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 AND revision=$4 AND`+auth, id, p.UserID, p.WorkspaceID, revision))
-		if errors.Is(err, pgx.ErrNoRows) {
+		n, err := scan(h.pool.QueryRow(ctx, `SELECT note_id,title,revision,updated_at,schema_version,content FROM mindmax_note_versions WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 AND revision=$4 AND`+auth, id, p.UserID, p.WorkspaceID, revision))
+		if errors.Is(err, database.ErrNoRows) {
 			fail(w, 404)
 			return
 		}
@@ -238,7 +242,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 		fail(w, 404)
 		return
 	}
-	rows, err := h.pool.Query(ctx, `SELECT note_id::text,title,revision,updated_at FROM public.mindmax_note_versions WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 AND`+auth+` ORDER BY revision DESC LIMIT 20`, id, p.UserID, p.WorkspaceID)
+	rows, err := h.pool.Query(ctx, `SELECT note_id,title,revision,updated_at FROM mindmax_note_versions WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 AND`+auth+` ORDER BY revision DESC LIMIT 20`, id, p.UserID, p.WorkspaceID)
 	if err != nil {
 		fail(w, 503)
 		return
@@ -247,11 +251,12 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 	list := make([]notes.Summary, 0)
 	for rows.Next() {
 		var n notes.Summary
-		if rows.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt) != nil {
+		var updated database.Time
+		if rows.Scan(&n.ID, &n.Title, &n.Revision, &updated) != nil {
 			fail(w, 503)
 			return
 		}
-		n.UpdatedAt = n.UpdatedAt.UTC()
+		n.UpdatedAt = updated.Time.UTC()
 		list = append(list, n)
 	}
 	if rows.Err() != nil {
@@ -267,10 +272,10 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		fail(w, 503)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	var member string
-	err = tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, p.UserID, p.WorkspaceID).Scan(&member)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT user_id FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&member)
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 401)
 		return
 	}
@@ -281,9 +286,11 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 	var n notes.Note
 	var owner, workspace, mutation string
 	var receipt []byte
-	var deleted *time.Time
-	err = tx.QueryRow(ctx, `SELECT `+columns+`,owner_id,workspace_id,latest_mutation_id::text,latest_payload_hash,deleted_at FROM public.mindmax_notes WHERE id=$1 FOR UPDATE`, id).Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content, &owner, &workspace, &mutation, &receipt, &deleted)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (owner != p.UserID || workspace != p.WorkspaceID)) {
+	var deleted database.NullTime
+	var updated database.Time
+	var content []byte
+	err = tx.QueryRow(ctx, `SELECT `+columns+`,owner_id,workspace_id,latest_mutation_id,latest_payload_hash,deleted_at FROM mindmax_notes WHERE id=$1`, id).Scan(&n.ID, &n.Title, &n.Revision, &updated, &n.SchemaVersion, &content, &owner, &workspace, &mutation, &receipt, &deleted)
+	if errors.Is(err, database.ErrNoRows) || (err == nil && (owner != p.UserID || workspace != p.WorkspaceID)) {
 		fail(w, 404)
 		return
 	}
@@ -291,12 +298,12 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		fail(w, 503)
 		return
 	}
-	n.UpdatedAt = n.UpdatedAt.UTC()
+	n.UpdatedAt, n.Content = updated.Time.UTC(), content
 	hash := mutationHash(action, in)
 	respond := func() {
 		out := map[string]any{"note": n}
-		if action == "trash" && deleted != nil {
-			out["deletedAt"] = deleted.UTC()
+		if action == "trash" && deleted.Valid {
+			out["deletedAt"] = deleted.Time.UTC()
 		}
 		reply(w, 200, out)
 	}
@@ -312,14 +319,14 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		fail(w, 409)
 		return
 	}
-	if (action == "restore-trash") != (deleted != nil) {
+	if (action == "restore-trash") != deleted.Valid {
 		fail(w, 404)
 		return
 	}
 	switch action {
 	case "restore-version":
-		old, e := scan(tx.QueryRow(ctx, `SELECT note_id::text,title,revision,updated_at,schema_version,content FROM public.mindmax_note_versions WHERE owner_id=$1 AND workspace_id=$2 AND note_id=$3 AND revision=$4`, p.UserID, p.WorkspaceID, id, in.Revision))
-		if errors.Is(e, pgx.ErrNoRows) {
+		old, e := scan(tx.QueryRow(ctx, `SELECT note_id,title,revision,updated_at,schema_version,content FROM mindmax_note_versions WHERE owner_id=$1 AND workspace_id=$2 AND note_id=$3 AND revision=$4`, p.UserID, p.WorkspaceID, id, in.Revision))
+		if errors.Is(e, database.ErrNoRows) {
 			fail(w, 404)
 			return
 		}
@@ -335,19 +342,19 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 			fail(w, 503)
 			return
 		}
-		n, err = scan(tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET title=$2,schema_version=$3,content=$4,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$5,latest_payload_hash=$6 WHERE id=$1 RETURNING `+columns, id, old.Title, old.SchemaVersion, old.Content, in.MutationID, hash[:]))
+		n, err = scan(tx.QueryRow(ctx, `UPDATE mindmax_notes SET title=$2,schema_version=$3,content=$4,revision=revision+1,updated_at=mm_now(),latest_mutation_id=$5,latest_payload_hash=$6 WHERE id=$1 RETURNING `+columns, id, old.Title, old.SchemaVersion, string(old.Content), in.MutationID, hash[:]))
 	case "trash":
 		var at time.Time
 		n, at, err = notes.Trash(ctx, tx, p.UserID, p.WorkspaceID, id, in.MutationID, hash[:])
-		deleted = &at
+		deleted = database.NullTime{Time: at, Valid: true}
 	case "restore-trash":
 		// Sub-notes trashed together with it come back in place under it.
-		if _, err = notes.RestoreSubNotes(ctx, tx, p.UserID, p.WorkspaceID, id, *deleted); err != nil {
+		if _, err = notes.RestoreSubNotes(ctx, tx, p.UserID, p.WorkspaceID, id, deleted.Time); err != nil {
 			break
 		}
-		n, err = scan(tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET deleted_at=NULL,parent_id=NULL,favorite=false,last_viewed_at=NULL,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$2,latest_payload_hash=$3 WHERE id=$1 RETURNING `+columns, id, in.MutationID, hash[:]))
+		n, err = scan(tx.QueryRow(ctx, `UPDATE mindmax_notes SET deleted_at=NULL,parent_id=NULL,favorite=0,last_viewed_at=NULL,revision=revision+1,updated_at=mm_now(),latest_mutation_id=$2,latest_payload_hash=$3 WHERE id=$1 RETURNING `+columns, id, in.MutationID, hash[:]))
 	}
-	if err != nil || tx.Commit(ctx) != nil {
+	if err != nil || tx.Commit() != nil {
 		fail(w, 503)
 		return
 	}

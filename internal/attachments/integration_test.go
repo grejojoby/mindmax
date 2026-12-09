@@ -20,53 +20,27 @@ import (
 )
 
 func TestAttachmentsIntegration(t *testing.T) {
-	databaseURL := os.Getenv("MINDMAX_ATTACHMENTS_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_ATTACHMENTS_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	db, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	pool := db.IdentityPool()
-	var count int
-	err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public')+(SELECT count(*) FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')+(SELECT count(*) FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public')`).Scan(&count)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if count != 0 {
-		t.Fatal("refusing nonempty public schema")
-	}
-	defer func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	}()
-	if err = db.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
+	var err error
 	tokens := []string{strings.Repeat("a", 43), strings.Repeat("b", 43)}
 	note := "11111111-1111-4111-8111-111111111111"
 	otherNote := "11111111-1111-4111-8111-111111111112"
 	for i, token := range tokens {
 		u := fmt.Sprintf("user%d", i)
 		ws := fmt.Sprintf("workspace%d", i)
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$2,'x','x')`, u, u+"@example.invalid"); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$2,x'78',x'78')`, u, u+"@example.invalid"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_workspaces(id,name) VALUES($1,$1)`, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_workspaces(id,name) VALUES($1,$1)`, ws); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_memberships VALUES($1,$2,'owner')`, u, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_memberships VALUES($1,$2,'owner')`, u, ws); err != nil {
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256([]byte(token))
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], u, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,$2,$3,$4)`, sum[:], u, ws, database.TS(time.Now().Add(24*time.Hour))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -75,7 +49,7 @@ func TestAttachmentsIntegration(t *testing.T) {
 		if i == 1 {
 			owner = 1
 		}
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,'Note',1,'{}',1,$1,$4)`, n, fmt.Sprintf("user%d", owner), fmt.Sprintf("workspace%d", owner), make([]byte, 32)); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,$2,$3,'Note',1,'{}',1,$1,$4)`, n, fmt.Sprintf("user%d", owner), fmt.Sprintf("workspace%d", owner), make([]byte, 32)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -156,7 +130,7 @@ func TestAttachmentsIntegration(t *testing.T) {
 	// A real deferred database failure occurs at Commit, after rename. The
 	// conservative unknown-outcome path preserves the original and returns only
 	// the generic API failure; a retained intent can be retried after recovery.
-	if _, err = pool.Exec(ctx, `CREATE FUNCTION public.reject_attachment_commit() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''private database detail''; END;'; CREATE CONSTRAINT TRIGGER reject_attachment_commit AFTER INSERT ON public.mindmax_attachments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.reject_attachment_commit()`); err != nil {
+	if _, err = pool.Exec(ctx, `CREATE TABLE zz_commit_fail(x TEXT REFERENCES mindmax_users(id) DEFERRABLE INITIALLY DEFERRED) STRICT; CREATE TRIGGER reject_attachment_commit AFTER INSERT ON mindmax_attachments BEGIN INSERT INTO zz_commit_fail VALUES('private database detail'); END`); err != nil {
 		t.Fatal(err)
 	}
 	failedID := "55555555-5555-4555-8555-555555555555"
@@ -176,16 +150,16 @@ func TestAttachmentsIntegration(t *testing.T) {
 	if len(after) != len(before)+1 {
 		t.Fatal("commit-error original was removed")
 	}
-	if _, err = pool.Exec(ctx, `DROP TRIGGER reject_attachment_commit ON public.mindmax_attachments;DROP FUNCTION public.reject_attachment_commit()`); err != nil {
+	if _, err = pool.Exec(ctx, `DROP TRIGGER reject_attachment_commit; DROP TABLE zz_commit_fail`); err != nil {
 		t.Fatal(err)
 	}
 	assert(request("PUT", "/"+failedID+"?noteId="+note, "commit unknown", 0), 200)
 	// Remove only the synthetic retry metadata to keep the quota fixture at one.
-	if _, err = pool.Exec(ctx, `DELETE FROM public.mindmax_attachments WHERE id=$1`, failedID); err != nil {
+	if _, err = pool.Exec(ctx, `DELETE FROM mindmax_attachments WHERE id=$1`, failedID); err != nil {
 		t.Fatal(err)
 	}
 	// Fill committed count up to one slot below the note limit, then race uploads.
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_attachments(id,owner_id,workspace_id,note_id,name,media_type,size,storage_key,content_hash) SELECT ('33333333-3333-4333-8333-'||pg_catalog.lpad(i::text,12,'0'))::uuid,'user0','workspace0',$1,'synthetic.txt','text/plain',1,'blob-'||pg_catalog.lpad(i::text,64,'0'),$2 FROM pg_catalog.generate_series(1,98) i`, note, make([]byte, 32)); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_attachments(id,owner_id,workspace_id,note_id,name,media_type,size,storage_key,content_hash) WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<98) SELECT '33333333-3333-4333-8333-'||printf('%012d',i),'user0','workspace0',$1,'synthetic.txt','text/plain',1,'blob-'||printf('%064d',i),$2 FROM s`, note, make([]byte, 32)); err != nil {
 		t.Fatal(err)
 	}
 	var outcomes [2]*httptest.ResponseRecorder
@@ -208,24 +182,24 @@ func TestAttachmentsIntegration(t *testing.T) {
 	// The owner can replay only on the original note. Account byte and file
 	// ceilings apply across all notes, independently of the per-note ceiling.
 	extraNote := "66666666-6666-4666-8666-666666666666"
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','workspace0','Other',1,'{}',1,$1,$2)`, extraNote, make([]byte, 32)); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','workspace0','Other',1,'{}',1,$1,$2)`, extraNote, make([]byte, 32)); err != nil {
 		t.Fatal(err)
 	}
 	assert(request("PUT", "/"+id+"?noteId="+extraNote, "hello", 0), 409)
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_attachments SET size=$1 WHERE owner_id='user0'`, MaxFileBytes); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_attachments SET size=$1 WHERE owner_id='user0'`, MaxFileBytes); err != nil {
 		t.Fatal(err)
 	}
 	assert(request("PUT", "/77777777-7777-4777-8777-777777777777?noteId="+extraNote, "account bytes", 0), 413)
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_attachments SET size=CASE WHEN id=$1 THEN 5 ELSE 1 END WHERE owner_id='user0'`, id); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_attachments SET size=CASE WHEN id=$1 THEN 5 ELSE 1 END WHERE owner_id='user0'`, id); err != nil {
 		t.Fatal(err)
 	}
 	// Synthetic metadata exercises account count without writing private fixtures.
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_attachments(id,owner_id,workspace_id,note_id,name,media_type,size,storage_key,content_hash) SELECT ('88888888-8888-4888-8888-'||pg_catalog.lpad(i::text,12,'0'))::uuid,'user0','workspace0',$1,'synthetic.txt','text/plain',1,'blob-8'||pg_catalog.lpad(i::text,63,'0'),$2 FROM pg_catalog.generate_series(1,900) i`, extraNote, make([]byte, 32)); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_attachments(id,owner_id,workspace_id,note_id,name,media_type,size,storage_key,content_hash) WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<900) SELECT '88888888-8888-4888-8888-'||printf('%012d',i),'user0','workspace0',$1,'synthetic.txt','text/plain',1,'blob-8'||printf('%063d',i),$2 FROM s`, extraNote, make([]byte, 32)); err != nil {
 		t.Fatal(err)
 	}
 	// Use an empty third note so this refusal cannot be the per-note limit.
 	emptyNote := "99999999-9999-4999-8999-999999999999"
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','workspace0','Empty',1,'{}',1,$1,$2)`, emptyNote, make([]byte, 32)); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','workspace0','Empty',1,'{}',1,$1,$2)`, emptyNote, make([]byte, 32)); err != nil {
 		t.Fatal(err)
 	}
 	assert(request("PUT", "/77777777-7777-4777-8777-777777777777?noteId="+emptyNote, "account files", 0), 413)
@@ -246,7 +220,7 @@ func TestAttachmentsIntegration(t *testing.T) {
 		}
 	}
 	var referenced string
-	if err = pool.QueryRow(ctx, `SELECT storage_key FROM public.mindmax_attachments WHERE id=$1`, id).Scan(&referenced); err != nil {
+	if err = pool.QueryRow(ctx, `SELECT storage_key FROM mindmax_attachments WHERE id=$1`, id).Scan(&referenced); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.Chtimes(filepath.Join(dir, "attachments", referenced), old, old); err != nil {
@@ -267,12 +241,9 @@ func TestAttachmentsIntegration(t *testing.T) {
 			t.Fatalf("removed protected entry %s", key)
 		}
 	}
-	// GC cannot pass an active finalizer's shared lock, including an unknown commit.
+	// GC cannot pass an active finalizer: the single writer is held by lockTx, including an unknown commit.
 	lockTx, err := pool.Begin(ctx)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = lockTx.Exec(ctx, `SELECT pg_catalog.pg_advisory_xact_lock_shared($1)`, gcLock); err != nil {
 		t.Fatal(err)
 	}
 	short, stop := context.WithTimeout(ctx, 100*time.Millisecond)
@@ -281,7 +252,7 @@ func TestAttachmentsIntegration(t *testing.T) {
 	if err == nil {
 		t.Fatal("GC ignored active finalizer lock")
 	}
-	lockTx.Rollback(ctx)
+	lockTx.Rollback()
 	// A body may finish transferring after the note has been moved to trash.
 	// Finalization, including receipt replay, must recheck the active state.
 	pending, err := store.receive(strings.NewReader("pending"))
@@ -289,7 +260,7 @@ func TestAttachmentsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.remove(pending.key)
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=clock_timestamp() WHERE id=$1`, note); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, note); err != nil {
 		t.Fatal(err)
 	}
 	assert(request("GET", "?noteId="+note, "", 0), 404)
@@ -306,7 +277,7 @@ func TestAttachmentsIntegration(t *testing.T) {
 	if _, err = os.Stat(filepath.Join(dir, "attachments", referenced)); err != nil {
 		t.Fatal("GC removed trashed note's referenced original")
 	}
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=NULL WHERE id=$1`, note); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=NULL WHERE id=$1`, note); err != nil {
 		t.Fatal(err)
 	}
 	assert(request("GET", "/"+id, "", 0), 200)

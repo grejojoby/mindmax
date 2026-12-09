@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -19,52 +18,28 @@ import (
 )
 
 func TestRecoveryIntegration(t *testing.T) {
-	url := os.Getenv("MINDMAX_RECOVERY_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("set MINDMAX_RECOVERY_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	store, err := database.Open(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	pool := store.IdentityPool()
+	pool := database.OpenTest(t)
 	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'`).Scan(&count); err != nil {
-		t.Fatal(err)
-	}
-	if count != 0 {
-		t.Fatal("refusing nonempty public schema")
-	}
-	defer func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	}()
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	var err error
 	tokens := []string{strings.Repeat("a", 43), strings.Repeat("b", 43)}
 	for i, token := range tokens {
 		u := fmt.Sprintf("recovery-user%d", i)
 		ws := fmt.Sprintf("recovery-workspace%d", i)
 
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$1||'@example.invalid','x','x')`, u); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$1||'@example.invalid',x'78',x'78')`, u); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_workspaces(id,name) VALUES($1,$1)`, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_workspaces(id,name) VALUES($1,$1)`, ws); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_memberships VALUES($1,$2,'owner')`, u, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_memberships VALUES($1,$2,'owner')`, u, ws); err != nil {
 			t.Fatal(err)
 		}
 
 		sum := sha256.Sum256([]byte(token))
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], u, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,$2,$3,$4)`, sum[:], u, ws, database.TS(time.Now().Add(24*time.Hour))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -133,7 +108,7 @@ func TestRecoveryIntegration(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	// Corrupt retained content must never replace current valid content.
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_note_versions SET content='{"type":"unsupported"}' WHERE note_id=$1 AND revision=4`, id); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_note_versions SET content='{"type":"unsupported"}' WHERE note_id=$1 AND revision=4`, id); err != nil {
 		t.Fatal(err)
 	}
 	check(req("POST", base+"/restore-version", strings.TrimSuffix(mutation(2, 24), "}")+`,"revision":4}`, 0), 422)
@@ -141,13 +116,13 @@ func TestRecoveryIntegration(t *testing.T) {
 	grand := "55555555-5555-4555-8555-555555555555"
 	check(req("PUT", "notes/"+child, save(1, 0, "child"), 0), 200)
 	check(req("PUT", "notes/"+grand, save(1, 0, "grand"), 0), 200)
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=$1 WHERE id=$2`, id, child); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET parent_id=$1 WHERE id=$2`, id, child); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=$1 WHERE id=$2`, child, grand); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET parent_id=$1 WHERE id=$2`, child, grand); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_attachments(id,owner_id,workspace_id,note_id,name,media_type,size,storage_key,content_hash) VALUES('66666666-6666-4666-8666-666666666666','recovery-user0','recovery-workspace0',$1,'kept.txt','text/plain',1,$2,$3)`, id, "blob-"+strings.Repeat("a", 64), make([]byte, 32)); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_attachments(id,owner_id,workspace_id,note_id,name,media_type,size,storage_key,content_hash) VALUES('66666666-6666-4666-8666-666666666666','recovery-user0','recovery-workspace0',$1,'kept.txt','text/plain',1,$2,$3)`, id, "blob-"+strings.Repeat("a", 64), make([]byte, 32)); err != nil {
 		t.Fatal(err)
 	}
 	trash := mutation(3, 24)
@@ -184,10 +159,10 @@ func TestRecoveryIntegration(t *testing.T) {
 	var parent *string
 	var revision int
 	var gone bool
-	if err = pool.QueryRow(ctx, `SELECT parent_id::text,revision,deleted_at IS NOT NULL FROM public.mindmax_notes WHERE id=$1`, child).Scan(&parent, &revision, &gone); err != nil || parent == nil || *parent != id || revision != 2 || !gone {
+	if err = pool.QueryRow(ctx, `SELECT parent_id,revision,deleted_at IS NOT NULL FROM mindmax_notes WHERE id=$1`, child).Scan(&parent, &revision, &gone); err != nil || parent == nil || *parent != id || revision != 2 || !gone {
 		t.Fatalf("child trashed in place %v %v %d %v", err, parent, revision, gone)
 	}
-	if err = pool.QueryRow(ctx, `SELECT parent_id::text,deleted_at IS NOT NULL FROM public.mindmax_notes WHERE id=$1`, grand).Scan(&parent, &gone); err != nil || parent == nil || *parent != child || !gone {
+	if err = pool.QueryRow(ctx, `SELECT parent_id,deleted_at IS NOT NULL FROM mindmax_notes WHERE id=$1`, grand).Scan(&parent, &gone); err != nil || parent == nil || *parent != child || !gone {
 		t.Fatal("grandchild must go to the trash under its parent")
 	}
 	if strings.Contains(page.Body.String(), child) || !strings.Contains(page.Body.String(), `"subNotes":2`) {
@@ -197,14 +172,14 @@ func TestRecoveryIntegration(t *testing.T) {
 	untrash := mutation(4, 25)
 	check(req("POST", base+"/restore-trash", untrash, 0), 200)
 	check(req("POST", base+"/restore-trash", untrash, 0), 200)
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`, []string{child, grand}).Scan(&count); err != nil || count != 2 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_notes WHERE id IN (SELECT value FROM json_each($1)) AND deleted_at IS NULL`, database.JSONList([]string{child, grand})).Scan(&count); err != nil || count != 2 {
 		t.Fatal("restoring the note brings its sub-notes back")
 	}
-	if err = pool.QueryRow(ctx, `SELECT parent_id::text FROM public.mindmax_notes WHERE id=$1`, child).Scan(&parent); err != nil || parent == nil || *parent != id {
+	if err = pool.QueryRow(ctx, `SELECT parent_id FROM mindmax_notes WHERE id=$1`, child).Scan(&parent); err != nil || parent == nil || *parent != id {
 		t.Fatal("restored sub-notes keep their place")
 	}
 	check(req("POST", base+"/trash", trash, 0), 409)
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_attachments WHERE note_id=$1`, id).Scan(&count); err != nil || count != 1 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_attachments WHERE note_id=$1`, id).Scan(&count); err != nil || count != 1 {
 		t.Fatal("recovery changed file references")
 	}
 	var race [2]int

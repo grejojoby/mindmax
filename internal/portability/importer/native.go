@@ -17,7 +17,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
 	"github.com/grejojoby/mindmax/internal/portability/archive"
@@ -170,7 +172,7 @@ func (im *Importer) runNative(ctx context.Context, p identity.Principal, importI
 		if err != nil && ctx.Err() == nil {
 			bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5e9)
 			defer cancel()
-			_, _ = im.Pool.Exec(bg, `UPDATE public.mindmax_imports SET state='failed',updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND state='running'`, importID)
+			_, _ = im.Pool.Exec(bg, `UPDATE mindmax_imports SET state='failed',updated_at=mm_now() WHERE id=$1 AND state='running'`, importID)
 		}
 	}()
 
@@ -235,9 +237,9 @@ func (im *Importer) runNative(ctx context.Context, p identity.Principal, importI
 		if tz == "" || len(tz) > 64 {
 			tz = "UTC"
 		}
-		if _, err := im.Pool.Exec(ctx, `INSERT INTO public.mindmax_meetings(id,owner_id,workspace_id,title,source,timezone,note_id,minutes_note_id,created_at,updated_at,duration_seconds,transcript,minutes)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::timestamptz,$10::timestamptz,$11,$12::jsonb,$13::jsonb) ON CONFLICT(id) DO NOTHING`,
-			id, p.UserID, p.WorkspaceID, title, source, tz, noteID, minutesID, mt.CreatedAt, mt.UpdatedAt, mt.DurationSeconds, nullJSON(mt.Transcript), nullJSON(mt.Minutes)); err != nil {
+		if _, err := im.Pool.Exec(ctx, `INSERT INTO mindmax_meetings(id,owner_id,workspace_id,title,source,timezone,note_id,minutes_note_id,created_at,updated_at,duration_seconds,transcript,minutes)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT(id) DO NOTHING`,
+			id, p.UserID, p.WorkspaceID, title, source, tz, noteID, minutesID, stampText(mt.CreatedAt), stampText(mt.UpdatedAt), mt.DurationSeconds, nullJSON(mt.Transcript), nullJSON(mt.Minutes)); err != nil {
 			return nil, err
 		}
 		meetingWarns[owner] = append(meetingWarns[owner], markdown.Warning{Kind: "meeting-restored", Detail: title + " (audio is not in archives)"})
@@ -327,7 +329,7 @@ func (im *Importer) runNative(ctx context.Context, p identity.Principal, importI
 		for _, v := range nn.Versions {
 			ok, err := apply(v.Title, v.Content)
 			if err != nil {
-				tx.Rollback(context.WithoutCancel(ctx))
+				tx.Rollback()
 				return nil, err
 			}
 			if ok {
@@ -338,7 +340,7 @@ func (im *Importer) runNative(ctx context.Context, p identity.Principal, importI
 		}
 		ok, err = apply(nn.Title, nn.Content)
 		if err != nil {
-			tx.Rollback(context.WithoutCancel(ctx))
+			tx.Rollback()
 			return nil, err
 		}
 		if !ok {
@@ -354,11 +356,11 @@ func (im *Importer) runNative(ctx context.Context, p identity.Principal, importI
 			warns = append(warns, markdown.Warning{Kind: "unresolved-link", Detail: plural(unresolved, "link", "links") + " to notes not in the archive"})
 		}
 		raw, _ := json.Marshal(warns)
-		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_import_items SET converted=true,warnings=$3 WHERE import_id=$1 AND idx=$2`, importID, it.idx, raw); err != nil {
-			tx.Rollback(context.WithoutCancel(ctx))
+		if _, err = tx.Exec(ctx, `UPDATE mindmax_import_items SET converted=true,warnings=$3 WHERE import_id=$1 AND idx=$2`, importID, it.idx, string(raw)); err != nil {
+			tx.Rollback()
 			return nil, err
 		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := tx.Commit(); err != nil {
 			return nil, err
 		}
 	}
@@ -367,6 +369,14 @@ func (im *Importer) runNative(ctx context.Context, p identity.Principal, importI
 		return nil, err
 	}
 	return rep, nil
+}
+
+// stampText normalises an archive timestamp (RFC 3339, from PostgreSQL or SQLite exports) to the stored UTC text.
+func stampText(s string) string {
+	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+		return database.TS(t)
+	}
+	return database.TS(time.Now())
 }
 
 func nullJSON(r json.RawMessage) any {

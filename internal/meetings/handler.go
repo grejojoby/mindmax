@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -14,13 +15,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Handler struct {
-	pool     *pgxpool.Pool
+	pool     *database.DB
 	store    *Store
 	sealer   *Sealer
 	audio    Audio
@@ -37,7 +37,7 @@ type Handler struct {
 
 // New wires the meetings feature. sealer may be nil (provider keys cannot then be
 // saved); audio decides whether transcription can run on this server.
-func New(pool *pgxpool.Pool, store *Store, sealer *Sealer, audio Audio) *Handler {
+func New(pool *database.DB, store *Store, sealer *Sealer, audio Audio) *Handler {
 	provider := NewProvider()
 	return &Handler{
 		pool: pool, store: store, sealer: sealer, audio: audio, provider: provider,
@@ -158,20 +158,26 @@ type partInfo struct {
 	Format string `json:"format"`
 }
 
-const meetingColumns = `m.id::text,m.title,m.source,m.created_at,m.updated_at,m.audio_bytes,m.duration_seconds,m.parts,m.transcript,m.minutes,m.note_id::text,m.minutes_note_id::text,m.keep_audio,m.audio_deleted_at,m.transcribed_at,m.transcript_revision,m.transcript_original IS NOT NULL,m.minutes IS NOT NULL AND m.minutes_transcript_revision IS DISTINCT FROM m.transcript_revision`
+const meetingColumns = `m.id,m.title,m.source,m.created_at,m.updated_at,m.audio_bytes,m.duration_seconds,m.parts,m.transcript,m.minutes,m.note_id,m.minutes_note_id,m.keep_audio,m.audio_deleted_at,m.transcribed_at,m.transcript_revision,m.transcript_original IS NOT NULL,m.minutes IS NOT NULL AND m.minutes_transcript_revision IS NOT m.transcript_revision`
 
 // scope restricts a query to the caller's own meetings with a live membership.
-const scope = ` AND m.owner_id=$2 AND m.workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships s WHERE s.user_id=m.owner_id AND s.workspace_id=m.workspace_id)`
+const scope = ` AND m.owner_id=$2 AND m.workspace_id=$3 AND EXISTS(SELECT 1 FROM mindmax_memberships s WHERE s.user_id=m.owner_id AND s.workspace_id=m.workspace_id)`
 
-func scanMeeting(row pgx.Row) (m meetingRow, err error) {
+func scanMeeting(row interface{ Scan(...any) error }) (m meetingRow, err error) {
 	var parts, transcript, minutes []byte
-	if err = row.Scan(&m.ID, &m.Title, &m.Source, &m.CreatedAt, &m.UpdatedAt, &m.AudioBytes, &m.DurationSeconds, &parts, &transcript, &minutes, &m.NoteID, &m.MinutesNoteID, &m.KeepAudio, &m.AudioDeletedAt, &m.transcribedAt, &m.TranscriptRevision, &m.TranscriptEdited, &m.MinutesStale); err != nil {
+	var created, updated database.Time
+	var deleted, transcribed database.NullTime
+	if err = row.Scan(&m.ID, &m.Title, &m.Source, &created, &updated, &m.AudioBytes, &m.DurationSeconds, &parts, &transcript, &minutes, &m.NoteID, &m.MinutesNoteID, &m.KeepAudio, &deleted, &transcribed, &m.TranscriptRevision, &m.TranscriptEdited, &m.MinutesStale); err != nil {
 		return
 	}
-	m.CreatedAt, m.UpdatedAt = m.CreatedAt.UTC(), m.UpdatedAt.UTC()
-	if m.AudioDeletedAt != nil {
-		t := m.AudioDeletedAt.UTC()
+	m.CreatedAt, m.UpdatedAt = created.Time.UTC(), updated.Time.UTC()
+	if deleted.Valid {
+		t := deleted.Time.UTC()
 		m.AudioDeletedAt = &t
+	}
+	if transcribed.Valid {
+		t := transcribed.Time
+		m.transcribedAt = &t
 	}
 	if parts != nil {
 		if err = json.Unmarshal(parts, &m.parts); err != nil {
@@ -195,10 +201,10 @@ func scanMeeting(row pgx.Row) (m meetingRow, err error) {
 func (h *Handler) finish(ctx context.Context, m *meetingRow, s settingsRow) error {
 	var job jobView
 	var code, msg *string
-	err := h.pool.QueryRow(ctx, `SELECT kind,state,language,error_code,error_message FROM public.mindmax_meeting_jobs WHERE meeting_id=$1 ORDER BY created_at DESC, id LIMIT 1`, m.ID).
+	err := h.pool.QueryRow(ctx, `SELECT kind,state,language,error_code,error_message FROM mindmax_meeting_jobs WHERE meeting_id=$1 ORDER BY created_at DESC, id LIMIT 1`, m.ID).
 		Scan(&job.Kind, &job.State, &job.Language, &code, &msg)
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	case errors.Is(err, database.ErrNoRows):
 	case err != nil:
 		return err
 	case job.State != "done":
@@ -261,7 +267,7 @@ func (h *Handler) finish(ctx context.Context, m *meetingRow, s settingsRow) erro
 }
 
 func (h *Handler) loadMeeting(ctx context.Context, p identity.Principal, id string) (meetingRow, settingsRow, error) {
-	m, err := scanMeeting(h.pool.QueryRow(ctx, `SELECT `+meetingColumns+` FROM public.mindmax_meetings m WHERE m.id=$1`+scope, id, p.UserID, p.WorkspaceID))
+	m, err := scanMeeting(h.pool.QueryRow(ctx, `SELECT `+meetingColumns+` FROM mindmax_meetings m WHERE m.id=$1`+scope, id, p.UserID, p.WorkspaceID))
 	if err != nil {
 		return m, settingsRow{}, err
 	}
@@ -283,7 +289,7 @@ func (h *Handler) meetingOr(w http.ResponseWriter, r *http.Request, p identity.P
 		return meetingRow{}, settingsRow{}, false
 	}
 	m, s, err := h.loadMeeting(r.Context(), p, id)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "")
 		return m, s, false
 	}
@@ -307,10 +313,10 @@ func (h *Handler) recent(w http.ResponseWriter, r *http.Request, p identity.Prin
 		}
 		limit = n
 	}
-	rows, err := h.pool.Query(r.Context(), `SELECT m.id::text FROM public.mindmax_meetings m
+	rows, err := h.pool.Query(r.Context(), `SELECT m.id FROM mindmax_meetings m
 		WHERE m.owner_id=$1 AND m.workspace_id=$2
-		AND EXISTS(SELECT 1 FROM public.mindmax_memberships s WHERE s.user_id=m.owner_id AND s.workspace_id=m.workspace_id)
-		AND (m.note_id IS NULL OR EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.id=m.note_id AND n.owner_id=m.owner_id AND n.workspace_id=m.workspace_id AND n.deleted_at IS NULL))
+		AND EXISTS(SELECT 1 FROM mindmax_memberships s WHERE s.user_id=m.owner_id AND s.workspace_id=m.workspace_id)
+		AND (m.note_id IS NULL OR EXISTS(SELECT 1 FROM mindmax_notes n WHERE n.id=m.note_id AND n.owner_id=m.owner_id AND n.workspace_id=m.workspace_id AND n.deleted_at IS NULL))
 		ORDER BY m.created_at DESC, m.id LIMIT $3`, p.UserID, p.WorkspaceID, limit)
 	if err != nil {
 		fail(w, 503, "unavailable", "")
@@ -334,7 +340,7 @@ func (h *Handler) recent(w http.ResponseWriter, r *http.Request, p identity.Prin
 	out := make([]MeetingView, 0, len(ids))
 	for _, id := range ids {
 		m, _, err := h.loadMeeting(r.Context(), p, id)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			continue
 		}
 		if err != nil {
@@ -382,15 +388,16 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, p identity.Prin
 	if title == "" {
 		title = "Meeting " + time.Now().In(location(in.Timezone)).Format("2006-01-02 15:04")
 	}
-	tag, err := h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,timezone) SELECT $1,$2,$3,$4,$5,$6,$7 WHERE EXISTS(SELECT 1 FROM public.mindmax_notes WHERE id=$6 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL) AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$2 AND workspace_id=$3) ON CONFLICT DO NOTHING`, id, p.UserID, p.WorkspaceID, title, in.Source, noteID, in.Timezone)
+	tag, err := h.pool.Exec(r.Context(), `INSERT INTO mindmax_meetings(id,owner_id,workspace_id,title,source,note_id,timezone) SELECT $1,$2,$3,$4,$5,$6,$7 WHERE EXISTS(SELECT 1 FROM mindmax_notes WHERE id=$6 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL) AND EXISTS(SELECT 1 FROM mindmax_memberships WHERE user_id=$2 AND workspace_id=$3) ON CONFLICT DO NOTHING`, id, p.UserID, p.WorkspaceID, title, in.Source, noteID, in.Timezone)
 	if err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
+	created, _ := tag.RowsAffected()
 	m, _, err := h.loadMeeting(r.Context(), p, id)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, database.ErrNoRows) {
 		var exists bool
-		_ = h.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM public.mindmax_meetings WHERE id=$1)`, id).Scan(&exists)
+		_ = h.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM mindmax_meetings WHERE id=$1)`, id).Scan(&exists)
 		if exists {
 			fail(w, 409, "id_in_use", "This meeting ID is already in use.")
 		} else {
@@ -402,12 +409,12 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, p identity.Prin
 		fail(w, 503, "unavailable", "")
 		return
 	}
-	if tag.RowsAffected() == 0 && (m.Title != title || m.Source != in.Source || m.NoteID == nil || *m.NoteID != noteID) {
+	if created == 0 && (m.Title != title || m.Source != in.Source || m.NoteID == nil || *m.NoteID != noteID) {
 		fail(w, 409, "id_in_use", "This meeting ID was already used with different details.")
 		return
 	}
 	status := 201
-	if tag.RowsAffected() == 0 {
+	if created == 0 {
 		status = 200
 	}
 	h.writeMeeting(w, status, m)
@@ -427,9 +434,9 @@ type chunkInfo struct {
 }
 
 func (h *Handler) chunkList(ctx context.Context, q interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
+	Query(context.Context, string, ...any) (*sql.Rows, error)
 }, id string) ([]chunkInfo, error) {
-	rows, err := q.Query(ctx, `SELECT part,idx,size,sha256 FROM public.mindmax_meeting_chunks WHERE meeting_id=$1 ORDER BY part,idx`, id)
+	rows, err := q.Query(ctx, `SELECT part,idx,size,sha256 FROM mindmax_meeting_chunks WHERE meeting_id=$1 ORDER BY part,idx`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -477,7 +484,7 @@ func (h *Handler) putChunk(w http.ResponseWriter, r *http.Request, p identity.Pr
 		return
 	}
 	var exists bool
-	if err := h.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM public.mindmax_meetings m WHERE m.id=$1`+scope+`)`, id, p.UserID, p.WorkspaceID).Scan(&exists); err != nil {
+	if err := h.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM mindmax_meetings m WHERE m.id=$1`+scope+`)`, id, p.UserID, p.WorkspaceID).Scan(&exists); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
@@ -525,38 +532,38 @@ func (h *Handler) commitChunk(ctx context.Context, id string, p identity.Princip
 	if err != nil {
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	var finalized bool
-	err = tx.QueryRow(ctx, `SELECT m.parts IS NOT NULL FROM public.mindmax_meetings m WHERE m.id=$1`+scope+` FOR UPDATE OF m`, id, p.UserID, p.WorkspaceID).Scan(&finalized)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT m.parts IS NOT NULL FROM mindmax_meetings m WHERE m.id=$1`+scope+``, id, p.UserID, p.WorkspaceID).Scan(&finalized)
+	if errors.Is(err, database.ErrNoRows) {
 		return "not_found", "", nil
 	}
 	if err != nil {
 		return
 	}
 	var existing []byte
-	err = tx.QueryRow(ctx, `SELECT sha256 FROM public.mindmax_meeting_chunks WHERE meeting_id=$1 AND part=$2 AND idx=$3`, id, part, idx).Scan(&existing)
+	err = tx.QueryRow(ctx, `SELECT sha256 FROM mindmax_meeting_chunks WHERE meeting_id=$1 AND part=$2 AND idx=$3`, id, part, idx).Scan(&existing)
 	switch {
 	case err == nil:
 		// A replay after a lost acknowledgement is fine; different bytes are not.
 		if bytes.Equal(existing, got.sum) {
-			return "", "", tx.Commit(ctx)
+			return "", "", tx.Commit()
 		}
 		return "chunk_conflict", "This chunk number already holds different audio.", nil
-	case !errors.Is(err, pgx.ErrNoRows):
+	case !errors.Is(err, database.ErrNoRows):
 		return
 	}
 	if finalized {
 		return "finalized", "This recording is already complete.", nil
 	}
 	var used int64
-	if err = tx.QueryRow(ctx, `SELECT COALESCE(sum(size),0) FROM public.mindmax_meeting_chunks WHERE meeting_id=$1`, id).Scan(&used); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT COALESCE(sum(size),0) FROM mindmax_meeting_chunks WHERE meeting_id=$1`, id).Scan(&used); err != nil {
 		return
 	}
 	if used+got.size > MaxAudioBytes {
 		return "too_large", "This recording exceeds the 512 MiB limit.", nil
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_meeting_chunks(meeting_id,part,idx,size,sha256) VALUES($1,$2,$3,$4,$5)`, id, part, idx, got.size, got.sum); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO mindmax_meeting_chunks(meeting_id,part,idx,size,sha256) VALUES($1,$2,$3,$4,$5)`, id, part, idx, got.size, got.sum); err != nil {
 		return
 	}
 	// The row and the file commit together: publish before the commit so a
@@ -564,7 +571,7 @@ func (h *Handler) commitChunk(ctx context.Context, id string, p identity.Princip
 	if err = h.store.publish(got.tmp, id, part, idx); err != nil {
 		return
 	}
-	return "", "", tx.Commit(ctx)
+	return "", "", tx.Commit()
 }
 
 type finalizeInput struct {
@@ -598,10 +605,10 @@ func (h *Handler) finalize(w http.ResponseWriter, r *http.Request, p identity.Pr
 		fail(w, 503, "unavailable", "")
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer tx.Rollback()
 	var finalized bool
-	err = tx.QueryRow(r.Context(), `SELECT m.parts IS NOT NULL FROM public.mindmax_meetings m WHERE m.id=$1`+scope+` FOR UPDATE OF m`, id, p.UserID, p.WorkspaceID).Scan(&finalized)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(r.Context(), `SELECT m.parts IS NOT NULL FROM mindmax_meetings m WHERE m.id=$1`+scope+``, id, p.UserID, p.WorkspaceID).Scan(&finalized)
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "")
 		return
 	}
@@ -650,12 +657,12 @@ func (h *Handler) finalize(w http.ResponseWriter, r *http.Request, p identity.Pr
 			}
 		}
 		raw, _ := json.Marshal(parts)
-		if _, err = tx.Exec(r.Context(), `UPDATE public.mindmax_meetings SET parts=$2,audio_bytes=$3,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, id, raw, total); err != nil {
+		if _, err = tx.Exec(r.Context(), `UPDATE mindmax_meetings SET parts=$2,audio_bytes=$3,updated_at=mm_now() WHERE id=$1`, id, string(raw), total); err != nil {
 			fail(w, 503, "unavailable", "")
 			return
 		}
 	}
-	if err = tx.Commit(r.Context()); err != nil {
+	if err = tx.Commit(); err != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
@@ -666,7 +673,7 @@ func (h *Handler) finalize(w http.ResponseWriter, r *http.Request, p identity.Pr
 }
 
 func (h *Handler) enqueue(w http.ResponseWriter, r *http.Request, m meetingRow, kind, language string) bool {
-	_, err := h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meeting_jobs(id,meeting_id,kind,language,state) VALUES($1,$2,$3,$4,'queued') ON CONFLICT DO NOTHING`, newUUID(), m.ID, kind, language)
+	_, err := h.pool.Exec(r.Context(), `INSERT INTO mindmax_meeting_jobs(id,meeting_id,kind,language,state) VALUES($1,$2,$3,$4,'queued') ON CONFLICT DO NOTHING`, newUUID(), m.ID, kind, language)
 	if err != nil {
 		fail(w, 503, "unavailable", "")
 		return false

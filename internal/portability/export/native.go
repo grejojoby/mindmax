@@ -10,7 +10,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/grejojoby/mindmax/internal/database"
 )
 
 // NativeManifestName lists every entry of a native archive with its checksum.
@@ -129,7 +129,13 @@ func (e *Exporter) WriteNativeIn(ctx context.Context, userID, workspaceID, proje
 	}
 
 	// IDs first, so each note's content and history are read one note at a time.
-	rs, err := e.Pool.Query(ctx, `SELECT id::text FROM public.mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND ($3::uuid IS NULL OR project_id=$3::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships ms WHERE ms.user_id=$1 AND ms.workspace_id=$2) ORDER BY id`, userID, workspaceID, scope)
+	// One read snapshot, so the archive is consistent across every table it reads.
+	tx, err := e.Pool.BeginRead(ctx)
+	if err != nil {
+		return m, err
+	}
+	defer tx.Rollback()
+	rs, err := tx.Query(ctx, `SELECT id FROM mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND ($3 IS NULL OR project_id=$3) AND EXISTS(SELECT 1 FROM mindmax_memberships ms WHERE ms.user_id=$1 AND ms.workspace_id=$2) ORDER BY id`, userID, workspaceID, scope)
 	if err != nil {
 		return m, err
 	}
@@ -148,22 +154,22 @@ func (e *Exporter) WriteNativeIn(ctx context.Context, userID, workspaceID, proje
 	}
 	for _, id := range ids {
 		var n NativeNote
-		var updated time.Time
+		var updated database.Time
 		var content []byte
-		err := e.Pool.QueryRow(ctx, `SELECT id::text,parent_id::text,title,schema_version,revision,updated_at,content FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, userID, workspaceID).
+		err := tx.QueryRow(ctx, `SELECT id,parent_id,title,schema_version,revision,updated_at,content FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, userID, workspaceID).
 			Scan(&n.ID, &n.ParentID, &n.Title, &n.SchemaVersion, &n.Revision, &updated, &content)
 		if err != nil {
 			m.Problems = append(m.Problems, "Could not read note "+id)
 			continue
 		}
 		n.UpdatedAt, n.Content, n.Versions = updated.UTC().Format(stamp), content, []NativeVersion{}
-		vs, err := e.Pool.Query(ctx, `SELECT revision,title,schema_version,updated_at,content FROM public.mindmax_note_versions WHERE owner_id=$1 AND workspace_id=$2 AND note_id=$3 ORDER BY revision`, userID, workspaceID, id)
+		vs, err := tx.Query(ctx, `SELECT revision,title,schema_version,updated_at,content FROM mindmax_note_versions WHERE owner_id=$1 AND workspace_id=$2 AND note_id=$3 ORDER BY revision`, userID, workspaceID, id)
 		if err != nil {
 			return m, err
 		}
 		for vs.Next() {
 			var v NativeVersion
-			var at time.Time
+			var at database.Time
 			var body []byte
 			if err := vs.Scan(&v.Revision, &v.Title, &v.SchemaVersion, &at, &body); err != nil {
 				vs.Close()
@@ -176,13 +182,13 @@ func (e *Exporter) WriteNativeIn(ctx context.Context, userID, workspaceID, proje
 		if err := vs.Err(); err != nil {
 			return m, err
 		}
-		if err := writeJSON("note", id, "notes/"+id+".json", updated, n); err != nil {
+		if err := writeJSON("note", id, "notes/"+id+".json", updated.Time, n); err != nil {
 			return m, err
 		}
 	}
 
-	ms, err := e.Pool.Query(ctx, `SELECT id::text,title,source,timezone,note_id::text,minutes_note_id::text,created_at,updated_at,duration_seconds,transcript,minutes FROM public.mindmax_meetings m WHERE owner_id=$1 AND workspace_id=$2
-		AND ($3::uuid IS NULL OR EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.id=m.note_id AND n.project_id=$3::uuid AND n.deleted_at IS NULL)) ORDER BY created_at,id`, userID, workspaceID, scope)
+	ms, err := tx.Query(ctx, `SELECT id,title,source,timezone,note_id,minutes_note_id,created_at,updated_at,duration_seconds,transcript,minutes FROM mindmax_meetings m WHERE owner_id=$1 AND workspace_id=$2
+		AND ($3 IS NULL OR EXISTS(SELECT 1 FROM mindmax_notes n WHERE n.id=m.note_id AND n.project_id=$3 AND n.deleted_at IS NULL)) ORDER BY created_at,id`, userID, workspaceID, scope)
 	if err != nil {
 		return m, err
 	}
@@ -190,7 +196,7 @@ func (e *Exporter) WriteNativeIn(ctx context.Context, userID, workspaceID, proje
 	var meetingTimes []time.Time
 	for ms.Next() {
 		var mt NativeMeeting
-		var created, updated time.Time
+		var created, updated database.Time
 		var transcript, minutes []byte
 		if err := ms.Scan(&mt.ID, &mt.Title, &mt.Source, &mt.Timezone, &mt.NoteID, &mt.MinutesNoteID, &created, &updated, &mt.DurationSeconds, &transcript, &minutes); err != nil {
 			ms.Close()
@@ -199,7 +205,7 @@ func (e *Exporter) WriteNativeIn(ctx context.Context, userID, workspaceID, proje
 		mt.CreatedAt, mt.UpdatedAt = created.UTC().Format(stamp), updated.UTC().Format(stamp)
 		mt.Transcript, mt.Minutes = orNull(transcript), orNull(minutes)
 		meetings = append(meetings, mt)
-		meetingTimes = append(meetingTimes, updated)
+		meetingTimes = append(meetingTimes, updated.Time)
 	}
 	ms.Close()
 	if err := ms.Err(); err != nil {
@@ -211,13 +217,13 @@ func (e *Exporter) WriteNativeIn(ctx context.Context, userID, workspaceID, proje
 		}
 	}
 
-	ars, err := e.Pool.Query(ctx, `SELECT a.id::text,a.note_id::text,a.name,a.media_type,a.size,a.storage_key,a.content_hash,a.created_at FROM public.mindmax_attachments a JOIN public.mindmax_notes n ON n.id=a.note_id AND n.owner_id=a.owner_id AND n.workspace_id=a.workspace_id WHERE a.owner_id=$1 AND a.workspace_id=$2 AND n.deleted_at IS NULL AND ($3::uuid IS NULL OR n.project_id=$3::uuid) ORDER BY a.created_at,a.id`, userID, workspaceID, scope)
+	ars, err := tx.Query(ctx, `SELECT a.id,a.note_id,a.name,a.media_type,a.size,a.storage_key,a.content_hash,a.created_at FROM mindmax_attachments a JOIN mindmax_notes n ON n.id=a.note_id AND n.owner_id=a.owner_id AND n.workspace_id=a.workspace_id WHERE a.owner_id=$1 AND a.workspace_id=$2 AND n.deleted_at IS NULL AND ($3 IS NULL OR n.project_id=$3) ORDER BY a.created_at,a.id`, userID, workspaceID, scope)
 	if err != nil {
 		return m, err
 	}
 	type file struct {
 		a       attachment
-		created time.Time
+		created database.Time
 	}
 	var files []file
 	for ars.Next() {
@@ -234,7 +240,7 @@ func (e *Exporter) WriteNativeIn(ctx context.Context, userID, workspaceID, proje
 	}
 	for _, f := range files {
 		name := "files/" + f.a.id
-		ok, err := e.copyBlob(put, f.a, name, f.created)
+		ok, err := e.copyBlob(put, f.a, name, f.created.Time)
 		if err != nil {
 			return m, err
 		}
@@ -270,8 +276,8 @@ var ErrNoProject = errors.New("project not found")
 // ProjectName returns the name of one of the person's projects, or ErrNoProject.
 func (e *Exporter) ProjectName(ctx context.Context, userID, workspaceID, project string) (string, error) {
 	var name string
-	err := e.Pool.QueryRow(ctx, `SELECT name FROM public.mindmax_projects WHERE id=$1::uuid AND owner_id=$2 AND workspace_id=$3`, project, userID, workspaceID).Scan(&name)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err := e.Pool.QueryRow(ctx, `SELECT name FROM mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, project, userID, workspaceID).Scan(&name)
+	if errors.Is(err, database.ErrNoRows) {
 		return "", ErrNoProject
 	}
 	return name, err

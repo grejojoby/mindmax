@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/grejojoby/mindmax/internal/database"
 )
 
 // DefaultBudget is the default number of extracted characters kept per workspace.
@@ -15,7 +15,7 @@ const DefaultBudget = 50_000_000
 // Indexer extracts text from attachments that have none yet and stores the outcome. Files whose tool was missing are
 // retried once the tool is installed.
 type Indexer struct {
-	Pool    *pgxpool.Pool
+	Pool    *database.DB
 	Open    func(key string) (*os.File, error)
 	Extract Extractor
 	// Budget is the most extracted characters kept per workspace; files beyond it are marked over_budget.
@@ -36,10 +36,10 @@ func (x *Indexer) RunOnce(ctx context.Context, batch int) (int, error) {
 			ready = append(ready, m)
 		}
 	}
-	rows, err := x.Pool.Query(ctx, `SELECT a.id::text,a.owner_id,a.workspace_id,a.media_type,a.storage_key
-		FROM public.mindmax_attachments a JOIN public.mindmax_notes n ON n.id=a.note_id AND n.owner_id=a.owner_id AND n.workspace_id=a.workspace_id
-		LEFT JOIN public.mindmax_attachment_text t ON t.attachment_id=a.id
-		WHERE n.deleted_at IS NULL AND (t.attachment_id IS NULL OR (t.status='no_tool' AND a.media_type=ANY($1))) ORDER BY a.created_at,a.id LIMIT 200`, ready)
+	rows, err := x.Pool.Query(ctx, `SELECT a.id,a.owner_id,a.workspace_id,a.media_type,a.storage_key
+		FROM mindmax_attachments a JOIN mindmax_notes n ON n.id=a.note_id AND n.owner_id=a.owner_id AND n.workspace_id=a.workspace_id
+		LEFT JOIN mindmax_attachment_text t ON t.attachment_id=a.id
+		WHERE n.deleted_at IS NULL AND (t.attachment_id IS NULL OR (t.status='no_tool' AND a.media_type IN (SELECT value FROM json_each($1)))) ORDER BY a.created_at,a.id LIMIT 200`, database.JSONList(ready))
 	if err != nil {
 		return 0, err
 	}
@@ -65,7 +65,7 @@ func (x *Indexer) RunOnce(ctx context.Context, batch int) (int, error) {
 			if kind(p.media) != "" {
 				status = "no_tool"
 			}
-			if _, err := x.Pool.Exec(ctx, `INSERT INTO public.mindmax_attachment_text(attachment_id,owner_id,workspace_id,status) VALUES($1,$2,$3,$4) ON CONFLICT(attachment_id) DO NOTHING`,
+			if _, err := x.Pool.Exec(ctx, `INSERT INTO mindmax_attachment_text(attachment_id,owner_id,workspace_id,status) VALUES($1,$2,$3,$4) ON CONFLICT(attachment_id) DO NOTHING`,
 				p.id, p.owner, p.workspace, status); err != nil {
 				return done, err
 			}
@@ -82,7 +82,7 @@ func (x *Indexer) RunOnce(ctx context.Context, batch int) (int, error) {
 func (x *Indexer) index(ctx context.Context, p pending) error {
 	status, extractor, text := "failed", "", ""
 	var used int64
-	if err := x.Pool.QueryRow(ctx, `SELECT coalesce(sum(chars),0) FROM public.mindmax_attachment_text WHERE owner_id=$1 AND workspace_id=$2`, p.owner, p.workspace).Scan(&used); err != nil {
+	if err := x.Pool.QueryRow(ctx, `SELECT coalesce(sum(chars),0) FROM mindmax_attachment_text WHERE owner_id=$1 AND workspace_id=$2`, p.owner, p.workspace).Scan(&used); err != nil {
 		return err
 	}
 	budget := x.Budget
@@ -111,7 +111,7 @@ func (x *Indexer) index(ctx context.Context, p pending) error {
 			status = "indexed"
 		}
 	}
-	_, err := x.Pool.Exec(ctx, `INSERT INTO public.mindmax_attachment_text(attachment_id,owner_id,workspace_id,status,extractor,chars,body,extracted_at) VALUES($1,$2,$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)
+	_, err := x.Pool.Exec(ctx, `INSERT INTO mindmax_attachment_text(attachment_id,owner_id,workspace_id,status,extractor,chars,body,extracted_at) VALUES($1,$2,$3,$4,$5,$6,$7,mm_now())
 		ON CONFLICT(attachment_id) DO UPDATE SET status=EXCLUDED.status,extractor=EXCLUDED.extractor,chars=EXCLUDED.chars,body=EXCLUDED.body,extracted_at=EXCLUDED.extracted_at`,
 		p.id, p.owner, p.workspace, status, extractor, len([]rune(text)), text)
 	return err

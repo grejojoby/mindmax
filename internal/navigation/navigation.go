@@ -3,6 +3,7 @@ package navigation
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,15 +12,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Handler struct{ pool *pgxpool.Pool }
+type Handler struct{ pool *database.DB }
 
-func New(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
+func New(pool *database.DB) *Handler { return &Handler{pool: pool} }
 
 type Item struct {
 	ID        string    `json:"id"`
@@ -139,7 +139,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		result, err := loadDetail(ctx, h.pool, p, id)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			fail(w, 404, "Note not found.")
 			return
 		}
@@ -238,25 +238,26 @@ func parseQuery(r *http.Request) (listQuery, error) {
 	return query, nil
 }
 
-const columns = `n.id::text,n.title,n.revision,n.updated_at,n.parent_id::text,n.favorite,n.project_id::text,n.icon,n.is_templates`
+const columns = `n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,n.icon,n.is_templates`
 
 type querier interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
+	Query(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-func scanItem(rows pgx.Rows, tail ...any) (Item, error) {
+func scanItem(rows *sql.Rows, tail ...any) (Item, error) {
 	var item Item
-	args := []any{&item.ID, &item.Title, &item.Revision, &item.UpdatedAt, &item.ParentID, &item.Favorite, &item.ProjectID, &item.Icon, &item.Templates}
+	var updated database.Time
+	args := []any{&item.ID, &item.Title, &item.Revision, &updated, &item.ParentID, &item.Favorite, &item.ProjectID, &item.Icon, &item.Templates}
 	args = append(args, tail...)
 	err := rows.Scan(args...)
-	item.UpdatedAt = item.UpdatedAt.UTC()
+	item.UpdatedAt = updated.Time.UTC()
 	return item, err
 }
 func loadDetail(ctx context.Context, q querier, p identity.Principal, id string) (detail, error) {
 	rows, err := q.Query(ctx, `WITH RECURSIVE chain AS (
- SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,n.icon,n.is_templates,0 AS depth FROM public.mindmax_notes n
- WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)
- UNION ALL SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,n.icon,n.is_templates,c.depth+1 FROM public.mindmax_notes n JOIN chain c ON n.id=c.parent_id
+ SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,n.icon,n.is_templates,0 AS depth FROM mindmax_notes n
+ WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)
+ UNION ALL SELECT n.id,n.title,n.revision,n.updated_at,n.parent_id,n.favorite,n.project_id,n.icon,n.is_templates,c.depth+1 FROM mindmax_notes n JOIN chain c ON n.id=c.parent_id
  WHERE n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND c.depth<32
  ) SELECT `+columns+`,n.depth FROM chain n ORDER BY n.depth DESC`, id, p.UserID, p.WorkspaceID)
 	if err != nil {
@@ -285,14 +286,14 @@ func loadDetail(ctx context.Context, q querier, p identity.Principal, id string)
 		return detail{}, rows.Err()
 	}
 	if !found {
-		return detail{}, pgx.ErrNoRows
+		return detail{}, database.ErrNoRows
 	}
 	return result, nil
 }
 func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Principal, query listQuery) {
 	ctx := r.Context()
 	if query.ParentID != nil {
-		if _, err := loadDetail(ctx, h.pool, p, *query.ParentID); errors.Is(err, pgx.ErrNoRows) {
+		if _, err := loadDetail(ctx, h.pool, p, *query.ParentID); errors.Is(err, database.ErrNoRows) {
 			fail(w, 404, "Note not found.")
 			return
 		} else if err != nil {
@@ -300,17 +301,17 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 			return
 		}
 	}
-	where := `n.parent_id IS NOT DISTINCT FROM $3::uuid`
+	where := `n.parent_id IS $3`
 	order := `n.id`
 	limit := 51
 	if query.View == "favorites" {
-		where = `n.favorite AND ($3::uuid IS NULL OR true)`
+		where = `n.favorite AND ($3 IS NULL OR true)`
 	}
 	if query.View == "templates" {
-		where = `n.is_templates AND ($3::uuid IS NULL OR true)`
+		where = `n.is_templates AND ($3 IS NULL OR true)`
 	}
 	if query.View == "recent" {
-		where = `n.last_viewed_at IS NOT NULL AND ($3::uuid IS NULL OR true)`
+		where = `n.last_viewed_at IS NOT NULL AND ($3 IS NULL OR true)`
 		order = `n.last_viewed_at DESC,n.id`
 		limit = 50
 	}
@@ -321,10 +322,10 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 			where += ` AND n.project_id IS NULL`
 		case "":
 		default:
-			where += ` AND n.project_id='` + query.Project + `'::uuid` // validated UUID
+			where += ` AND n.project_id='` + query.Project + `'` // validated UUID
 		}
 	}
-	rows, err := h.pool.Query(ctx, `SELECT `+columns+`,EXISTS(SELECT 1 FROM public.mindmax_notes c WHERE c.owner_id=n.owner_id AND c.workspace_id=n.workspace_id AND c.parent_id=n.id AND c.deleted_at IS NULL) FROM public.mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND `+where+` AND ($4::uuid IS NULL OR n.id>$4::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY `+order+` LIMIT $5`, p.UserID, p.WorkspaceID, query.ParentID, query.Cursor, limit)
+	rows, err := h.pool.Query(ctx, `SELECT `+columns+`,EXISTS(SELECT 1 FROM mindmax_notes c WHERE c.owner_id=n.owner_id AND c.workspace_id=n.workspace_id AND c.parent_id=n.id AND c.deleted_at IS NULL) FROM mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND `+where+` AND ($4 IS NULL OR n.id>$4) AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY `+order+` LIMIT $5`, p.UserID, p.WorkspaceID, query.ParentID, query.Cursor, limit)
 	if err != nil {
 		unavailable(w)
 		return
@@ -359,16 +360,16 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 // there is no stored index.
 func (h *Handler) backlinks(w http.ResponseWriter, r *http.Request, p identity.Principal, id string) {
 	ctx := r.Context()
-	if _, err := loadDetail(ctx, h.pool, p, id); errors.Is(err, pgx.ErrNoRows) {
+	if _, err := loadDetail(ctx, h.pool, p, id); errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "Note not found.")
 		return
 	} else if err != nil {
 		unavailable(w)
 		return
 	}
-	rows, err := h.pool.Query(ctx, `SELECT `+columns+` FROM public.mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND n.id<>$3::uuid
-		AND strpos(lower(n.content::text), '"#note='||$3||'"')>0
-		AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2)
+	rows, err := h.pool.Query(ctx, `SELECT `+columns+` FROM mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND n.id<>$3
+		AND instr(lower(n.content), '"#note='||$3||'"')>0
+		AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2)
 		ORDER BY n.updated_at DESC, n.id LIMIT 50`, p.UserID, p.WorkspaceID, id)
 	if err != nil {
 		unavailable(w)
@@ -397,10 +398,10 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		unavailable(w)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	var member string
-	err = tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, p.UserID, p.WorkspaceID).Scan(&member)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT user_id FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&member)
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 401, "Your session has expired. Sign in again.")
 		return
 	}
@@ -409,7 +410,7 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		return
 	}
 	current, err := loadDetail(ctx, tx, p, id)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "Note not found.")
 		return
 	}
@@ -437,7 +438,7 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		destinationDepth := 0
 		if in.ParentID != nil {
 			destination, err := loadDetail(ctx, tx, p, *in.ParentID)
-			if errors.Is(err, pgx.ErrNoRows) {
+			if errors.Is(err, database.ErrNoRows) {
 				fail(w, 404, "Destination not found.")
 				return
 			}
@@ -458,7 +459,7 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 			destinationDepth = len(destination.Ancestors) + 1
 		}
 		var height int
-		err = tx.QueryRow(ctx, `WITH RECURSIVE subtree AS (SELECT id,1 AS depth FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL UNION ALL SELECT n.id,s.depth+1 FROM public.mindmax_notes n JOIN subtree s ON n.parent_id=s.id WHERE n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND s.depth<=32) SELECT max(depth) FROM subtree`, id, p.UserID, p.WorkspaceID).Scan(&height)
+		err = tx.QueryRow(ctx, `WITH RECURSIVE subtree AS (SELECT id,1 AS depth FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL UNION ALL SELECT n.id,s.depth+1 FROM mindmax_notes n JOIN subtree s ON n.parent_id=s.id WHERE n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND s.depth<=32) SELECT max(depth) FROM subtree`, id, p.UserID, p.WorkspaceID).Scan(&height)
 		if err != nil {
 			unavailable(w)
 			return
@@ -467,12 +468,12 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 			fail(w, 422, "Notes can be nested at most 32 levels deep, including this note’s children.")
 			return
 		}
-		_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET parent_id=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.ParentID)
+		_, err = tx.Exec(ctx, `UPDATE mindmax_notes SET parent_id=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.ParentID)
 		if err == nil {
 			err = notes.FollowParentProject(ctx, tx, p.UserID, p.WorkspaceID, id)
 		}
 	case "icon":
-		_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET icon=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Icon)
+		_, err = tx.Exec(ctx, `UPDATE mindmax_notes SET icon=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Icon)
 	case "templates":
 		if current.Item.Revision != in.ExpectedRevision {
 			fail(w, 409, "This note changed. Reload it and try again.")
@@ -484,22 +485,22 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 				return
 			}
 			// One Templates note per member: choosing this one releases any other.
-			_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET is_templates=false WHERE owner_id=$2 AND workspace_id=$3 AND is_templates AND id<>$1`, id, p.UserID, p.WorkspaceID)
+			_, err = tx.Exec(ctx, `UPDATE mindmax_notes SET is_templates=0 WHERE owner_id=$2 AND workspace_id=$3 AND is_templates AND id<>$1`, id, p.UserID, p.WorkspaceID)
 		}
 		if err == nil {
-			_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET is_templates=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Templates)
+			_, err = tx.Exec(ctx, `UPDATE mindmax_notes SET is_templates=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Templates)
 		}
 	case "favorite":
-		_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET favorite=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Favorite)
+		_, err = tx.Exec(ctx, `UPDATE mindmax_notes SET favorite=$4 WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID, in.Favorite)
 	case "view":
-		_, err = tx.Exec(ctx, `UPDATE public.mindmax_notes SET last_viewed_at=clock_timestamp() WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID)
+		_, err = tx.Exec(ctx, `UPDATE mindmax_notes SET last_viewed_at=mm_now() WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID)
 	}
 	if err != nil {
 		unavailable(w)
 		return
 	}
 	if action == "view" {
-		if tx.Commit(ctx) != nil {
+		if tx.Commit() != nil {
 			unavailable(w)
 			return
 		}
@@ -507,7 +508,7 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		return
 	}
 	result, err := loadDetail(ctx, tx, p, id)
-	if err != nil || tx.Commit(ctx) != nil {
+	if err != nil || tx.Commit() != nil {
 		unavailable(w)
 		return
 	}

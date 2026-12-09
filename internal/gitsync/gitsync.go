@@ -28,10 +28,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/portability/export"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Sealer encrypts the access token at rest (the meetings Sealer, keyed by MINDMAX_SECRET_KEY).
@@ -41,7 +40,7 @@ type Sealer interface {
 }
 
 type Service struct {
-	Pool     *pgxpool.Pool
+	Pool     *database.DB
 	Exporter *export.Exporter
 	Sealer   Sealer // nil: connecting is refused, nothing is stored in plain text
 	Dir      string // working clones live under Dir/gitsync
@@ -139,19 +138,32 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
-func aad(p identity.Principal) []byte { return []byte("mindmax-git-sync\x00" + p.UserID + "\x00" + p.WorkspaceID) }
+func aad(p identity.Principal) []byte {
+	return []byte("mindmax-git-sync\x00" + p.UserID + "\x00" + p.WorkspaceID)
+}
 
 // Get returns the connected repository, or ErrNotConnected.
 func (s *Service) Get(ctx context.Context, p identity.Principal) (Config, error) {
 	var c Config
-	var sealed []byte
-	err := s.Pool.QueryRow(ctx, `SELECT repo_url,branch,directory,username,token_sealed,interval_minutes,paused,last_run_at,last_success_at,last_error,last_commit,last_report FROM public.mindmax_git_sync WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).
-		Scan(&c.RepoURL, &c.Branch, &c.Directory, &c.Username, &sealed, &c.IntervalMinutes, &c.Paused, &c.LastRunAt, &c.LastSuccessAt, &c.LastError, &c.LastCommit, &c.LastReport)
-	if errors.Is(err, pgx.ErrNoRows) {
+	var sealed, report []byte
+	var lastRun, lastSuccess database.NullTime
+	err := s.Pool.QueryRow(ctx, `SELECT repo_url,branch,directory,username,token_sealed,interval_minutes,paused,last_run_at,last_success_at,last_error,last_commit,last_report FROM mindmax_git_sync WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).
+		Scan(&c.RepoURL, &c.Branch, &c.Directory, &c.Username, &sealed, &c.IntervalMinutes, &c.Paused, &lastRun, &lastSuccess, &c.LastError, &c.LastCommit, &report)
+	if errors.Is(err, database.ErrNoRows) {
 		return c, ErrNotConnected
 	}
+	if err != nil {
+		return c, err
+	}
+	if lastRun.Valid {
+		c.LastRunAt = &lastRun.Time
+	}
+	if lastSuccess.Valid {
+		c.LastSuccessAt = &lastSuccess.Time
+	}
+	c.LastReport = report
 	c.HasToken = len(sealed) > 0
-	return c, err
+	return c, nil
 }
 
 // Settings is a connect or update request. An empty Token keeps the stored one.
@@ -190,24 +202,25 @@ func (s *Service) Save(ctx context.Context, p identity.Principal, in Settings) (
 	case len(in.Token) > 1000 || strings.ContainsAny(in.Token, "\r\n"):
 		return Config{}, &InputError{"That token is not valid."}
 	}
-	var sealed []byte
+	var sealed any // nil stores NULL, which keeps the stored token on update
 	if in.Token != "" {
 		if s.Sealer == nil {
 			return Config{}, ErrNoKey
 		}
-		var err error
-		if sealed, err = s.Sealer.Seal([]byte(in.Token), aad(p)); err != nil {
+		blob, err := s.Sealer.Seal([]byte(in.Token), aad(p))
+		if err != nil {
 			return Config{}, err
 		}
+		sealed = blob
 	}
 	// A different repository, branch or folder starts a new history: forget the last commit.
-	_, err := s.Pool.Exec(ctx, `INSERT INTO public.mindmax_git_sync(owner_id,workspace_id,repo_url,branch,directory,username,token_sealed,interval_minutes,paused)
+	_, err := s.Pool.Exec(ctx, `INSERT INTO mindmax_git_sync(owner_id,workspace_id,repo_url,branch,directory,username,token_sealed,interval_minutes,paused)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		ON CONFLICT(owner_id,workspace_id) DO UPDATE SET
 		  last_commit=CASE WHEN (mindmax_git_sync.repo_url,mindmax_git_sync.branch,mindmax_git_sync.directory)=(EXCLUDED.repo_url,EXCLUDED.branch,EXCLUDED.directory) THEN mindmax_git_sync.last_commit ELSE '' END,
 		  repo_url=EXCLUDED.repo_url,branch=EXCLUDED.branch,directory=EXCLUDED.directory,username=EXCLUDED.username,
 		  token_sealed=COALESCE(EXCLUDED.token_sealed,mindmax_git_sync.token_sealed),
-		  interval_minutes=EXCLUDED.interval_minutes,paused=EXCLUDED.paused,updated_at=CURRENT_TIMESTAMP`,
+		  interval_minutes=EXCLUDED.interval_minutes,paused=EXCLUDED.paused,updated_at=mm_now()`,
 		p.UserID, p.WorkspaceID, in.RepoURL, in.Branch, in.Directory, in.Username, sealed, in.IntervalMinutes, in.Paused)
 	if err != nil {
 		return Config{}, err
@@ -221,7 +234,7 @@ func (s *Service) Disconnect(ctx context.Context, p identity.Principal) error {
 	lock := s.lock(p)
 	lock.Lock()
 	defer lock.Unlock()
-	if _, err := s.Pool.Exec(ctx, `DELETE FROM public.mindmax_git_sync WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID); err != nil {
+	if _, err := s.Pool.Exec(ctx, `DELETE FROM mindmax_git_sync WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID); err != nil {
 		return err
 	}
 	return os.RemoveAll(s.workdir(p))
@@ -253,7 +266,7 @@ func (s *Service) credentials(ctx context.Context, p identity.Principal) (Config
 		return c, creds{}, err
 	}
 	var sealed []byte
-	if err := s.Pool.QueryRow(ctx, `SELECT token_sealed FROM public.mindmax_git_sync WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&sealed); err != nil {
+	if err := s.Pool.QueryRow(ctx, `SELECT token_sealed FROM mindmax_git_sync WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&sealed); err != nil {
 		return c, creds{}, err
 	}
 	cr := creds{user: c.Username}
@@ -363,10 +376,10 @@ func (s *Service) Sync(ctx context.Context, p identity.Principal) (Report, error
 		if len(msg) > 1000 {
 			msg = msg[:1000]
 		}
-		_, _ = s.Pool.Exec(bg, `UPDATE public.mindmax_git_sync SET last_run_at=$3,last_error=$4,last_report=$5 WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID, s.now(), msg, raw)
+		_, _ = s.Pool.Exec(bg, `UPDATE mindmax_git_sync SET last_run_at=$3,last_error=$4,last_report=$5 WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID, database.TS(s.now()), msg, string(raw))
 		return rep, err
 	}
-	_, err = s.Pool.Exec(bg, `UPDATE public.mindmax_git_sync SET last_run_at=$3,last_success_at=$3,last_error='',last_commit=CASE WHEN $4='' THEN last_commit ELSE $4 END,last_report=$5 WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID, s.now(), rep.Commit, raw)
+	_, err = s.Pool.Exec(bg, `UPDATE mindmax_git_sync SET last_run_at=$3,last_success_at=$3,last_error='',last_commit=CASE WHEN $4='' THEN last_commit ELSE $4 END,last_report=$5 WHERE owner_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID, database.TS(s.now()), rep.Commit, string(raw))
 	return rep, err
 }
 
@@ -551,7 +564,7 @@ func (s *Service) Run(ctx context.Context) {
 
 // RunDue syncs connections whose interval has passed.
 func (s *Service) RunDue(ctx context.Context) {
-	rows, err := s.Pool.Query(ctx, `SELECT owner_id,workspace_id FROM public.mindmax_git_sync WHERE NOT paused AND interval_minutes>0 AND token_sealed IS NOT NULL AND (last_run_at IS NULL OR last_run_at + make_interval(mins => interval_minutes) <= $1)`, s.now())
+	rows, err := s.Pool.Query(ctx, `SELECT owner_id,workspace_id FROM mindmax_git_sync WHERE NOT paused AND interval_minutes>0 AND token_sealed IS NOT NULL AND (last_run_at IS NULL OR last_run_at <= strftime('%Y-%m-%dT%H:%M:%fZ', $1, '-' || interval_minutes || ' minutes'))`, database.TS(s.now()))
 	if err != nil {
 		return
 	}

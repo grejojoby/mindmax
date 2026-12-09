@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/sharing"
-	"github.com/jackc/pgx/v5"
 )
 
 // ProjectRef names a project in a move preview.
@@ -44,26 +44,26 @@ func parsePreviewQuery(r *http.Request) (parent *string, ok bool) {
 
 func (h *Handler) movePreview(w http.ResponseWriter, r *http.Request, p identity.Principal, id string, parent *string) {
 	ctx := r.Context()
-	tx, err := h.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead})
+	tx, err := h.pool.BeginRead(ctx)
 	if err != nil {
 		unavailable(w)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	ref := func(projectID *string) (*ProjectRef, error) {
 		if projectID == nil {
 			return nil, nil
 		}
 		out := ProjectRef{ID: *projectID}
-		err := tx.QueryRow(ctx, `SELECT name FROM public.mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, *projectID, p.UserID, p.WorkspaceID).Scan(&out.Name)
-		if errors.Is(err, pgx.ErrNoRows) {
+		err := tx.QueryRow(ctx, `SELECT name FROM mindmax_projects WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, *projectID, p.UserID, p.WorkspaceID).Scan(&out.Name)
+		if errors.Is(err, database.ErrNoRows) {
 			return nil, nil
 		}
 		return &out, err
 	}
 	var from *string
-	err = tx.QueryRow(ctx, `SELECT project_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, p.UserID, p.WorkspaceID).Scan(&from)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT project_id FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, id, p.UserID, p.WorkspaceID).Scan(&from)
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "Note not found.")
 		return
 	}
@@ -75,11 +75,11 @@ func (h *Handler) movePreview(w http.ResponseWriter, r *http.Request, p identity
 	if parent != nil {
 		var inside bool
 		err = tx.QueryRow(ctx, `WITH RECURSIVE up(id,parent_id,depth) AS (
-				SELECT id,parent_id,0 FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
-				UNION ALL SELECT n.id,n.parent_id,up.depth+1 FROM public.mindmax_notes n JOIN up ON n.id=up.parent_id WHERE n.owner_id=$2 AND n.workspace_id=$3 AND up.depth<64)
-			SELECT (SELECT project_id::text FROM public.mindmax_notes WHERE id=$1), EXISTS(SELECT 1 FROM up WHERE id=$4)
+				SELECT id,parent_id,0 FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
+				UNION ALL SELECT n.id,n.parent_id,up.depth+1 FROM mindmax_notes n JOIN up ON n.id=up.parent_id WHERE n.owner_id=$2 AND n.workspace_id=$3 AND up.depth<64)
+			SELECT (SELECT project_id FROM mindmax_notes WHERE id=$1), EXISTS(SELECT 1 FROM up WHERE id=$4)
 			FROM up WHERE depth=0`, *parent, p.UserID, p.WorkspaceID, id).Scan(&to, &inside)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			fail(w, 404, "Destination not found.")
 			return
 		}

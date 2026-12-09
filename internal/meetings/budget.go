@@ -7,15 +7,15 @@ package meetings
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Meter reserves usage before a provider request. A nil Meter (tests) allows everything.
@@ -32,7 +32,7 @@ type Usage struct {
 }
 
 type dbMeter struct {
-	pool      *pgxpool.Pool
+	pool      *database.DB
 	workspace string
 	budgets   map[string]*int64
 	now       func() time.Time
@@ -55,11 +55,13 @@ func (m dbMeter) Reserve(ctx context.Context, capability string, units int64) er
 	if m.now != nil {
 		now = m.now
 	}
-	return reserveIn(ctx, m.pool, m.workspace, monthOf(now()), capability, units, m.budgets[capability])
+	return m.pool.Write(ctx, func(tx *database.Tx) error {
+		return reserveIn(ctx, tx, m.workspace, monthOf(now()), capability, units, m.budgets[capability])
+	})
 }
 
 type rowQuerier interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	QueryRow(ctx context.Context, sql string, args ...any) *sql.Row
 }
 
 // reserveIn is the one atomic reservation, usable inside a transaction so that several capabilities are reserved
@@ -72,11 +74,11 @@ func reserveIn(ctx context.Context, q rowQuerier, workspace string, month time.T
 		return budgetExceeded(capability)
 	}
 	var total int64
-	err := q.QueryRow(ctx, `INSERT INTO public.mindmax_ai_usage AS u(workspace_id,month,capability,units,requests) VALUES($1,$2,$3,$4,1)
+	err := q.QueryRow(ctx, `INSERT INTO mindmax_ai_usage AS u(workspace_id,month,capability,units,requests) VALUES($1,$2,$3,$4,1)
 		ON CONFLICT(workspace_id,month,capability) DO UPDATE SET units=u.units+EXCLUDED.units, requests=u.requests+1
-		WHERE $5::bigint IS NULL OR u.units+EXCLUDED.units <= $5::bigint
-		RETURNING units`, workspace, month, capability, units, budget).Scan(&total)
-	if errors.Is(err, pgx.ErrNoRows) {
+		WHERE $5 IS NULL OR u.units+EXCLUDED.units <= $5
+		RETURNING units`, workspace, month.Format("2006-01-02"), capability, units, budget).Scan(&total)
+	if errors.Is(err, database.ErrNoRows) {
 		return budgetExceeded(capability)
 	}
 	return err
@@ -110,7 +112,7 @@ func (h *Handler) reserveNative(w http.ResponseWriter, r *http.Request, p identi
 		fail(w, 503, "unavailable", "")
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer tx.Rollback()
 	month := monthOf(time.Now())
 	for _, c := range []struct {
 		capability string
@@ -129,7 +131,7 @@ func (h *Handler) reserveNative(w http.ResponseWriter, r *http.Request, p identi
 			return
 		}
 	}
-	if tx.Commit(r.Context()) != nil {
+	if tx.Commit() != nil {
 		fail(w, 503, "unavailable", "")
 		return
 	}
@@ -139,7 +141,7 @@ func (h *Handler) reserveNative(w http.ResponseWriter, r *http.Request, p identi
 // usageThisMonth lists every capability with its use and budget.
 func (h *Handler) usageThisMonth(ctx context.Context, workspace string, s settingsRow) ([]Usage, error) {
 	out := []Usage{{Capability: "audio", Budget: s.budget("audio")}, {Capability: "text", Budget: s.budget("text")}, {Capability: "embedding", Budget: s.budget("embedding")}}
-	rows, err := h.pool.Query(ctx, `SELECT capability,units,requests FROM public.mindmax_ai_usage WHERE workspace_id=$1 AND month=$2`, workspace, monthOf(time.Now()))
+	rows, err := h.pool.Query(ctx, `SELECT capability,units,requests FROM mindmax_ai_usage WHERE workspace_id=$1 AND month=$2`, workspace, monthOf(time.Now()).Format("2006-01-02"))
 	if err != nil {
 		return nil, err
 	}

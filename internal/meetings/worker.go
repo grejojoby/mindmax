@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/grejojoby/mindmax/internal/database"
 )
 
 const (
@@ -38,11 +38,15 @@ func (h *Handler) runOne(ctx context.Context) bool {
 	if ctx.Err() != nil {
 		return false
 	}
-	_, _ = h.pool.Exec(ctx, `UPDATE public.mindmax_meeting_jobs SET state='failed',error_code='interrupted',error_message='Processing was interrupted repeatedly. The audio is kept; try again.',updated_at=CURRENT_TIMESTAMP WHERE state='running' AND lease_until<CURRENT_TIMESTAMP AND attempts>=$1`, maxAttempts)
+	_, _ = h.pool.Exec(ctx, `UPDATE mindmax_meeting_jobs SET state='failed',error_code='interrupted',error_message='Processing was interrupted repeatedly. The audio is kept; try again.',updated_at=mm_now() WHERE state='running' AND lease_until<$2 AND attempts>=$1`, maxAttempts, database.TS(time.Now()))
 	var j job
-	err := h.pool.QueryRow(ctx, `UPDATE public.mindmax_meeting_jobs SET state='running',attempts=attempts+1,lease_until=CURRENT_TIMESTAMP+$1::interval,updated_at=CURRENT_TIMESTAMP
-		WHERE id=(SELECT id FROM public.mindmax_meeting_jobs WHERE state='queued' OR (state='running' AND lease_until<CURRENT_TIMESTAMP) ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING id::text,meeting_id::text,kind,language`, leaseFor.String()).Scan(&j.id, &j.meeting, &j.kind, &j.language)
+	now := time.Now()
+	// One write transaction claims the job: under the single writer no other claimer can interleave.
+	err := h.pool.Write(ctx, func(tx *database.Tx) error {
+		return tx.QueryRow(ctx, `UPDATE mindmax_meeting_jobs SET state='running',attempts=attempts+1,lease_until=$1,updated_at=mm_now()
+		WHERE id=(SELECT id FROM mindmax_meeting_jobs WHERE state='queued' OR (state='running' AND lease_until<$2) ORDER BY created_at LIMIT 1)
+		RETURNING id,meeting_id,kind,language`, database.TS(now.Add(leaseFor)), database.TS(now)).Scan(&j.id, &j.meeting, &j.kind, &j.language)
+	})
 	if err != nil {
 		return false
 	}
@@ -54,7 +58,7 @@ func (h *Handler) runOne(ctx context.Context) bool {
 	if ctx.Err() != nil {
 		bg, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _ = h.pool.Exec(bg, `UPDATE public.mindmax_meeting_jobs SET state='queued',attempts=GREATEST(attempts-1,0),updated_at=CURRENT_TIMESTAMP WHERE id=$1`, j.id)
+		_, _ = h.pool.Exec(bg, `UPDATE mindmax_meeting_jobs SET state='queued',attempts=max(attempts-1,0),updated_at=mm_now() WHERE id=$1`, j.id)
 		return false
 	}
 	code, msg := "internal", "Processing failed unexpectedly. The audio is kept; try again."
@@ -62,12 +66,12 @@ func (h *Handler) runOne(ctx context.Context) bool {
 	if errors.As(err, &je) {
 		code, msg = je.code, je.message
 	}
-	_, _ = h.pool.Exec(ctx, `UPDATE public.mindmax_meeting_jobs SET state='failed',error_code=$2,error_message=$3,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, j.id, code, msg)
+	_, _ = h.pool.Exec(ctx, `UPDATE mindmax_meeting_jobs SET state='failed',error_code=$2,error_message=$3,lease_until=NULL,updated_at=mm_now() WHERE id=$1`, j.id, code, msg)
 	return true
 }
 
 func (h *Handler) extendLease(ctx context.Context, id string) {
-	_, _ = h.pool.Exec(ctx, `UPDATE public.mindmax_meeting_jobs SET lease_until=CURRENT_TIMESTAMP+$2::interval WHERE id=$1 AND state='running'`, id, leaseFor.String())
+	_, _ = h.pool.Exec(ctx, `UPDATE mindmax_meeting_jobs SET lease_until=$2 WHERE id=$1 AND state='running'`, id, database.TS(time.Now().Add(leaseFor)))
 }
 
 // providerFor re-checks the settings at the moment of sending: a consent turned off
@@ -136,8 +140,8 @@ func (h *Handler) sarvamFor(ctx context.Context, workspace string) (*SarvamConfi
 func (h *Handler) execute(ctx context.Context, j job) error {
 	var workspace string
 	var partsRaw, transcriptRaw []byte
-	err := h.pool.QueryRow(ctx, `SELECT workspace_id,parts,transcript FROM public.mindmax_meetings WHERE id=$1`, j.meeting).Scan(&workspace, &partsRaw, &transcriptRaw)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err := h.pool.QueryRow(ctx, `SELECT workspace_id,parts,transcript FROM mindmax_meetings WHERE id=$1`, j.meeting).Scan(&workspace, &partsRaw, &transcriptRaw)
+	if errors.Is(err, database.ErrNoRows) {
 		return failure("not_found", "The meeting no longer exists.")
 	}
 	if err != nil {
@@ -188,11 +192,11 @@ func (h *Handler) execute(ctx context.Context, j job) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_meetings SET transcript=$2,duration_seconds=$3,minutes=NULL,transcript_revision=0,transcript_original=NULL,minutes_transcript_revision=NULL,transcribed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, j.meeting, raw, transcript.DurationSeconds); err != nil {
+	defer tx.Rollback()
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_meetings SET transcript=$2,duration_seconds=$3,minutes=NULL,transcript_revision=0,transcript_original=NULL,minutes_transcript_revision=NULL,transcribed_at=mm_now(),updated_at=mm_now() WHERE id=$1`, j.meeting, string(raw), transcript.DurationSeconds); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_meeting_jobs SET state='done',error_code=NULL,error_message=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, j.id); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_meeting_jobs SET state='done',error_code=NULL,error_message=NULL,lease_until=NULL,updated_at=mm_now() WHERE id=$1`, j.id); err != nil {
 		return err
 	}
 	if err = h.publishNote(ctx, tx, j.meeting); err != nil {
@@ -200,7 +204,7 @@ func (h *Handler) execute(ctx context.Context, j job) error {
 	}
 	// Minutes follow automatically only when text permission and a summary model are set.
 	if s, err := h.loadSettings(ctx, workspace); err == nil && len(s.needs("minutes")) == 0 {
-		if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_meeting_jobs(id,meeting_id,kind,language,state) VALUES($1,$2,'minutes','en','queued')`, newUUID(), j.meeting); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO mindmax_meeting_jobs(id,meeting_id,kind,language,state) VALUES($1,$2,'minutes','en','queued')`, newUUID(), j.meeting); err != nil {
 			return err
 		}
 		select {
@@ -208,7 +212,7 @@ func (h *Handler) execute(ctx context.Context, j job) error {
 		default:
 		}
 	}
-	return tx.Commit(ctx)
+	return tx.Commit()
 }
 
 func (h *Handler) executeMinutes(ctx context.Context, j job, workspace string, transcriptRaw []byte) error {
@@ -220,12 +224,12 @@ func (h *Handler) executeMinutes(ctx context.Context, j job, workspace string, t
 	if err != nil {
 		return err
 	}
-	var created time.Time
+	var created database.Time
 	var timezone string
-	if err := h.pool.QueryRow(ctx, `SELECT created_at, timezone FROM public.mindmax_meetings WHERE id=$1`, j.meeting).Scan(&created, &timezone); err != nil {
+	if err := h.pool.QueryRow(ctx, `SELECT created_at, timezone FROM mindmax_meetings WHERE id=$1`, j.meeting).Scan(&created, &timezone); err != nil {
 		return err
 	}
-	minutes, err := h.pipe.Minutes(ctx, cfg, j.language, MeetingDate(created, timezone), transcript.Segments, func() { h.extendLease(ctx, j.id) })
+	minutes, err := h.pipe.Minutes(ctx, cfg, j.language, MeetingDate(created.Time, timezone), transcript.Segments, func() { h.extendLease(ctx, j.id) })
 	if err != nil {
 		return err
 	}
@@ -234,20 +238,20 @@ func (h *Handler) executeMinutes(ctx context.Context, j job, workspace string, t
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	// Only the transcript the minutes were written from may receive them.
-	tag, err := tx.Exec(ctx, `UPDATE public.mindmax_meetings SET minutes=$2,minutes_transcript_revision=transcript_revision,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND transcript=$3::jsonb`, j.meeting, raw, transcriptRaw)
+	tag, err := tx.Exec(ctx, `UPDATE mindmax_meetings SET minutes=$2,minutes_transcript_revision=transcript_revision,updated_at=mm_now() WHERE id=$1 AND transcript=$3`, j.meeting, string(raw), string(transcriptRaw))
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
+	if n, _ := tag.RowsAffected(); n == 0 {
 		return failure("transcript_changed", "The transcript changed while the summary was written. Try again.")
 	}
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_meeting_jobs SET state='done',error_code=NULL,error_message=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=$1`, j.id); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_meeting_jobs SET state='done',error_code=NULL,error_message=NULL,lease_until=NULL,updated_at=mm_now() WHERE id=$1`, j.id); err != nil {
 		return err
 	}
 	if err = h.publishNote(ctx, tx, j.meeting); err != nil {
 		return failure("note_failed", "The minutes were written but the note could not be updated. Try again.")
 	}
-	return tx.Commit(ctx)
+	return tx.Commit()
 }

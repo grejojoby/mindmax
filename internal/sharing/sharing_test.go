@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -16,40 +15,15 @@ import (
 	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x9a\xa0\xa0\x00\x00\x00\x00IEND\xaeB`\x82"
 
-func disposableDB(t *testing.T) (context.Context, *pgxpool.Pool) {
+func disposableDB(t *testing.T) (context.Context, *database.DB) {
 	t.Helper()
-	databaseURL := os.Getenv("MINDMAX_SHARING_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_SHARING_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	t.Cleanup(cancel)
-	store, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(store.Close)
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("refusing a nonempty public schema (%d, %v)", count, err)
-	}
-	t.Cleanup(func() {
-		c, stop := context.WithTimeout(context.Background(), 10*time.Second)
-		defer stop()
-		if _, err := pool.Exec(c, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	})
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	return ctx, pool
+	return ctx, database.OpenTest(t)
 }
 
 func TestSharingIntegration(t *testing.T) {
@@ -59,16 +33,16 @@ func TestSharingIntegration(t *testing.T) {
 	for i, u := range []string{"user0", "user1", "user2"} {
 		ws := strings.Replace(u, "user", "workspace", 1)
 		for _, q := range []string{
-			`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash,admin) VALUES('` + u + `','Name ` + u + `','` + u + `@example.invalid','x','x',` + map[bool]string{true: "true", false: "false"}[i == 0] + `)`,
-			`INSERT INTO public.mindmax_workspaces(id,name) VALUES('` + ws + `','` + ws + `')`,
-			`INSERT INTO public.mindmax_memberships VALUES('` + u + `','` + ws + `','owner')`,
+			`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash,admin) VALUES('` + u + `','Name ` + u + `','` + u + `@example.invalid',x'78',x'78',` + map[bool]string{true: "1", false: "0"}[i == 0] + `)`,
+			`INSERT INTO mindmax_workspaces(id,name) VALUES('` + ws + `','` + ws + `')`,
+			`INSERT INTO mindmax_memberships VALUES('` + u + `','` + ws + `','owner')`,
 		} {
 			if _, err := pool.Exec(ctx, q); err != nil {
 				t.Fatal(err)
 			}
 		}
 		sum := sha256.Sum256([]byte(tokens[i]))
-		if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], u, ws); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,$2,$3,$4)`, sum[:], u, ws, database.TS(time.Now().Add(24*time.Hour))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -119,12 +93,12 @@ func TestSharingIntegration(t *testing.T) {
 	}
 	create := func(owner, ws, parent, title, text string) string {
 		tx, _ := pool.Begin(ctx)
-		defer tx.Rollback(ctx)
+		defer tx.Rollback()
 		id, _, err := notes.CreateChild(ctx, tx, owner, ws, parent, title, doc(text))
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = tx.Commit(ctx)
+		_ = tx.Commit()
 		return id
 	}
 	top := create("user0", "workspace0", "", "Plan", "top secret plan")
@@ -210,7 +184,7 @@ func TestSharingIntegration(t *testing.T) {
 		t.Fatal("a sub-note's file is readable with sub-notes")
 	}
 	// A trashed sub-note disappears from the share.
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=now() WHERE id=$1`, grand); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, grand); err != nil {
 		t.Fatal(err)
 	}
 	if read(1, grand) != 404 {
@@ -225,7 +199,7 @@ func TestSharingIntegration(t *testing.T) {
 	token := out["linkToken"].(string)
 	linkID := out["share"].(map[string]any)["id"].(string)
 	var stored []byte
-	_ = pool.QueryRow(ctx, `SELECT link_hash FROM public.mindmax_shares WHERE id=$1`, linkID).Scan(&stored)
+	_ = pool.QueryRow(ctx, `SELECT link_hash FROM mindmax_shares WHERE id=$1`, linkID).Scan(&stored)
 	if bytes.Contains(stored, []byte(token)) {
 		t.Fatal("only the link's hash may be stored")
 	}
@@ -276,7 +250,7 @@ func TestSharingIntegration(t *testing.T) {
 		t.Fatalf("a removed person's session must end: %d", c)
 	}
 	var live int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_shares WHERE recipient_id='user2' AND revoked_at IS NULL`).Scan(&live)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_shares WHERE recipient_id='user2' AND revoked_at IS NULL`).Scan(&live)
 	if live != 0 {
 		t.Fatal("a removed person's shares must be revoked")
 	}

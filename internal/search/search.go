@@ -1,12 +1,13 @@
 // Package search answers keyword searches over the notes a person may read (P3.2): their own live notes
-// and notes live-shared with them (with sub-notes when the share includes them). It uses PostgreSQL full
-// text search on the generated notes.search_vector column (migration 0018): every typed word must match
-// as a prefix in the language-neutral index, or the whole query must match the English stemmed index.
+// and notes live-shared with them (with sub-notes when the share includes them). It uses SQLite full
+// text search (FTS5 tables kept by triggers): every typed word must match as a prefix in the
+// language-neutral index, or the whole query must match the English (porter) stemmed index.
 // Results carry a short snippet with the matched words marked.
 package search
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"sort"
@@ -16,14 +17,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/semantic"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Handler struct {
-	Pool *pgxpool.Pool
+	Pool *database.DB
 	// Meaning finds chunks by meaning (semantic.Retriever.Search); nil means keyword search only.
 	Meaning func(ctx context.Context, p identity.Principal, q string, limit int) ([]semantic.Hit, error)
 }
@@ -82,20 +83,49 @@ func Words(q string) []string {
 	return out
 }
 
-// prefixQuery is a to_tsquery expression that is safe by construction: only letters, marks and digits
-// reach it, each as a prefix term, all required.
+// quote makes one word a safe FTS5 string: it is quoted and any quote inside is doubled.
+func quote(w string) string { return `"` + strings.ReplaceAll(w, `"`, `""`) + `"` }
+
+// prefixQuery is an FTS5 expression that is safe by construction: only letters, marks and digits reach it,
+// each as a quoted prefix term, all required.
 func prefixQuery(words []string) string {
 	parts := make([]string, len(words))
 	for i, w := range words {
-		parts[i] = w + ":*"
+		parts[i] = quote(w) + "*"
 	}
-	return strings.Join(parts, " & ")
+	return strings.Join(parts, " AND ")
 }
 
-const headline = `ts_headline('simple', replace(replace(left(public.mindmax_note_text(n.content), 20000), chr(2), ''), chr(3), ''), q.query,
-	'StartSel=' || chr(2) || ', StopSel=' || chr(3) || ', MaxWords=24, MinWords=10, MaxFragments=2, FragmentDelimiter=" … "')`
+// stemQuery requires every word, for the porter-stemmed (English) index.
+func stemQuery(words []string) string {
+	parts := make([]string, len(words))
+	for i, w := range words {
+		parts[i] = quote(w)
+	}
+	return strings.Join(parts, " AND ")
+}
 
-const queryCTE = `WITH q AS (SELECT to_tsquery('simple', $3) || websearch_to_tsquery('english', $4) AS query)`
+// noteMatches is a CTE pair (fm, best): every note matching the prefix query s or the stemmed query e, once, with
+// its best bm25 (lower is better; the title weighs ten times the body) and the index it came from (0 simple, 1 stemmed).
+func noteMatches(s, e string) string {
+	return `fm AS (SELECT k.note_id AS id, bm25(mindmax_notes_fts, 10.0, 1.0) AS rank, 0 AS en
+			FROM mindmax_notes_fts JOIN mindmax_notes_search_keys k ON k.id=mindmax_notes_fts.rowid WHERE mindmax_notes_fts MATCH ` + s + `
+			UNION ALL SELECT k.note_id, bm25(mindmax_notes_fts_en, 10.0, 1.0), 1
+			FROM mindmax_notes_fts_en JOIN mindmax_notes_search_keys k ON k.id=mindmax_notes_fts_en.rowid WHERE mindmax_notes_fts_en MATCH ` + e + `),
+		best AS (SELECT id, rank, en FROM (SELECT id, rank, en, ROW_NUMBER() OVER (PARTITION BY id ORDER BY rank, en) AS rn FROM fm) WHERE rn=1)`
+}
+
+// noteSnippet is the body snippet, marked with chr(2)/chr(3), from the index the note matched in (top.en).
+func noteSnippet(key, s, e string) string {
+	return `CASE WHEN top.en=0 THEN (SELECT snippet(mindmax_notes_fts, 1, char(2), char(3), ' … ', 24) FROM mindmax_notes_fts WHERE rowid=` + key + ` AND mindmax_notes_fts MATCH ` + s + `)
+			ELSE (SELECT snippet(mindmax_notes_fts_en, 1, char(2), char(3), ' … ', 24) FROM mindmax_notes_fts_en WHERE rowid=` + key + ` AND mindmax_notes_fts_en MATCH ` + e + `) END`
+}
+
+// projectBranch is a SELECT of the ids of a project (a column or placeholder) and every project under it, to depth 16.
+func projectBranch(root string) string {
+	return `WITH RECURSIVE branch(id,depth) AS (SELECT ` + root + `,0
+		UNION ALL SELECT p.id,b.depth+1 FROM mindmax_projects p JOIN branch b ON p.parent_id=b.id WHERE b.depth<16) SELECT id FROM branch`
+}
 
 // Scope limits a search to one project (P7.4): "" searches everything the person may read, "none" their notes in no
 // project, a project id that project's notes. A scoped search leaves out notes shared with the person.
@@ -110,7 +140,7 @@ func (s Scope) condition(param int) string {
 		return "n.project_id IS NULL"
 	}
 	// A project's scope is its whole branch: searching a parent includes its sub-projects (nested projects, rule 2).
-	return "n.project_id IN (SELECT public.mindmax_project_branch($" + strconv.Itoa(param) + "::uuid))"
+	return "n.project_id IN (" + projectBranch("$"+strconv.Itoa(param)) + ")"
 }
 
 func (s Scope) arg() any {
@@ -134,27 +164,29 @@ func (h *Handler) SearchIn(ctx context.Context, p identity.Principal, raw string
 	if limit <= 0 || limit > maxLimit {
 		limit = 20
 	}
-	pq, wq := prefixQuery(words), strings.Join(words, " ")
+	pq, wq := prefixQuery(words), stemQuery(words)
 	var out []Result
 
 	// Own notes: rank first, then make snippets for the top rows only.
-	rows, err := h.Pool.Query(ctx, queryCTE+`,
-		top AS (SELECT n.id, ts_rank_cd(n.search_vector, q.query) AS rank FROM public.mindmax_notes n, q
-			WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND n.search_vector @@ q.query AND `+scope.condition(6)+` AND ($6::uuid IS NULL OR true)
-			AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2)
+	rows, err := h.Pool.Query(ctx, `WITH `+noteMatches("$3", "$4")+`,
+		top AS (SELECT n.id, -best.rank AS rank, best.en, n.updated_at FROM best JOIN mindmax_notes n ON n.id=best.id
+			WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NULL AND `+scope.condition(6)+` AND ($6 IS NULL OR true)
+			AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2)
 			ORDER BY rank DESC, n.updated_at DESC LIMIT $5)
-		SELECT n.id::text, n.title, n.updated_at, top.rank, `+headline+`
-		FROM top JOIN public.mindmax_notes n ON n.id=top.id, q ORDER BY top.rank DESC, n.updated_at DESC`,
+		SELECT n.id, n.title, n.updated_at, top.rank, `+noteSnippet("k.id", "$3", "$4")+`
+		FROM top JOIN mindmax_notes n ON n.id=top.id JOIN mindmax_notes_search_keys k ON k.note_id=n.id ORDER BY top.rank DESC, n.updated_at DESC`,
 		p.UserID, p.WorkspaceID, pq, wq, limit, scope.arg())
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var r Result
-		if err := rows.Scan(&r.NoteID, &r.Title, &r.UpdatedAt, &r.rank, &r.Snippet); err != nil {
+		var at database.Time
+		if err := rows.Scan(&r.NoteID, &r.Title, &at, &r.rank, &r.Snippet); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		r.UpdatedAt = at.Time
 		out = append(out, r)
 	}
 	rows.Close()
@@ -215,18 +247,22 @@ func (h *Handler) SearchIn(ctx context.Context, p identity.Principal, raw string
 // this server, migration 0032). A file match ranks a little below the same match in note text, and its snippet
 // comes from the file. Files of notes shared with the person are not searched yet.
 func (h *Handler) ownFiles(ctx context.Context, p identity.Principal, pq, wq string, limit int, scope Scope) ([]Result, error) {
-	rows, err := h.Pool.Query(ctx, queryCTE+`,
-		top AS (SELECT DISTINCT ON (a.note_id) a.note_id, a.name, t.attachment_id, ts_rank_cd(t.search_vector, q.query) AS rank
-			FROM public.mindmax_attachment_text t JOIN public.mindmax_attachments a ON a.id=t.attachment_id
-			JOIN public.mindmax_notes n ON n.id=a.note_id AND n.owner_id=t.owner_id AND n.workspace_id=t.workspace_id, q
-			WHERE t.owner_id=$1 AND t.workspace_id=$2 AND t.status='indexed' AND n.deleted_at IS NULL AND t.search_vector @@ q.query AND `+scope.condition(6)+` AND ($6::uuid IS NULL OR true)
-			AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2)
-			ORDER BY a.note_id, rank DESC),
+	rows, err := h.Pool.Query(ctx, `WITH fm AS (SELECT k.attachment_id AS aid, bm25(mindmax_attachment_text_fts) AS rank, 0 AS en
+			FROM mindmax_attachment_text_fts JOIN mindmax_attachment_text_search_keys k ON k.id=mindmax_attachment_text_fts.rowid WHERE mindmax_attachment_text_fts MATCH $3
+			UNION ALL SELECT k.attachment_id, bm25(mindmax_attachment_text_fts_en), 1
+			FROM mindmax_attachment_text_fts_en JOIN mindmax_attachment_text_search_keys k ON k.id=mindmax_attachment_text_fts_en.rowid WHERE mindmax_attachment_text_fts_en MATCH $4),
+		fbest AS (SELECT aid, rank, en FROM (SELECT aid, rank, en, ROW_NUMBER() OVER (PARTITION BY aid ORDER BY rank, en) AS rn FROM fm) WHERE rn=1),
+		top AS (SELECT note_id, name, attachment_id, rank, en FROM (
+			SELECT a.note_id, a.name, t.attachment_id, -f.rank AS rank, f.en, ROW_NUMBER() OVER (PARTITION BY a.note_id ORDER BY f.rank) AS rn
+			FROM fbest f JOIN mindmax_attachment_text t ON t.attachment_id=f.aid JOIN mindmax_attachments a ON a.id=t.attachment_id
+			JOIN mindmax_notes n ON n.id=a.note_id AND n.owner_id=t.owner_id AND n.workspace_id=t.workspace_id
+			WHERE t.owner_id=$1 AND t.workspace_id=$2 AND t.status='indexed' AND n.deleted_at IS NULL AND `+scope.condition(6)+` AND ($6 IS NULL OR true)
+			AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2)) WHERE rn=1),
 		best AS (SELECT * FROM top ORDER BY rank DESC LIMIT $5)
-		SELECT n.id::text, n.title, n.updated_at, best.rank*0.8, best.name,
-			ts_headline('simple', replace(replace(left(t.body, 20000), chr(2), ''), chr(3), ''), q.query,
-				'StartSel=' || chr(2) || ', StopSel=' || chr(3) || ', MaxWords=24, MinWords=10, MaxFragments=2, FragmentDelimiter=" … "')
-		FROM best JOIN public.mindmax_notes n ON n.id=best.note_id JOIN public.mindmax_attachment_text t ON t.attachment_id=best.attachment_id, q
+		SELECT n.id, n.title, n.updated_at, best.rank*0.8, best.name,
+			CASE WHEN best.en=0 THEN (SELECT snippet(mindmax_attachment_text_fts, 0, char(2), char(3), ' … ', 24) FROM mindmax_attachment_text_fts WHERE rowid=k.id AND mindmax_attachment_text_fts MATCH $3)
+			ELSE (SELECT snippet(mindmax_attachment_text_fts_en, 0, char(2), char(3), ' … ', 24) FROM mindmax_attachment_text_fts_en WHERE rowid=k.id AND mindmax_attachment_text_fts_en MATCH $4) END
+		FROM best JOIN mindmax_notes n ON n.id=best.note_id JOIN mindmax_attachment_text_search_keys k ON k.attachment_id=best.attachment_id
 		ORDER BY best.rank DESC, n.updated_at DESC`,
 		p.UserID, p.WorkspaceID, pq, wq, limit, scope.arg())
 	if err != nil {
@@ -236,69 +272,69 @@ func (h *Handler) ownFiles(ctx context.Context, p identity.Principal, pq, wq str
 	var out []Result
 	for rows.Next() {
 		var r Result
-		if err := rows.Scan(&r.NoteID, &r.Title, &r.UpdatedAt, &r.rank, &r.File, &r.Snippet); err != nil {
+		var at database.Time
+		if err := rows.Scan(&r.NoteID, &r.Title, &at, &r.rank, &r.File, &r.Snippet); err != nil {
 			return nil, err
 		}
+		r.UpdatedAt = at.Time
 		out = append(out, r)
 	}
 	return out, rows.Err()
 }
 
 func (h *Handler) shared(ctx context.Context, p identity.Principal, pq, wq string, limit int) ([]Result, error) {
-	rows, err := h.Pool.Query(ctx, `WITH RECURSIVE q AS (SELECT to_tsquery('simple', $2) || websearch_to_tsquery('english', $3) AS query),
-		roots AS (SELECT s.id AS share_id, s.note_id, s.owner_id, s.workspace_id, s.include_children, u.name AS owner_name
-			FROM public.mindmax_shares s JOIN public.mindmax_users u ON u.id=s.owner_id
-			JOIN public.mindmax_notes r ON r.id=s.note_id AND r.owner_id=s.owner_id AND r.workspace_id=s.workspace_id
+	rows, err := h.Pool.Query(ctx, `WITH RECURSIVE roots AS (SELECT s.id AS share_id, s.note_id, s.owner_id, s.workspace_id, s.include_children, u.name AS owner_name
+			FROM mindmax_shares s JOIN mindmax_users u ON u.id=s.owner_id
+			JOIN mindmax_notes r ON r.id=s.note_id AND r.owner_id=s.owner_id AND r.workspace_id=s.workspace_id
 			WHERE s.recipient_id=$1 AND s.revoked_at IS NULL AND u.disabled_at IS NULL AND r.deleted_at IS NULL),
 		visible(share_id, id, owner_id, workspace_id, owner_name, include, depth) AS (
 			SELECT share_id, note_id, owner_id, workspace_id, owner_name, include_children, 0 FROM roots
 			UNION ALL
 			SELECT v.share_id, n.id, v.owner_id, v.workspace_id, v.owner_name, v.include, v.depth+1
-			FROM visible v JOIN public.mindmax_notes n ON n.parent_id=v.id AND n.owner_id=v.owner_id AND n.workspace_id=v.workspace_id
+			FROM visible v JOIN mindmax_notes n ON n.parent_id=v.id AND n.owner_id=v.owner_id AND n.workspace_id=v.workspace_id
 			WHERE v.include AND n.deleted_at IS NULL AND v.depth<64),
-		top AS (SELECT DISTINCT ON (n.id) n.id, v.share_id, v.owner_name, ts_rank_cd(n.search_vector, q.query) AS rank
-			FROM visible v JOIN public.mindmax_notes n ON n.id=v.id, q
-			WHERE n.deleted_at IS NULL AND n.search_vector @@ q.query ORDER BY n.id, v.share_id)
-		SELECT n.id::text, n.title, n.updated_at, top.rank, top.share_id::text, top.owner_name, `+headline+`
-		FROM (SELECT * FROM top ORDER BY rank DESC LIMIT $4) top JOIN public.mindmax_notes n ON n.id=top.id, q`,
+		`+noteMatches("$2", "$3")+`,
+		top AS (SELECT id, share_id, owner_name, rank, en FROM (
+			SELECT n.id, v.share_id, v.owner_name, -b.rank AS rank, b.en, ROW_NUMBER() OVER (PARTITION BY n.id ORDER BY v.share_id) AS rn
+			FROM visible v JOIN mindmax_notes n ON n.id=v.id JOIN best b ON b.id=n.id WHERE n.deleted_at IS NULL) WHERE rn=1)
+		SELECT n.id, n.title, n.updated_at, top.rank, top.share_id, top.owner_name, `+noteSnippet("k.id", "$2", "$3")+`
+		FROM (SELECT * FROM top ORDER BY rank DESC LIMIT $4) top JOIN mindmax_notes n ON n.id=top.id JOIN mindmax_notes_search_keys k ON k.note_id=n.id`,
 		p.UserID, pq, wq, limit)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []Result
-	for rows.Next() {
-		var r Result
-		if err := rows.Scan(&r.NoteID, &r.Title, &r.UpdatedAt, &r.rank, &r.ShareID, &r.OwnerName, &r.Snippet); err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
+	return scanShared(rows)
 }
 
 // sharedProjects finds live notes of projects shared with the person through live grants from active owners.
 func (h *Handler) sharedProjects(ctx context.Context, p identity.Principal, pq, wq string, limit int) ([]Result, error) {
-	rows, err := h.Pool.Query(ctx, `WITH q AS (SELECT to_tsquery('simple', $2) || websearch_to_tsquery('english', $3) AS query),
-		g AS (SELECT s.id AS share_id, s.project_id, s.owner_id, s.workspace_id, u.name AS owner_name
-			FROM public.mindmax_project_shares s JOIN public.mindmax_users u ON u.id=s.owner_id
+	rows, err := h.Pool.Query(ctx, `WITH g AS (SELECT s.id AS share_id, s.project_id, s.owner_id, s.workspace_id, u.name AS owner_name
+			FROM mindmax_project_shares s JOIN mindmax_users u ON u.id=s.owner_id
 			WHERE s.recipient_id=$1 AND s.revoked_at IS NULL AND u.disabled_at IS NULL),
-		top AS (SELECT DISTINCT ON (n.id) n.id, g.share_id, g.owner_name, ts_rank_cd(n.search_vector, q.query) AS rank
-			FROM g JOIN public.mindmax_notes n ON n.project_id IN (SELECT public.mindmax_project_branch(g.project_id)) AND n.owner_id=g.owner_id AND n.workspace_id=g.workspace_id, q
-			WHERE n.deleted_at IS NULL AND n.search_vector @@ q.query ORDER BY n.id, g.share_id)
-		SELECT n.id::text, n.title, n.updated_at, top.rank, top.share_id::text, top.owner_name, `+headline+`
-		FROM (SELECT * FROM top ORDER BY rank DESC LIMIT $4) top JOIN public.mindmax_notes n ON n.id=top.id, q`,
+		`+noteMatches("$2", "$3")+`,
+		top AS (SELECT id, share_id, owner_name, rank, en FROM (
+			SELECT n.id, g.share_id, g.owner_name, -b.rank AS rank, b.en, ROW_NUMBER() OVER (PARTITION BY n.id ORDER BY g.share_id) AS rn
+			FROM g JOIN mindmax_notes n ON n.project_id IN (`+projectBranch("g.project_id")+`) AND n.owner_id=g.owner_id AND n.workspace_id=g.workspace_id
+			JOIN best b ON b.id=n.id WHERE n.deleted_at IS NULL) WHERE rn=1)
+		SELECT n.id, n.title, n.updated_at, top.rank, top.share_id, top.owner_name, `+noteSnippet("k.id", "$2", "$3")+`
+		FROM (SELECT * FROM top ORDER BY rank DESC LIMIT $4) top JOIN mindmax_notes n ON n.id=top.id JOIN mindmax_notes_search_keys k ON k.note_id=n.id`,
 		p.UserID, pq, wq, limit)
 	if err != nil {
 		return nil, err
 	}
+	return scanShared(rows)
+}
+
+func scanShared(rows *sql.Rows) ([]Result, error) {
 	defer rows.Close()
 	var out []Result
 	for rows.Next() {
 		var r Result
-		if err := rows.Scan(&r.NoteID, &r.Title, &r.UpdatedAt, &r.rank, &r.ShareID, &r.OwnerName, &r.Snippet); err != nil {
+		var at database.Time
+		if err := rows.Scan(&r.NoteID, &r.Title, &at, &r.rank, &r.ShareID, &r.OwnerName, &r.Snippet); err != nil {
 			return nil, err
 		}
+		r.UpdatedAt = at.Time
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -391,7 +427,7 @@ func (h *Handler) withMeaning(parent context.Context, p identity.Principal, q st
 		for _, hit := range hits {
 			ids = append(ids, hit.NoteID)
 		}
-		rows, err := h.Pool.Query(ctx, `SELECT n.id::text FROM public.mindmax_notes n WHERE n.id=ANY($1::uuid[]) AND n.owner_id=$2 AND n.workspace_id=$3 AND `+scope.condition(4)+` AND ($4::uuid IS NULL OR true)`, ids, p.UserID, p.WorkspaceID, scope.arg())
+		rows, err := h.Pool.Query(ctx, `SELECT n.id FROM mindmax_notes n WHERE n.id IN (SELECT value FROM json_each($1)) AND n.owner_id=$2 AND n.workspace_id=$3 AND `+scope.condition(4)+` AND ($4 IS NULL OR true)`, database.JSONList(ids), p.UserID, p.WorkspaceID, scope.arg())
 		if err != nil {
 			return keyword, MeaningStatus{"unavailable", "Meaning search could not reach the provider. Showing keyword results."}
 		}
@@ -449,13 +485,13 @@ func (h *Handler) withMeaning(parent context.Context, p identity.Principal, q st
 		}
 	}
 	if len(missing) > 0 {
-		rows, err := h.Pool.Query(ctx, `SELECT id::text,title,updated_at FROM public.mindmax_notes WHERE id=ANY($1::uuid[]) AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, missing, p.UserID, p.WorkspaceID)
+		rows, err := h.Pool.Query(ctx, `SELECT id,title,updated_at FROM mindmax_notes WHERE id IN (SELECT value FROM json_each($1)) AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, database.JSONList(missing), p.UserID, p.WorkspaceID)
 		if err == nil {
 			for rows.Next() {
 				var id, title string
-				var at time.Time
+				var at database.Time
 				if rows.Scan(&id, &title, &at) == nil {
-					byNote[id].res.Title, byNote[id].res.UpdatedAt = title, at
+					byNote[id].res.Title, byNote[id].res.UpdatedAt = title, at.Time
 				}
 			}
 			rows.Close()

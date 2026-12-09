@@ -11,8 +11,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
-	"github.com/jackc/pgx/v5"
 )
 
 // settingsRow is the stored configuration. The key stays ciphertext here.
@@ -72,9 +72,9 @@ func defaultSettings() settingsRow {
 
 func (h *Handler) loadSettings(ctx context.Context, workspace string) (settingsRow, error) {
 	s := defaultSettings()
-	err := h.pool.QueryRow(ctx, `SELECT base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask,audio_retention_days,speech_provider,sarvam_key_ciphertext,sarvam_model,sarvam_mode,consent_agents,text_provider,anthropic_key_ciphertext,anthropic_model FROM public.mindmax_meeting_settings WHERE workspace_id=$1`, workspace).
+	err := h.pool.QueryRow(ctx, `SELECT base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask,audio_retention_days,speech_provider,sarvam_key_ciphertext,sarvam_model,sarvam_mode,consent_agents,text_provider,anthropic_key_ciphertext,anthropic_model FROM mindmax_meeting_settings WHERE workspace_id=$1`, workspace).
 		Scan(&s.BaseURL, &s.KeyCiphertext, &s.TranscriptionModel, &s.SummaryModel, &s.Language, &s.ConsentAudio, &s.ConsentText, &s.EmbeddingModel, &s.ConsentEmbeddings, &s.BudgetAudioMinutes, &s.BudgetTextRequests, &s.BudgetEmbeddingChars, &s.ConsentAsk, &s.AudioRetentionDays, &s.SpeechProvider, &s.SarvamKeyCiphertext, &s.SarvamModel, &s.SarvamMode, &s.ConsentAgents, &s.TextProvider, &s.AnthropicKeyCiphertext, &s.AnthropicModel)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, database.ErrNoRows) {
 		return defaultSettings(), nil
 	}
 	return s, err
@@ -401,9 +401,9 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 			return
 		}
 	}
-	_, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_meeting_settings(workspace_id,base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,updated_by,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask,audio_retention_days,speech_provider,sarvam_key_ciphertext,sarvam_model,sarvam_mode,consent_agents,text_provider,anthropic_key_ciphertext,anthropic_model)
-		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24 WHERE EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$9 AND workspace_id=$1 AND role='owner')
-		ON CONFLICT(workspace_id) DO UPDATE SET base_url=$2,api_key_ciphertext=$3,transcription_model=$4,summary_model=$5,language=$6,consent_audio=$7,consent_text=$8,updated_by=$9,embedding_model=$10,consent_embeddings=$11,budget_audio_minutes=$12,budget_text_requests=$13,budget_embedding_chars=$14,consent_ask=$15,audio_retention_days=$16,speech_provider=$17,sarvam_key_ciphertext=$18,sarvam_model=$19,sarvam_mode=$20,consent_agents=$21,text_provider=$22,anthropic_key_ciphertext=$23,anthropic_model=$24,updated_at=CURRENT_TIMESTAMP`,
+	_, err = h.pool.Exec(r.Context(), `INSERT INTO mindmax_meeting_settings(workspace_id,base_url,api_key_ciphertext,transcription_model,summary_model,language,consent_audio,consent_text,updated_by,embedding_model,consent_embeddings,budget_audio_minutes,budget_text_requests,budget_embedding_chars,consent_ask,audio_retention_days,speech_provider,sarvam_key_ciphertext,sarvam_model,sarvam_mode,consent_agents,text_provider,anthropic_key_ciphertext,anthropic_model)
+		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24 WHERE EXISTS(SELECT 1 FROM mindmax_memberships WHERE user_id=$9 AND workspace_id=$1 AND role='owner')
+		ON CONFLICT(workspace_id) DO UPDATE SET base_url=$2,api_key_ciphertext=$3,transcription_model=$4,summary_model=$5,language=$6,consent_audio=$7,consent_text=$8,updated_by=$9,embedding_model=$10,consent_embeddings=$11,budget_audio_minutes=$12,budget_text_requests=$13,budget_embedding_chars=$14,consent_ask=$15,audio_retention_days=$16,speech_provider=$17,sarvam_key_ciphertext=$18,sarvam_model=$19,sarvam_mode=$20,consent_agents=$21,text_provider=$22,anthropic_key_ciphertext=$23,anthropic_model=$24,updated_at=mm_now()`,
 		p.WorkspaceID, base, cipher, tm, sm, lang, in.ConsentAudio, in.ConsentText, p.UserID, em, in.ConsentEmbeddings, in.BudgetAudioMinutes, in.BudgetTextRequests, in.BudgetEmbeddingChars, in.ConsentAsk, retention, speech, sarvamCipher, sarvamModel, sarvamMode, agents, textProvider, anthropicCipher, anthropicModel)
 	if err != nil {
 		fail(w, 503, "unavailable", "")
@@ -413,8 +413,8 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request, p identity
 	current.Language, current.ConsentAudio, current.ConsentText = lang, in.ConsentAudio, in.ConsentText
 	// Turning embeddings on, or changing the model, queues every live note of the workspace for (re)indexing.
 	if (in.ConsentEmbeddings && !current.ConsentEmbeddings) || (in.ConsentEmbeddings && em != current.EmbeddingModel) {
-		if _, err = h.pool.Exec(r.Context(), `INSERT INTO public.mindmax_embedding_queue(note_id,owner_id,workspace_id) SELECT id,owner_id,workspace_id FROM public.mindmax_notes WHERE workspace_id=$1 AND deleted_at IS NULL
-			ON CONFLICT(note_id) DO UPDATE SET not_before=clock_timestamp(),attempts=0,last_error=''`, p.WorkspaceID); err != nil {
+		if _, err = h.pool.Exec(r.Context(), `INSERT INTO mindmax_embedding_queue(note_id,owner_id,workspace_id) SELECT id,owner_id,workspace_id FROM mindmax_notes WHERE workspace_id=$1 AND deleted_at IS NULL
+			ON CONFLICT(note_id) DO UPDATE SET not_before=mm_now(),attempts=0,last_error=''`, p.WorkspaceID); err != nil {
 			fail(w, 503, "unavailable", "")
 			return
 		}

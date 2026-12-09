@@ -7,9 +7,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5"
 )
 
 // Errors from apply, discard and undo.
@@ -39,14 +39,21 @@ type undoEntry struct {
 	NewParent  *string         `json:"newParent,omitempty"`
 }
 
-const proposalColumns = `id::text,request,summary,operations,state,undo IS NOT NULL,created_at,expires_at,applied_at`
+const proposalColumns = `id,request,summary,operations,state,undo IS NOT NULL,created_at,expires_at,applied_at`
 
-func scanProposal(row pgx.Row) (Proposal, error) {
+func scanProposal(row interface{ Scan(...any) error }) (Proposal, error) {
 	var pr Proposal
 	var ops []byte
 	var hasUndo bool
-	if err := row.Scan(&pr.ID, &pr.Request, &pr.Summary, &ops, &pr.State, &hasUndo, &pr.CreatedAt, &pr.ExpiresAt, &pr.AppliedAt); err != nil {
+	var created, expires database.Time
+	var applied database.NullTime
+	if err := row.Scan(&pr.ID, &pr.Request, &pr.Summary, &ops, &pr.State, &hasUndo, &created, &expires, &applied); err != nil {
 		return pr, err
+	}
+	pr.CreatedAt, pr.ExpiresAt = created.Time, expires.Time
+	if applied.Valid {
+		t := applied.Time
+		pr.AppliedAt = &t
 	}
 	if err := json.Unmarshal(ops, &pr.Operations); err != nil {
 		return pr, err
@@ -66,7 +73,7 @@ func scanProposal(row pgx.Row) (Proposal, error) {
 
 // List returns the person's recent proposals, newest first.
 func (h *Handler) List(ctx context.Context, p identity.Principal, limit int) ([]Proposal, error) {
-	rows, err := h.Pool.Query(ctx, `SELECT `+proposalColumns+` FROM public.mindmax_agent_proposals WHERE owner_id=$1 AND workspace_id=$2 ORDER BY created_at DESC LIMIT $3`, p.UserID, p.WorkspaceID, limit)
+	rows, err := h.Pool.Query(ctx, `SELECT `+proposalColumns+` FROM mindmax_agent_proposals WHERE owner_id=$1 AND workspace_id=$2 ORDER BY created_at DESC LIMIT $3`, p.UserID, p.WorkspaceID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -84,16 +91,16 @@ func (h *Handler) List(ctx context.Context, p identity.Principal, limit int) ([]
 
 // Get returns one of the person's proposals.
 func (h *Handler) Get(ctx context.Context, p identity.Principal, id string) (Proposal, error) {
-	pr, err := scanProposal(h.Pool.QueryRow(ctx, `SELECT `+proposalColumns+` FROM public.mindmax_agent_proposals WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID))
-	if errors.Is(err, pgx.ErrNoRows) {
+	pr, err := scanProposal(h.Pool.QueryRow(ctx, `SELECT `+proposalColumns+` FROM mindmax_agent_proposals WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID))
+	if errors.Is(err, database.ErrNoRows) {
 		return pr, ErrNotFound
 	}
 	return pr, err
 }
 
-func (h *Handler) lockProposal(ctx context.Context, tx pgx.Tx, p identity.Principal, id string) (Proposal, error) {
-	pr, err := scanProposal(tx.QueryRow(ctx, `SELECT `+proposalColumns+` FROM public.mindmax_agent_proposals WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 FOR UPDATE`, id, p.UserID, p.WorkspaceID))
-	if errors.Is(err, pgx.ErrNoRows) {
+func (h *Handler) lockProposal(ctx context.Context, tx *database.Tx, p identity.Principal, id string) (Proposal, error) {
+	pr, err := scanProposal(tx.QueryRow(ctx, `SELECT `+proposalColumns+` FROM mindmax_agent_proposals WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID))
+	if errors.Is(err, database.ErrNoRows) {
 		return pr, ErrNotFound
 	}
 	return pr, err
@@ -107,7 +114,7 @@ func (h *Handler) Apply(ctx context.Context, p identity.Principal, id string, de
 	if err != nil {
 		return Proposal{}, err
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	pr, err := h.lockProposal(ctx, tx, p, id)
 	if err != nil {
 		return pr, err
@@ -152,16 +159,16 @@ func (h *Handler) Apply(ctx context.Context, p identity.Principal, id string, de
 	}
 	ops, _ := json.Marshal(pr.Operations)
 	undoRaw, _ := json.Marshal(undo)
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_agent_proposals SET state='applied',operations=$2,undo=$3,applied_at=clock_timestamp() WHERE id=$1`, id, ops, undoRaw); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_agent_proposals SET state='applied',operations=$2,undo=$3,applied_at=mm_now() WHERE id=$1`, id, string(ops), string(undoRaw)); err != nil {
 		return pr, err
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = tx.Commit(); err != nil {
 		return pr, err
 	}
 	return h.Get(ctx, p, id)
 }
 
-func applyOne(ctx context.Context, tx pgx.Tx, p identity.Principal, op *Operation) (undoEntry, error) {
+func applyOne(ctx context.Context, tx *database.Tx, p identity.Principal, op *Operation) (undoEntry, error) {
 	entry := undoEntry{OpID: op.ID, Kind: op.Kind, NoteID: op.NoteID}
 	switch op.Kind {
 	case "create":
@@ -184,8 +191,8 @@ func applyOne(ctx context.Context, tx pgx.Tx, p identity.Principal, op *Operatio
 	case "edit":
 		var title string
 		var content json.RawMessage
-		err := tx.QueryRow(ctx, `SELECT title,content FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, op.NoteID, p.UserID, p.WorkspaceID).Scan(&title, &content)
-		if errors.Is(err, pgx.ErrNoRows) {
+		err := tx.QueryRow(ctx, `SELECT title,content FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, op.NoteID, p.UserID, p.WorkspaceID).Scan(&title, (*[]byte)(&content))
+		if errors.Is(err, database.ErrNoRows) {
 			return entry, errStaleSentinel
 		}
 		if err != nil {
@@ -216,12 +223,12 @@ func applyOne(ctx context.Context, tx pgx.Tx, p identity.Principal, op *Operatio
 
 // Discard rejects a pending proposal.
 func (h *Handler) Discard(ctx context.Context, p identity.Principal, id string) (Proposal, error) {
-	tag, err := h.Pool.Exec(ctx, `UPDATE public.mindmax_agent_proposals SET state='discarded' WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND state='pending'`, id, p.UserID, p.WorkspaceID)
+	tag, err := h.Pool.Exec(ctx, `UPDATE mindmax_agent_proposals SET state='discarded' WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND state='pending'`, id, p.UserID, p.WorkspaceID)
 	if err != nil {
 		return Proposal{}, err
 	}
 	pr, err := h.Get(ctx, p, id)
-	if err == nil && tag.RowsAffected() == 0 && pr.State != "discarded" {
+	if err == nil && func() bool { n, _ := tag.RowsAffected(); return n == 0 }() && pr.State != "discarded" {
 		return pr, ErrNotPending
 	}
 	return pr, err
@@ -234,7 +241,7 @@ func (h *Handler) Undo(ctx context.Context, p identity.Principal, id string) (Pr
 	if err != nil {
 		return Proposal{}, err
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
 	pr, err := h.lockProposal(ctx, tx, p, id)
 	if err != nil {
 		return pr, err
@@ -247,7 +254,7 @@ func (h *Handler) Undo(ctx context.Context, p identity.Principal, id string) (Pr
 	}
 	var undo []undoEntry
 	var raw []byte
-	if err = tx.QueryRow(ctx, `SELECT undo FROM public.mindmax_agent_proposals WHERE id=$1`, id).Scan(&raw); err != nil || json.Unmarshal(raw, &undo) != nil {
+	if err = tx.QueryRow(ctx, `SELECT undo FROM mindmax_agent_proposals WHERE id=$1`, id).Scan(&raw); err != nil || json.Unmarshal(raw, &undo) != nil {
 		return pr, ErrCannotUndo
 	}
 	stale := &StaleError{}
@@ -261,11 +268,11 @@ func (h *Handler) Undo(ctx context.Context, p identity.Principal, id string) (Pr
 		switch e.Kind {
 		case "create":
 			var revision int64
-			err = tx.QueryRow(ctx, `SELECT revision FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL FOR UPDATE`, e.NoteID, p.UserID, p.WorkspaceID).Scan(&revision)
+			err = tx.QueryRow(ctx, `SELECT revision FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, e.NoteID, p.UserID, p.WorkspaceID).Scan(&revision)
 			if err == nil && revision == e.Revision {
 				hash := sha256.Sum256([]byte("agent-undo\x00" + id + "\x00" + e.NoteID))
 				_, _, err = notes.Trash(ctx, tx, p.UserID, p.WorkspaceID, e.NoteID, notes.NewID(), hash[:])
-			} else if err == nil || errors.Is(err, pgx.ErrNoRows) {
+			} else if err == nil || errors.Is(err, database.ErrNoRows) {
 				err = errStaleSentinel
 			}
 		case "edit":
@@ -291,10 +298,10 @@ func (h *Handler) Undo(ctx context.Context, p identity.Principal, id string) (Pr
 	if len(stale.OperationIDs) > 0 {
 		return pr, stale
 	}
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_agent_proposals SET state='undone' WHERE id=$1`, id); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_agent_proposals SET state='undone' WHERE id=$1`, id); err != nil {
 		return pr, err
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = tx.Commit(); err != nil {
 		return pr, err
 	}
 	return h.Get(ctx, p, id)

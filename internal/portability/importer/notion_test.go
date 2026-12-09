@@ -41,13 +41,13 @@ func TestNotionImportIntegration(t *testing.T) {
 		t.Fatalf("report %+v", rep)
 	}
 	var kind string
-	_ = pool.QueryRow(ctx, `SELECT kind FROM public.mindmax_imports WHERE id='55555555-5555-4555-8555-555555555555'`).Scan(&kind)
+	_ = pool.QueryRow(ctx, `SELECT kind FROM mindmax_imports WHERE id='55555555-5555-4555-8555-555555555555'`).Scan(&kind)
 	if kind != "notion" {
 		t.Fatalf("kind %q", kind)
 	}
 	title := func(id string) (string, string, string) {
 		var tt, parent, content string
-		if err := pool.QueryRow(ctx, `SELECT n.title, coalesce(p.title,''), n.content::text FROM public.mindmax_notes n LEFT JOIN public.mindmax_notes p ON p.id=n.parent_id WHERE n.id=$1`, id).Scan(&tt, &parent, &content); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT n.title, coalesce(p.title,''), n.content FROM mindmax_notes n LEFT JOIN mindmax_notes p ON p.id=n.parent_id WHERE n.id=$1`, id).Scan(&tt, &parent, &content); err != nil {
 			t.Fatal(err)
 		}
 		return tt, parent, content
@@ -67,7 +67,7 @@ func TestNotionImportIntegration(t *testing.T) {
 		t.Fatalf("the database must become a table: %s", tasksDoc)
 	}
 	var attached int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_attachments WHERE note_id IN ($1,$2)`, rep.SourceMap[home], rep.SourceMap[tasks]).Scan(&attached)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_attachments WHERE note_id IN ($1,$2)`, rep.SourceMap[home], rep.SourceMap[tasks]).Scan(&attached)
 	if attached != 2 {
 		t.Fatalf("the image and the database CSV must be attached: %d", attached)
 	}
@@ -81,7 +81,7 @@ func TestNotionImportIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var live int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE owner_id='user0' AND deleted_at IS NULL AND title IN ('Home','Plan','Tasks','Ship')`).Scan(&live)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_notes WHERE owner_id='user0' AND deleted_at IS NULL AND title IN ('Home','Plan','Tasks','Ship')`).Scan(&live)
 	if live != 4 {
 		t.Fatalf("rollback must trash only the second copy: %d live", live)
 	}

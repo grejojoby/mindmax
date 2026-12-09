@@ -5,9 +5,9 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5"
 )
 
 // save handles POST /api/v1/shared/{share}/notes/{note}: a person with an edit share saves a shared note's title and
@@ -35,9 +35,9 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 		fail(w, 503, "unavailable", "Saving is unavailable. Try again.")
 		return
 	}
-	defer tx.Rollback(ctx)
-	s, err := scanShare(tx.QueryRow(ctx, `SELECT `+shareColumns+liveShare+` AND s.id=$1 AND s.recipient_id=$2 FOR SHARE OF s`, shareID, p.UserID))
-	if errors.Is(err, pgx.ErrNoRows) {
+	defer tx.Rollback()
+	s, err := scanShare(tx.QueryRow(ctx, `SELECT `+shareColumns+liveShare+` AND s.id=$1 AND s.recipient_id=$2`, shareID, p.UserID))
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "This note is no longer shared with you.")
 		return
 	}
@@ -73,7 +73,7 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 		reply(w, 409, map[string]any{"error": "This note changed while you were editing.", "code": "conflict", "note": n})
 		return
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := tx.Commit(); err != nil {
 		fail(w, 503, "unavailable", "Saving is unavailable. Try again.")
 		return
 	}

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -32,13 +33,13 @@ import (
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/navigation"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/grejojoby/mindmax/internal/projects"
 	"github.com/grejojoby/mindmax/internal/portability/export"
 	"github.com/grejojoby/mindmax/internal/portability/importer"
+	"github.com/grejojoby/mindmax/internal/projects"
+	"github.com/grejojoby/mindmax/internal/recovery"
 	"github.com/grejojoby/mindmax/internal/search"
 	"github.com/grejojoby/mindmax/internal/semantic"
 	"github.com/grejojoby/mindmax/internal/sharing"
-	"github.com/grejojoby/mindmax/internal/recovery"
 	"github.com/grejojoby/mindmax/internal/syncfeed"
 	"github.com/grejojoby/mindmax/internal/tasks"
 	"github.com/grejojoby/mindmax/web"
@@ -52,7 +53,7 @@ func main() {
 
 func run(ctx context.Context, args []string, getenv func(string) string, output io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | files-gc | sync-compact | healthcheck | reset-password -email ADDRESS\nHealthcheck probes readiness on fixed port 9766. Set MINDMAX_DATABASE_URL explicitly. Migrations run only with migrate.")
+		fmt.Fprintln(output, "Usage: mindmax serve [-listen host:port] | migrate | files-gc | sync-compact | healthcheck | reset-password -email ADDRESS\nHealthcheck probes readiness on fixed port 9766. Data lives in MINDMAX_DATA_DIR (database: mindmax.db, or MINDMAX_DATABASE_PATH). Migrations run only with migrate.")
 		return 0
 	}
 	command := args[0]
@@ -101,9 +102,18 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		fmt.Fprintln(output, "Invalid command options. Use mindmax --help.")
 		return 2
 	}
-	store, err := database.Open(ctx, getenv("MINDMAX_DATABASE_URL"))
+	dataDir := getenv("MINDMAX_DATA_DIR")
+	if dataDir == "" {
+		dataDir = "./data"
+	}
+	// One SQLite file (decision 0012). MINDMAX_DATABASE_PATH overrides the default inside the data folder.
+	dbPath := getenv("MINDMAX_DATABASE_PATH")
+	if dbPath == "" {
+		dbPath = filepath.Join(dataDir, "mindmax.db")
+	}
+	store, err := database.Open(ctx, dbPath)
 	if err != nil {
-		fmt.Fprintln(output, "Database configuration is invalid. Check MINDMAX_DATABASE_URL.")
+		fmt.Fprintln(output, "The database could not be opened. Check MINDMAX_DATA_DIR (or MINDMAX_DATABASE_PATH) permissions and available space.")
 		return 1
 	}
 	defer store.Close()
@@ -128,12 +138,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		// transaction, so stopping it (Ctrl-C, docker stop) rolls everything back.
 		fmt.Fprintln(output, "Applying database migrations. A large database can take several minutes; stopping changes nothing.")
 		if err := store.Migrate(ctx); err != nil {
-			if database.NeedsVectorExtension(err) {
-				fmt.Fprintln(output, "Database migration stopped: meaning search needs the PostgreSQL extension pgvector, which this database role cannot create. As the database admin, run once in the Mindmax database: CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public; then run migrate again. Nothing was changed.")
-				return 1
-			}
 			if database.LockBusy(err) {
-				fmt.Fprintln(output, "Database migration stopped: another connection held the tables for more than 30 seconds. Stop the Mindmax server, then run migrate again. Nothing was changed.")
+				fmt.Fprintln(output, "Database migration stopped: another process held the database for more than 30 seconds. Stop the Mindmax server, then run migrate again. Nothing was changed.")
 				return 1
 			}
 			fmt.Fprintln(output, "Database migration failed. Check connectivity, permissions, and schema compatibility.")
@@ -150,7 +156,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		}
 		resetCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		password, err := identity.ResetPassword(resetCtx, store.IdentityPool(), email)
+		password, err := identity.ResetPassword(resetCtx, store, email)
 		if errors.Is(err, identity.ErrNoAccount) {
 			fmt.Fprintln(output, "No account uses that email address.")
 			return 1
@@ -165,22 +171,18 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	if command == "sync-compact" {
 		compactCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
-		removed, err := syncfeed.Compact(compactCtx, store.IdentityPool())
+		removed, err := syncfeed.Compact(compactCtx, store)
 		if err != nil {
 			fmt.Fprintln(output, "Change feed compaction did not finish. Check database availability; retry safely.")
 			return 1
 		}
-		expired, err := syncfeed.ExpirePurgeMarkers(compactCtx, store.IdentityPool(), syncfeed.PurgeMarkerRetention)
+		expired, err := syncfeed.ExpirePurgeMarkers(compactCtx, store, syncfeed.PurgeMarkerRetention)
 		if err != nil {
 			fmt.Fprintln(output, "Change feed compaction removed superseded events, but expiring old purge markers did not finish. Retry safely.")
 			return 1
 		}
 		fmt.Fprintf(output, "Change feed compaction complete: %d superseded events removed, %d expired purge markers removed.\n", removed, expired)
 		return 0
-	}
-	dataDir := getenv("MINDMAX_DATA_DIR")
-	if dataDir == "" {
-		dataDir = "./data"
 	}
 	files, err := attachments.Open(dataDir)
 	if err != nil {
@@ -191,7 +193,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	if command == "files-gc" {
 		gcCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		counts, err := attachments.CollectGarbage(gcCtx, store.IdentityPool(), files)
+		counts, err := attachments.CollectGarbage(gcCtx, store, files)
 		if err != nil {
 			fmt.Fprintln(output, "Attachment maintenance did not finish. Check database and storage availability; retry safely.")
 			return 1
@@ -199,23 +201,23 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		fmt.Fprintf(output, "Attachment maintenance complete: %d files scanned, %d unreferenced files removed.\n", counts.Scanned, counts.Removed)
 		return 0
 	}
-	api, err := identity.New(store.IdentityPool(), getenv("MINDMAX_PUBLIC_URL"))
+	api, err := identity.New(store, getenv("MINDMAX_PUBLIC_URL"))
 	if err != nil {
 		fmt.Fprintln(output, "Invalid MINDMAX_PUBLIC_URL. Use an HTTPS origin, or HTTP on loopback for development.")
 		return 1
 	}
 	apiRoutes := http.NewServeMux()
-	apiRoutes.Handle("/api/v1/sync/changes", api.RequireSession(syncfeed.New(store.IdentityPool())))
-	apiRoutes.Handle("/api/v1/sync/state/", api.RequireSession(http.HandlerFunc(syncfeed.New(store.IdentityPool()).State)))
-	apiRoutes.Handle("/api/v1/notes", api.RequireSession(notes.New(store.IdentityPool())))
-	apiRoutes.Handle("/api/v1/notes/", api.RequireSession(notes.New(store.IdentityPool())))
-	taskRoutes := api.RequireSession(tasks.New(store.IdentityPool()))
+	apiRoutes.Handle("/api/v1/sync/changes", api.RequireSession(syncfeed.New(store)))
+	apiRoutes.Handle("/api/v1/sync/state/", api.RequireSession(http.HandlerFunc(syncfeed.New(store).State)))
+	apiRoutes.Handle("/api/v1/notes", api.RequireSession(notes.New(store)))
+	apiRoutes.Handle("/api/v1/notes/", api.RequireSession(notes.New(store)))
+	taskRoutes := api.RequireSession(tasks.New(store))
 	apiRoutes.Handle("/api/v1/tasks", taskRoutes)
 	apiRoutes.Handle("/api/v1/tasks/", taskRoutes)
-	apiRoutes.Handle("/api/v1/decisions", api.RequireSession(decisions.New(store.IdentityPool())))
-	apiRoutes.Handle("/api/v1/navigation", api.RequireSession(navigation.New(store.IdentityPool())))
-	apiRoutes.Handle("/api/v1/navigation/", api.RequireSession(navigation.New(store.IdentityPool())))
-	fileHandler := attachments.New(store.IdentityPool(), files)
+	apiRoutes.Handle("/api/v1/decisions", api.RequireSession(decisions.New(store)))
+	apiRoutes.Handle("/api/v1/navigation", api.RequireSession(navigation.New(store)))
+	apiRoutes.Handle("/api/v1/navigation/", api.RequireSession(navigation.New(store)))
+	fileHandler := attachments.New(store, files)
 	apiRoutes.Handle("/api/v1/attachments", api.RequireSession(fileHandler))
 	apiRoutes.Handle("/api/v1/attachments/", api.RequireFileSession(fileHandler))
 	sealer, err := meetings.NewSealer(getenv("MINDMAX_SECRET_KEY"))
@@ -230,31 +232,31 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	}
 	defer meetingStore.Close()
 	// Permanent deletion removes file and meeting audio bytes right after its commit (R1.1).
-	recoveryHandler := api.RequireSession(recovery.New(store.IdentityPool()).WithStores(files, meetingStore))
+	recoveryHandler := api.RequireSession(recovery.New(store).WithStores(files, meetingStore))
 	apiRoutes.Handle("/api/v1/recovery", recoveryHandler)
 	apiRoutes.Handle("/api/v1/recovery/", recoveryHandler)
-	meetingHandler := meetings.New(store.IdentityPool(), meetingStore, sealer, meetings.NewFFmpeg())
+	meetingHandler := meetings.New(store, meetingStore, sealer, meetings.NewFFmpeg())
 	meetingRoutes := meetingHandler.Routes(api.RequireSession, api.RequireFileSession)
 	apiRoutes.Handle("/api/v1/meetings", meetingRoutes)
 	apiRoutes.Handle("/api/v1/meetings/", meetingRoutes)
-	exporter := &export.Exporter{Pool: store.IdentityPool(), Blob: func(key string) (io.ReadCloser, error) { return fileHandler.OpenBlob(key) }}
+	exporter := &export.Exporter{Pool: store, Blob: func(key string) (io.ReadCloser, error) { return fileHandler.OpenBlob(key) }}
 	exportRoutes := api.RequireFileSession(&export.Handler{Exporter: exporter})
 	apiRoutes.Handle("/api/v1/exports/markdown", exportRoutes)
 	apiRoutes.Handle("/api/v1/exports/native", exportRoutes)
-	apiRoutes.Handle("/api/v1/ask", api.RequireSession(&answers.Handler{Pool: store.IdentityPool(), Config: meetingHandler.AskConfig, Chat: meetingHandler.Chat}))
-	retriever := &semantic.Retriever{Pool: store.IdentityPool(), Config: meetingHandler.EmbeddingConfig, Embed: meetingHandler.Embed}
-	searchHandler := &search.Handler{Pool: store.IdentityPool(), Meaning: retriever.Search}
+	apiRoutes.Handle("/api/v1/ask", api.RequireSession(&answers.Handler{Pool: store, Config: meetingHandler.AskConfig, Chat: meetingHandler.Chat}))
+	retriever := &semantic.Retriever{Pool: store, Config: meetingHandler.EmbeddingConfig, Embed: meetingHandler.Embed}
+	searchHandler := &search.Handler{Pool: store, Meaning: retriever.Search}
 	apiRoutes.Handle("/api/v1/search", api.RequireSession(searchHandler))
-	agentHandler := &agents.Handler{Pool: store.IdentityPool(), Config: meetingHandler.AgentConfig, Chat: meetingHandler.AgentChat, Search: searchHandler.Search, Background: ctx}
+	agentHandler := &agents.Handler{Pool: store, Config: meetingHandler.AgentConfig, Chat: meetingHandler.AgentChat, Search: searchHandler.Search, Background: ctx}
 	apiRoutes.Handle("/api/v1/agents/", agentHandler.Routes(api.RequireSession))
-	projectRoutes := (&projects.Handler{Pool: store.IdentityPool()}).Routes(api.RequireSession)
+	projectRoutes := (&projects.Handler{Pool: store}).Routes(api.RequireSession)
 	apiRoutes.Handle("/api/v1/projects", projectRoutes)
 	apiRoutes.Handle("/api/v1/projects/", projectRoutes)
 	// Runs left running by a stopped server are marked interrupted (best effort: the database may not be migrated yet).
 	startedAt := time.Now()
 	go func() { _ = agentHandler.Recover(ctx, startedAt) }()
 	defer agentHandler.Wait()
-	shares := &sharing.Handler{Pool: store.IdentityPool(), Blob: fileHandler.OpenBlob}
+	shares := &sharing.Handler{Pool: store, Blob: fileHandler.OpenBlob}
 	shareRoutes := api.RequireSession(shares)
 	apiRoutes.Handle("/api/v1/shares", shareRoutes)
 	apiRoutes.Handle("/api/v1/shares/", shareRoutes)
@@ -266,11 +268,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	if sealer != nil {
 		gitSealer = sealer
 	}
-	gitSync := &gitsync.Service{Pool: store.IdentityPool(), Exporter: exporter, Sealer: gitSealer, Dir: dataDir}
+	gitSync := &gitsync.Service{Pool: store, Exporter: exporter, Sealer: gitSealer, Dir: dataDir}
 	gitRoutes := api.RequireSession(gitSync)
 	apiRoutes.Handle("/api/v1/gitsync", gitRoutes)
 	apiRoutes.Handle("/api/v1/gitsync/", gitRoutes)
-	importHandler, err := importer.NewHandler(&importer.Importer{Pool: store.IdentityPool(), Attachments: fileHandler}, dataDir)
+	importHandler, err := importer.NewHandler(&importer.Importer{Pool: store, Attachments: fileHandler}, dataDir)
 	if err != nil {
 		fmt.Fprintln(output, "Import storage is unavailable. Check MINDMAX_DATA_DIR permissions and available space.")
 		return 1
@@ -287,20 +289,33 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	go func() { defer close(lifecycleDone); meetingHandler.RunLifecycle(workerCtx) }()
 	// Unreferenced attachment files (a crash between a purge's commit and its file removal) are removed daily.
 	filesGCDone := make(chan struct{})
-	go func() { defer close(filesGCDone); attachments.RunGarbageCollection(workerCtx, store.IdentityPool(), files, 24*time.Hour) }()
+	go func() {
+		defer close(filesGCDone)
+		attachments.RunGarbageCollection(workerCtx, store, files, 24*time.Hour)
+	}()
 	compactDone := make(chan struct{})
-	go func() { defer close(compactDone); syncfeed.RunCompaction(workerCtx, store.IdentityPool(), 6*time.Hour) }()
-	indexer := &semantic.Indexer{Pool: store.IdentityPool(), Config: meetingHandler.EmbeddingConfig, Embed: meetingHandler.Embed}
+	go func() { defer close(compactDone); syncfeed.RunCompaction(workerCtx, store, 6*time.Hour) }()
+	indexer := &semantic.Indexer{Pool: store, Config: meetingHandler.EmbeddingConfig, Embed: meetingHandler.Embed}
 	indexDone := make(chan struct{})
 	go func() { defer close(indexDone); indexer.Run(workerCtx) }()
 	gitDone := make(chan struct{})
 	go func() { defer close(gitDone); gitSync.Run(workerCtx) }()
 	// Text inside files for keyword search (L5): extracted here, never by an AI provider.
 	fileBudget, _ := strconv.ParseInt(getenv("MINDMAX_FILE_TEXT_BUDGET"), 10, 64)
-	fileText := &filetext.Indexer{Pool: store.IdentityPool(), Open: fileHandler.OpenBlob, Extract: filetext.FindTools(getenv("MINDMAX_OCR_LANGUAGES")), Budget: fileBudget}
+	fileText := &filetext.Indexer{Pool: store, Open: fileHandler.OpenBlob, Extract: filetext.FindTools(getenv("MINDMAX_OCR_LANGUAGES")), Budget: fileBudget}
 	fileTextDone := make(chan struct{})
 	go func() { defer close(fileTextDone); fileText.Run(workerCtx, time.Minute) }()
-	defer func() { stopWorker(); <-workerDone; <-lifecycleDone; <-compactDone; <-filesGCDone; <-importDone; <-gitDone; <-indexDone; <-fileTextDone }()
+	defer func() {
+		stopWorker()
+		<-workerDone
+		<-lifecycleDone
+		<-compactDone
+		<-filesGCDone
+		<-importDone
+		<-gitDone
+		<-indexDone
+		<-fileTextDone
+	}()
 	apiRoutes.Handle("/api/v1/password", api)
 	apiRoutes.Handle("/api/v1/people", api)
 	apiRoutes.Handle("/api/v1/people/", api)

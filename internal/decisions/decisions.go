@@ -14,9 +14,9 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -28,9 +28,9 @@ var kinds = []string{"decision", "conditional", "rejected", "proposal", "open"}
 
 func validKind(k string) bool { return slices.Contains(kinds, k) }
 
-type Handler struct{ pool *pgxpool.Pool }
+type Handler struct{ db *database.DB }
 
-func New(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
+func New(db *database.DB) *Handler { return &Handler{db: db} }
 
 // Source says where a decision lives: a note, or a meeting (then noteId is the minutes note, or the host note).
 type Source struct {
@@ -317,7 +317,7 @@ func projectCond(col, project string, args *[]any) string {
 		return col + " IS NULL"
 	}
 	*args = append(*args, strings.ToLower(project))
-	return fmt.Sprintf("%s IN (SELECT public.mindmax_project_branch($%d::uuid))", col, len(*args))
+	return fmt.Sprintf("%s IN (WITH RECURSIVE branch(id, depth) AS (SELECT $%d, 0 UNION ALL SELECT p.id, b.depth + 1 FROM mindmax_projects p JOIN branch b ON p.parent_id = b.id WHERE b.depth < 16) SELECT id FROM branch)", col, len(*args))
 }
 
 func parseFilter(r *http.Request) (f filter, project string, ok bool) {
@@ -363,15 +363,15 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 	reply(w, 200, map[string]any{"decisions": rows, "truncated": truncated})
 }
 
-const member = `EXISTS(SELECT 1 FROM public.mindmax_memberships s WHERE s.user_id=$1 AND s.workspace_id=$2)`
+const member = `EXISTS(SELECT 1 FROM mindmax_memberships s WHERE s.user_id=$1 AND s.workspace_id=$2)`
 
 func (h *Handler) load(ctx context.Context, p identity.Principal, project string) ([]Decision, []meeting, error) {
 	args := []any{p.UserID, p.WorkspaceID}
 	cond := projectCond("n.project_id", project, &args)
-	rows, err := h.pool.Query(ctx, `SELECT n.id::text,n.title,
-		COALESCE((SELECT min(v.updated_at) FROM public.mindmax_note_versions v WHERE v.owner_id=n.owner_id AND v.workspace_id=n.workspace_id AND v.note_id=n.id), n.updated_at),
+	rows, err := h.db.Query(ctx, `SELECT n.id,n.title,
+		COALESCE((SELECT min(v.updated_at) FROM mindmax_note_versions v WHERE v.owner_id=n.owner_id AND v.workspace_id=n.workspace_id AND v.note_id=n.id), n.updated_at),
 		n.content
-		FROM public.mindmax_notes n WHERE n.deleted_at IS NULL AND n.owner_id=$1 AND n.workspace_id=$2 AND n.content::text LIKE '%"decision"%' AND `+notes.OutsideTemplates("n.id")+` AND `+member+` AND `+cond+`
+		FROM mindmax_notes n WHERE n.deleted_at IS NULL AND n.owner_id=$1 AND n.workspace_id=$2 AND n.content LIKE '%"decision"%' AND `+notes.OutsideTemplates("n.id")+` AND `+member+` AND `+cond+`
 		ORDER BY n.updated_at DESC, n.id`, args...)
 	if err != nil {
 		return nil, nil, err
@@ -379,7 +379,7 @@ func (h *Handler) load(ctx context.Context, p identity.Principal, project string
 	var hand []Decision
 	for rows.Next() {
 		var id, title string
-		var created time.Time
+		var created database.Time
 		var raw []byte
 		if err := rows.Scan(&id, &title, &created, &raw); err != nil {
 			rows.Close()
@@ -389,7 +389,7 @@ func (h *Handler) load(ctx context.Context, p identity.Principal, project string
 		if json.Unmarshal(raw, &doc) != nil {
 			continue
 		}
-		hand = append(hand, blockRows(id, title, created, doc)...)
+		hand = append(hand, blockRows(id, title, created.Time, doc)...)
 	}
 	rows.Close()
 	if rows.Err() != nil {
@@ -399,11 +399,11 @@ func (h *Handler) load(ctx context.Context, p identity.Principal, project string
 	// A meeting follows its host note: one whose host note is in the trash is left out and returns with it.
 	args = []any{p.UserID, p.WorkspaceID}
 	cond = projectCond("COALESCE(hn.project_id, mn.project_id)", project, &args)
-	mrows, err := h.pool.Query(ctx, `SELECT m.id::text,m.title,m.timezone,m.created_at,m.minutes,COALESCE(m.note_id::text,''),COALESCE(mn.id::text,''),
-		COALESCE(mn.id::text,hn.id::text),COALESCE(mn.title,hn.title)
-		FROM public.mindmax_meetings m
-		LEFT JOIN public.mindmax_notes hn ON hn.id=m.note_id AND hn.owner_id=m.owner_id AND hn.workspace_id=m.workspace_id
-		LEFT JOIN public.mindmax_notes mn ON mn.id=m.minutes_note_id AND mn.owner_id=m.owner_id AND mn.workspace_id=m.workspace_id AND mn.deleted_at IS NULL
+	mrows, err := h.db.Query(ctx, `SELECT m.id,m.title,m.timezone,m.created_at,m.minutes,COALESCE(m.note_id,''),COALESCE(mn.id,''),
+		COALESCE(mn.id,hn.id),COALESCE(mn.title,hn.title)
+		FROM mindmax_meetings m
+		LEFT JOIN mindmax_notes hn ON hn.id=m.note_id AND hn.owner_id=m.owner_id AND hn.workspace_id=m.workspace_id
+		LEFT JOIN mindmax_notes mn ON mn.id=m.minutes_note_id AND mn.owner_id=m.owner_id AND mn.workspace_id=m.workspace_id AND mn.deleted_at IS NULL
 		WHERE m.owner_id=$1 AND m.workspace_id=$2 AND m.minutes IS NOT NULL AND `+member+`
 		AND (m.note_id IS NULL OR hn.deleted_at IS NULL) AND (mn.id IS NOT NULL OR hn.id IS NOT NULL) AND `+notes.OutsideTemplates("COALESCE(mn.id,hn.id)")+` AND `+cond+`
 		ORDER BY m.created_at DESC, m.id`, args...)
@@ -415,9 +415,11 @@ func (h *Handler) load(ctx context.Context, p identity.Principal, project string
 	for mrows.Next() {
 		var m meeting
 		var raw []byte
-		if err := mrows.Scan(&m.ID, &m.Title, &m.Timezone, &m.Created, &raw, &m.HostNote, &m.MinutesNote, &m.NoteID, &m.NoteTitle); err != nil {
+		var created database.Time
+		if err := mrows.Scan(&m.ID, &m.Title, &m.Timezone, &created, &raw, &m.HostNote, &m.MinutesNote, &m.NoteID, &m.NoteTitle); err != nil {
 			return nil, nil, err
 		}
+		m.Created = created.Time
 		var minutes struct {
 			Conclusions []conclusion `json:"conclusions"`
 		}

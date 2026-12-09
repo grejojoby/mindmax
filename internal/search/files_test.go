@@ -42,12 +42,12 @@ func TestFileTextSearchIntegration(t *testing.T) {
 	files := attachments.New(pool, store)
 	note := func(title string) string {
 		tx, _ := pool.Begin(ctx)
-		defer tx.Rollback(ctx)
+		defer tx.Rollback()
 		id, _, err := notes.CreateChild(ctx, tx, "user0", "workspace0", "", title, []byte(`{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"`+notes.NewID()+`"}}]}`))
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = tx.Commit(ctx)
+		_ = tx.Commit()
 		return id
 	}
 	plan, lease, trashed := note("Plan"), note("Office"), note("Old")
@@ -64,7 +64,7 @@ func TestFileTextSearchIntegration(t *testing.T) {
 	if n, err := x.RunOnce(ctx, 10); err != nil || n != 3 {
 		t.Fatalf("indexed %d %v", n, err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=CURRENT_TIMESTAMP WHERE id=$1`, trashed); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, trashed); err != nil {
 		t.Fatal(err)
 	}
 	find := func(p identity.Principal, q string) []Result {
@@ -93,7 +93,7 @@ func TestFileTextSearchIntegration(t *testing.T) {
 		t.Fatalf("a project scope applies to file matches: %+v %v", r, err)
 	}
 	// Deleting the file deletes its text; a budget stops indexing more.
-	if _, err := pool.Exec(ctx, `DELETE FROM public.mindmax_attachments WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM mindmax_attachments WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'`); err != nil {
 		t.Fatal(err)
 	}
 	if r := find(p0, "designers"); len(r) != 0 {
@@ -105,7 +105,7 @@ func TestFileTextSearchIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var status string
-	if err := pool.QueryRow(ctx, `SELECT status FROM public.mindmax_attachment_text WHERE attachment_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd'`).Scan(&status); err != nil || status != "over_budget" {
+	if err := pool.QueryRow(ctx, `SELECT status FROM mindmax_attachment_text WHERE attachment_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd'`).Scan(&status); err != nil || status != "over_budget" {
 		t.Fatalf("over the budget: %q %v", status, err)
 	}
 	if n, _ := x.RunOnce(ctx, 10); n != 0 {

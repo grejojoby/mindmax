@@ -2,15 +2,14 @@ package sharing
 
 import (
 	"context"
+	"database/sql"
 	"sort"
-
-	"github.com/jackc/pgx/v5"
 )
 
 // Querier is a pool or a transaction.
 type Querier interface {
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Query(ctx context.Context, sql string, args ...any) (*sql.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) *sql.Row
 }
 
 // MoveAccessChange lists who would stop (lost) or start (gained) seeing a note and its sub-notes if it moved under
@@ -25,11 +24,11 @@ func MoveAccessChange(ctx context.Context, q Querier, owner, workspace, id strin
 			return out, nil
 		}
 		rows, err := q.Query(ctx, `WITH RECURSIVE up(id,parent_id,depth) AS (
-				SELECT id,parent_id,0 FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
-				UNION ALL SELECT n.id,n.parent_id,up.depth+1 FROM public.mindmax_notes n JOIN up ON n.id=up.parent_id WHERE n.owner_id=$2 AND n.workspace_id=$3 AND up.depth<64)
-			SELECT coalesce(s.recipient_id,'link:'||s.id::text), coalesce(u.name,'a link') FROM up
-			JOIN public.mindmax_shares s ON s.note_id=up.id AND s.owner_id=$2 AND s.workspace_id=$3 AND s.revoked_at IS NULL
-			LEFT JOIN public.mindmax_users u ON u.id=s.recipient_id
+				SELECT id,parent_id,0 FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
+				UNION ALL SELECT n.id,n.parent_id,up.depth+1 FROM mindmax_notes n JOIN up ON n.id=up.parent_id WHERE n.owner_id=$2 AND n.workspace_id=$3 AND up.depth<64)
+			SELECT coalesce(s.recipient_id,'link:'||s.id), coalesce(u.name,'a link') FROM up
+			JOIN mindmax_shares s ON s.note_id=up.id AND s.owner_id=$2 AND s.workspace_id=$3 AND s.revoked_at IS NULL
+			LEFT JOIN mindmax_users u ON u.id=s.recipient_id
 			WHERE s.include_children AND (s.recipient_id IS NULL OR u.disabled_at IS NULL)`, *start, owner, workspace)
 		if err != nil {
 			return nil, err
@@ -45,12 +44,12 @@ func MoveAccessChange(ctx context.Context, q Querier, owner, workspace, id strin
 		return out, rows.Err()
 	}
 	var oldParent, fromProject *string
-	if err = q.QueryRow(ctx, `SELECT parent_id::text, project_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, owner, workspace).Scan(&oldParent, &fromProject); err != nil {
+	if err = q.QueryRow(ctx, `SELECT parent_id, project_id FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, owner, workspace).Scan(&oldParent, &fromProject); err != nil {
 		return nil, nil, err
 	}
 	toProject := fromProject // moved to the top level, a note keeps its project
 	if newParent != nil {
-		if err = q.QueryRow(ctx, `SELECT project_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, *newParent, owner, workspace).Scan(&toProject); err != nil {
+		if err = q.QueryRow(ctx, `SELECT project_id FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, *newParent, owner, workspace).Scan(&toProject); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -76,7 +75,7 @@ func MoveAccessChange(ctx context.Context, q Querier, owner, workspace, id strin
 // project to toProject (nil: no project). Shares on the note itself move with it.
 func ProjectAccessChange(ctx context.Context, q Querier, owner, workspace, id string, toProject *string) (lost, gained []string, err error) {
 	var fromProject *string
-	if err = q.QueryRow(ctx, `SELECT project_id::text FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, owner, workspace).Scan(&fromProject); err != nil {
+	if err = q.QueryRow(ctx, `SELECT project_id FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, owner, workspace).Scan(&fromProject); err != nil {
 		return nil, nil, err
 	}
 	before, after := map[string]string{}, map[string]string{}

@@ -3,7 +3,6 @@ package search
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -12,7 +11,6 @@ import (
 	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestWords(t *testing.T) {
@@ -31,45 +29,23 @@ func TestWords(t *testing.T) {
 	if len(Words(strings.Repeat("w ", 20))) != maxWords {
 		t.Fatal("the number of words must be bounded")
 	}
-	if prefixQuery([]string{"a", "बैठ"}) != "a:* & बैठ:*" {
+	if prefixQuery([]string{"a", "बैठ"}) != `"a"* AND "बैठ"*` {
 		t.Fatal("prefixQuery")
 	}
 }
 
-func disposableDB(t *testing.T) (context.Context, *pgxpool.Pool) {
+func disposableDB(t *testing.T) (context.Context, *database.DB) {
 	t.Helper()
-	databaseURL := os.Getenv("MINDMAX_SEARCH_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_SEARCH_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	t.Cleanup(cancel)
-	store, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(store.Close)
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("refusing a nonempty public schema (%d, %v)", count, err)
-	}
-	t.Cleanup(func() {
-		c, stop := context.WithTimeout(context.Background(), 10*time.Second)
-		defer stop()
-		if _, err := pool.Exec(c, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	})
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
+	var err error
 	for _, u := range []string{"user0", "user1", "user2"} {
 		ws := strings.Replace(u, "user", "workspace", 1)
 		for _, q := range []string{
-			`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES('` + u + `','Name ` + u + `','` + u + `@example.invalid','x','x')`,
-			`INSERT INTO public.mindmax_workspaces(id,name) VALUES('` + ws + `','` + ws + `')`,
-			`INSERT INTO public.mindmax_memberships VALUES('` + u + `','` + ws + `','owner')`,
+			`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES('` + u + `','Name ` + u + `','` + u + `@example.invalid',x'01',x'01')`,
+			`INSERT INTO mindmax_workspaces(id,name) VALUES('` + ws + `','` + ws + `')`,
+			`INSERT INTO mindmax_memberships VALUES('` + u + `','` + ws + `','owner')`,
 		} {
 			if _, err = pool.Exec(ctx, q); err != nil {
 				t.Fatal(err)
@@ -95,12 +71,12 @@ func TestSearchIntegration(t *testing.T) {
 	}
 	create := func(p identity.Principal, parent, title string, texts ...string) string {
 		tx, _ := pool.Begin(ctx)
-		defer tx.Rollback(ctx)
+		defer tx.Rollback()
 		id, _, err := notes.CreateChild(ctx, tx, p.UserID, p.WorkspaceID, parent, title, doc(texts...))
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = tx.Commit(ctx)
+		_ = tx.Commit()
 		return id
 	}
 	find := func(p identity.Principal, q string) []Result {
@@ -169,11 +145,11 @@ func TestSearchIntegration(t *testing.T) {
 	// Edits are searchable at once; old text is not.
 	tx, _ := pool.Begin(ctx)
 	var rev int64
-	_ = tx.QueryRow(ctx, `SELECT revision FROM public.mindmax_notes WHERE id=$1`, budget).Scan(&rev)
+	_ = tx.QueryRow(ctx, `SELECT revision FROM mindmax_notes WHERE id=$1`, budget).Scan(&rev)
 	if _, ok, err := notes.ReplaceIfRevision(ctx, tx, p0.UserID, p0.WorkspaceID, budget, rev, "Budget review", doc("Sales forecast only.")); err != nil || !ok {
 		t.Fatal(err)
 	}
-	_ = tx.Commit(ctx)
+	_ = tx.Commit()
 	if got := ids(find(p0, "marketing")); len(got) != 0 {
 		t.Fatalf("outdated text must not match: %v", got)
 	}
@@ -181,7 +157,7 @@ func TestSearchIntegration(t *testing.T) {
 		t.Fatalf("new text must match: %v", got)
 	}
 	// Trashed notes are excluded.
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=now() WHERE id=$1`, meetings); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, meetings); err != nil {
 		t.Fatal(err)
 	}
 	if contains(ids(find(p0, "meetings")), meetings) {
@@ -191,7 +167,7 @@ func TestSearchIntegration(t *testing.T) {
 	// Shared notes: visible to the recipient while shared, with sub-notes only when included.
 	child := create(p0, hindi, "Follow-up", "Vendor quotes are due Friday.")
 	shareID := notes.NewID()
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children) VALUES($1,'user0','workspace0',$2,'user2',false)`, shareID, hindi); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children) VALUES($1,'user0','workspace0',$2,'user2',false)`, shareID, hindi); err != nil {
 		t.Fatal(err)
 	}
 	r := find(p2, "चर्चा")
@@ -204,13 +180,13 @@ func TestSearchIntegration(t *testing.T) {
 	if len(find(p1, "चर्चा")) != 0 {
 		t.Fatal("a third account must not see shared notes")
 	}
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_shares SET include_children=true WHERE id=$1`, shareID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_shares SET include_children=true WHERE id=$1`, shareID); err != nil {
 		t.Fatal(err)
 	}
 	if got := find(p2, "vendor"); len(got) != 1 || got[0].NoteID != child {
 		t.Fatalf("an included sub-note must match: %+v", got)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_shares SET revoked_at=now() WHERE id=$1`, shareID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_shares SET revoked_at=mm_now() WHERE id=$1`, shareID); err != nil {
 		t.Fatal(err)
 	}
 	if len(find(p2, "चर्चा")) != 0 || len(find(p2, "vendor")) != 0 {
@@ -219,10 +195,10 @@ func TestSearchIntegration(t *testing.T) {
 
 	// Project scope (P7.4): only the project's notes; "none" only notes outside every project; no shared notes.
 	project := notes.NewID()
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch')`, project); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_projects(id,owner_id,workspace_id,name) VALUES($1,'user0','workspace0','Launch')`, project); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET project_id=$1 WHERE id=$2`, project, hinglish); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET project_id=$1 WHERE id=$2`, project, hinglish); err != nil {
 		t.Fatal(err)
 	}
 	scoped := func(p identity.Principal, q, project string) []string {
@@ -243,7 +219,7 @@ func TestSearchIntegration(t *testing.T) {
 		t.Fatalf("another account's project must find nothing: %v", got)
 	}
 	again := notes.NewID()
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children) VALUES($1,'user0','workspace0',$2,'user2',true)`, again, hindi); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children) VALUES($1,'user0','workspace0',$2,'user2',true)`, again, hindi); err != nil {
 		t.Fatal(err)
 	}
 	if len(find(p2, "चर्चा")) != 1 || len(scoped(p2, "चर्चा", "none")) != 0 {
@@ -258,4 +234,60 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+func TestSearchDevanagariStemmingAndTrashLifecycle(t *testing.T) {
+	ctx, pool := disposableDB(t)
+	h := &Handler{Pool: pool}
+	p0 := identity.Principal{UserID: "user0", WorkspaceID: "workspace0"}
+	mk := func(title, text string) string {
+		tx, _ := pool.Begin(ctx)
+		defer tx.Rollback()
+		b, _ := json.Marshal(map[string]any{"type": "doc", "content": []any{map[string]any{"type": "paragraph", "attrs": map[string]any{"id": notes.NewID()}, "content": []any{map[string]any{"type": "text", "text": text}}}}})
+		id, _, err := notes.CreateChild(ctx, tx, p0.UserID, p0.WorkspaceID, "", title, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = tx.Commit()
+		return id
+	}
+	has := func(q, id string) bool {
+		t.Helper()
+		r, err := h.Search(ctx, p0, q, 20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range r {
+			if x.NoteID == id {
+				return true
+			}
+		}
+		return false
+	}
+	dev := mk("Hindi", "मीटिंग में बजट पर चर्चा")
+	for _, q := range []string{"बजट", "मीटि", "चर्चा"} {
+		if !has(q, dev) {
+			t.Fatalf("Devanagari query %q must find the note", q)
+		}
+	}
+	hing := mk("Roman", "Kal meeting mein budget discuss kiya")
+	if !has("budget", hing) || has("budget", dev) {
+		t.Fatal("Hinglish query budget finds the Roman note only")
+	}
+	run := mk("Exercise", "We run every morning")
+	if !has("running", run) {
+		t.Fatal("english stemming: running must find run")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now() WHERE id=$1`, dev); err != nil {
+		t.Fatal(err)
+	}
+	if has("बजट", dev) {
+		t.Fatal("a trashed note leaves the index")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=NULL WHERE id=$1`, dev); err != nil {
+		t.Fatal(err)
+	}
+	if !has("बजट", dev) {
+		t.Fatal("a restored note returns to the index")
+	}
 }

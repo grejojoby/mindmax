@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -18,42 +17,20 @@ import (
 )
 
 func TestCompactionIsLosslessAndSafe(t *testing.T) {
-	u := os.Getenv("MINDMAX_SYNC_TEST_DATABASE_URL")
-	if u == "" {
-		t.Skip("set MINDMAX_SYNC_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	store, err := database.Open(ctx, u)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public')+(SELECT count(*) FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')+(SELECT count(*) FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public')`).Scan(&count); err != nil || count != 0 {
-		t.Fatal("refusing nonempty public schema", err)
-	}
-	defer func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		if _, e := pool.Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); e != nil {
-			t.Error(e)
-		}
-	}()
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
+	var err error
 	token := strings.Repeat("c", 43)
 	sum := sha256.Sum256([]byte(token))
 	for _, q := range []struct {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES('user0','user0','u0@example.invalid','x','x')`, nil},
-		{`INSERT INTO public.mindmax_workspaces(id,name) VALUES('space0','space0')`, nil},
-		{`INSERT INTO public.mindmax_memberships VALUES('user0','space0','owner')`, nil},
-		{`INSERT INTO public.mindmax_sessions VALUES($1,'user0','space0',CURRENT_TIMESTAMP+INTERVAL '1 day')`, []any{sum[:]}},
+		{`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES('user0','user0','u0@example.invalid',x'78',x'78')`, nil},
+		{`INSERT INTO mindmax_workspaces(id,name) VALUES('space0','space0')`, nil},
+		{`INSERT INTO mindmax_memberships VALUES('user0','space0','owner')`, nil},
+		{`INSERT INTO mindmax_sessions VALUES($1,'user0','space0',$2)`, []any{sum[:], database.TS(time.Now().Add(24 * time.Hour))}},
 	} {
 		if _, err = pool.Exec(ctx, q.sql, q.args...); err != nil {
 			t.Fatal(err)
@@ -84,12 +61,12 @@ func TestCompactionIsLosslessAndSafe(t *testing.T) {
 	scope := tag("user0", "space0")
 	id := func(i int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", i) }
 	for i := 1; i <= 3; i++ {
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','space0','Note',1,'{"type":"doc","content":[]}',1,$1,decode(repeat('aa',32),'hex'))`, id(i)); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash) VALUES($1,'user0','space0','Note',1,'{"type":"doc","content":[]}',1,$1,randomblob(32))`, id(i)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for rev := 2; rev <= 4; rev++ { // events 4, 5, 6 supersede event 1 for note 1
-		if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET revision=$1,title='T'||$3::text WHERE id=$2`, rev, id(1), fmt.Sprint(rev)); err != nil {
+		if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET revision=$1,title='T'||$3 WHERE id=$2`, rev, id(1), fmt.Sprint(rev)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -124,7 +101,7 @@ func TestCompactionIsLosslessAndSafe(t *testing.T) {
 		t.Fatalf("ahead cursor: %d", code)
 	}
 	// A trash event is the latest event and must survive.
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_notes SET deleted_at=clock_timestamp(),revision=2 WHERE id=$1`, id(2)); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_notes SET deleted_at=mm_now(),revision=2 WHERE id=$1`, id(2)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = Compact(ctx, pool); err != nil {
@@ -158,7 +135,7 @@ func TestCompactionIsLosslessAndSafe(t *testing.T) {
 		go func(n int) {
 			defer wg.Done()
 			for rev := 10; rev < 40; rev++ {
-				if _, e := pool.Exec(ctx, `UPDATE public.mindmax_notes SET revision=$1 WHERE id=$2`, rev, id(n)); e != nil {
+				if _, e := pool.Exec(ctx, `UPDATE mindmax_notes SET revision=$1 WHERE id=$2`, rev, id(n)); e != nil {
 					t.Error(e)
 					return
 				}

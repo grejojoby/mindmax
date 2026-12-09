@@ -20,6 +20,16 @@ collaboration are set aside, with their code kept. The paragraphs below describe
 change. The immediate next steps are backlog items F1–F11
 ([plan section 16](../tasks/plan.md#16-local-first-files-immediate-next-steps)).
 
+**State on 9 December 2026:** F1's file format is built (Go reader/writer `internal/notefile`, web writer, shared
+fixtures). **The server now runs on SQLite** (F2 ported every package; [porting rules](sqlite-port.md)): one file
+`$MINDMAX_DATA_DIR/mindmax.db`, migrations in `db/sqlite/`, keyword search on FTS5, meaning search scored in Go. The
+PostgreSQL migrations in `db/migrations/` are kept only for F11, and `evals/scale` builds with `-tags postgres`. The
+owner chose to start with no notes, so the old PostgreSQL data was not migrated; a final `pg_dump` is kept in
+`~/Library/Application Support/Mindmax Deploy/final-postgres/`. Notes are still rows in SQLite until F3 moves them
+into files. Every push to `main` is built, tested and installed on the owner's Mac (the app in `/Applications` and
+the Docker server) by the [local deploy pipeline](local-deploy.md). Paragraphs below that mention PostgreSQL,
+Docker Postgres volumes or integration-test database URLs describe the earlier build.
+
 Mindmax is a privacy-first, self-hosted notes and meeting app for individuals and
 small teams running their own server. The web app comes first. Personal nested
 notes are in the first release; named projects that group nested notes and meetings

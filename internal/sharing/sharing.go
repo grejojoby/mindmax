@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -20,14 +21,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/notes"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Handler struct {
-	Pool *pgxpool.Pool
+	Pool *database.DB
 	Blob func(key string) (*os.File, error)
 }
 
@@ -43,17 +43,17 @@ type share struct {
 }
 
 type Share struct {
-	ID              string    `json:"id"`
-	NoteID          string    `json:"noteId"`
-	NoteTitle       string    `json:"noteTitle"`
-	Kind            string    `json:"kind"` // person or link
-	RecipientID     string    `json:"recipientId,omitempty"`
-	RecipientName   string    `json:"recipientName,omitempty"`
-	RecipientEmail  string    `json:"recipientEmail,omitempty"`
-	OwnerName       string    `json:"ownerName,omitempty"`
-	IncludeChildren bool      `json:"includeChildren"`
-	CanEdit         bool      `json:"canEdit"`
-	CreatedAt       time.Time `json:"createdAt"`
+	ID              string        `json:"id"`
+	NoteID          string        `json:"noteId"`
+	NoteTitle       string        `json:"noteTitle"`
+	Kind            string        `json:"kind"` // person or link
+	RecipientID     string        `json:"recipientId,omitempty"`
+	RecipientName   string        `json:"recipientName,omitempty"`
+	RecipientEmail  string        `json:"recipientEmail,omitempty"`
+	OwnerName       string        `json:"ownerName,omitempty"`
+	IncludeChildren bool          `json:"includeChildren"`
+	CanEdit         bool          `json:"canEdit"`
+	CreatedAt       database.Time `json:"createdAt"`
 	// A project grant (kind "project", P7.4) names its project instead of a note.
 	ProjectID   string `json:"projectId,omitempty"`
 	ProjectName string `json:"projectName,omitempty"`
@@ -63,7 +63,7 @@ type NoteView struct {
 	ID            string          `json:"id"`
 	Title         string          `json:"title"`
 	SchemaVersion int             `json:"schemaVersion"`
-	UpdatedAt     time.Time       `json:"updatedAt"`
+	UpdatedAt     database.Time   `json:"updatedAt"`
 	Content       json.RawMessage `json:"content"`
 	Children      []Item          `json:"children"`
 	Files         []File          `json:"files"`
@@ -119,24 +119,24 @@ func linkHash(token string) []byte {
 func (h *Handler) visible(ctx context.Context, s share, noteID string) (bool, error) {
 	var ok bool
 	if s.project != "" {
-		err := h.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL AND project_id IN (SELECT public.mindmax_project_branch($4::uuid)))`, noteID, s.owner, s.workspace, s.project).Scan(&ok)
+		err := h.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL AND project_id IN (`+projectBranch("$4")+`))`, noteID, s.owner, s.workspace, s.project).Scan(&ok)
 		return ok, err
 	}
 	err := h.Pool.QueryRow(ctx, `WITH RECURSIVE up(id,parent_id,depth) AS (
-		SELECT id,parent_id,0 FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
+		SELECT id,parent_id,0 FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
 		UNION ALL
-		SELECT n.id,n.parent_id,up.depth+1 FROM public.mindmax_notes n JOIN up ON n.id=up.parent_id
+		SELECT n.id,n.parent_id,up.depth+1 FROM mindmax_notes n JOIN up ON n.id=up.parent_id
 		WHERE n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND up.depth<64)
 		SELECT EXISTS(SELECT 1 FROM up WHERE id=$4 AND (depth=0 OR $5))`, noteID, s.owner, s.workspace, s.note, s.include).Scan(&ok)
 	return ok, err
 }
 
-const shareColumns = `s.id::text,s.owner_id,s.workspace_id,s.note_id::text,s.recipient_id,s.include_children,u.name,s.can_edit`
-const liveShare = ` FROM public.mindmax_shares s JOIN public.mindmax_users u ON u.id=s.owner_id
-	JOIN public.mindmax_notes n ON n.id=s.note_id AND n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id
+const shareColumns = `s.id,s.owner_id,s.workspace_id,s.note_id,s.recipient_id,s.include_children,u.name,s.can_edit`
+const liveShare = ` FROM mindmax_shares s JOIN mindmax_users u ON u.id=s.owner_id
+	JOIN mindmax_notes n ON n.id=s.note_id AND n.owner_id=s.owner_id AND n.workspace_id=s.workspace_id
 	WHERE s.revoked_at IS NULL AND u.disabled_at IS NULL AND n.deleted_at IS NULL`
 
-func scanShare(row pgx.Row) (share, error) {
+func scanShare(row *sql.Row) (share, error) {
 	var s share
 	err := row.Scan(&s.id, &s.owner, &s.workspace, &s.note, &s.recipient, &s.include, &s.ownerName, &s.canEdit)
 	return s, err
@@ -163,12 +163,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 404, "not_found", "That share was not found.")
 			return
 		}
-		tag, err := h.Pool.Exec(r.Context(), `UPDATE public.mindmax_shares SET revoked_at=CURRENT_TIMESTAMP WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND revoked_at IS NULL`, id, p.UserID, p.WorkspaceID)
+		tag, err := h.Pool.Exec(r.Context(), `UPDATE mindmax_shares SET revoked_at=mm_now() WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND revoked_at IS NULL`, id, p.UserID, p.WorkspaceID)
 		if err != nil {
 			fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
 			return
 		}
-		if tag.RowsAffected() == 0 {
+		if n, _ := tag.RowsAffected(); n == 0 {
 			fail(w, 404, "not_found", "That share was not found.")
 			return
 		}
@@ -184,10 +184,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s, err := scanShare(h.Pool.QueryRow(r.Context(), `SELECT `+shareColumns+liveShare+` AND s.id=$1 AND s.recipient_id=$2`, parts[0], p.UserID))
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			s, err = h.projectGrant(r.Context(), parts[0], p.UserID)
 		}
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			fail(w, 404, "not_found", "This note is no longer shared with you.")
 			return
 		}
@@ -225,7 +225,7 @@ func (h *Handler) Links(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	s, err := scanShare(h.Pool.QueryRow(ctx, `SELECT `+shareColumns+liveShare+` AND s.link_hash=$1`, linkHash(token)))
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "This link does not work. It may have been turned off.")
 		return
 	}
@@ -236,7 +236,7 @@ func (h *Handler) Links(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/api/v1/links/")
 	if rest == "share" {
 		var title string
-		_ = h.Pool.QueryRow(ctx, `SELECT title FROM public.mindmax_notes WHERE id=$1`, s.note).Scan(&title)
+		_ = h.Pool.QueryRow(ctx, `SELECT title FROM mindmax_notes WHERE id=$1`, s.note).Scan(&title)
 		reply(w, 200, map[string]any{"rootId": s.note, "title": title, "ownerName": s.ownerName, "includeChildren": s.include})
 		return
 	}
@@ -253,14 +253,14 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, s share, kind, id
 	if kind == "files" {
 		var noteID, name, media, key string
 		var size int64
-		err := h.Pool.QueryRow(ctx, `SELECT note_id::text,name,media_type,storage_key,size FROM public.mindmax_attachments WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, s.owner, s.workspace).Scan(&noteID, &name, &media, &key, &size)
+		err := h.Pool.QueryRow(ctx, `SELECT note_id,name,media_type,storage_key,size FROM mindmax_attachments WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, s.owner, s.workspace).Scan(&noteID, &name, &media, &key, &size)
 		if err == nil {
 			var ok bool
 			if ok, err = h.visible(ctx, s, noteID); err == nil && !ok {
-				err = pgx.ErrNoRows
+				err = database.ErrNoRows
 			}
 		}
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			fail(w, 404, "not_found", "That file is not shared.")
 			return
 		}
@@ -301,15 +301,17 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, s share, kind, id
 	}
 	v := NoteView{RootID: s.note, Children: []Item{}, Files: []File{}, CanEdit: s.canEdit}
 	var parent *string
-	if err := h.Pool.QueryRow(ctx, `SELECT id::text,title,schema_version,updated_at,content,parent_id::text,revision FROM public.mindmax_notes WHERE id=$1`, id).Scan(&v.ID, &v.Title, &v.SchemaVersion, &v.UpdatedAt, &v.Content, &parent, &v.Revision); err != nil {
+	var content []byte
+	if err := h.Pool.QueryRow(ctx, `SELECT id,title,schema_version,updated_at,content,parent_id,revision FROM mindmax_notes WHERE id=$1`, id).Scan(&v.ID, &v.Title, &v.SchemaVersion, &v.UpdatedAt, &content, &parent, &v.Revision); err != nil {
 		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
 		return
 	}
+	v.Content = content
 	if parent != nil && id != s.note {
 		v.ParentID = *parent
 	}
 	if s.include {
-		rows, err := h.Pool.Query(ctx, `SELECT id::text,title FROM public.mindmax_notes WHERE parent_id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL ORDER BY lower(title),id LIMIT 500`, id, s.owner, s.workspace)
+		rows, err := h.Pool.Query(ctx, `SELECT id,title FROM mindmax_notes WHERE parent_id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL ORDER BY lower(title),id LIMIT 500`, id, s.owner, s.workspace)
 		if err == nil {
 			for rows.Next() {
 				var it Item
@@ -320,7 +322,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, s share, kind, id
 			rows.Close()
 		}
 	}
-	rows, err := h.Pool.Query(ctx, `SELECT id::text,name,media_type,size FROM public.mindmax_attachments WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 ORDER BY created_at,id`, id, s.owner, s.workspace)
+	rows, err := h.Pool.Query(ctx, `SELECT id,name,media_type,size FROM mindmax_attachments WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 ORDER BY created_at,id`, id, s.owner, s.workspace)
 	if err == nil {
 		for rows.Next() {
 			var f File
@@ -335,7 +337,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, s share, kind, id
 
 func (h *Handler) ownedLive(ctx context.Context, p identity.Principal, noteID string) (string, error) {
 	var title string
-	err := h.Pool.QueryRow(ctx, `SELECT title FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, noteID, p.UserID, p.WorkspaceID).Scan(&title)
+	err := h.Pool.QueryRow(ctx, `SELECT title FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL`, noteID, p.UserID, p.WorkspaceID).Scan(&title)
 	return title, err
 }
 
@@ -357,7 +359,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, p identity.Prin
 	}
 	ctx := r.Context()
 	title, err := h.ownedLive(ctx, p, in.NoteID)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, database.ErrNoRows) {
 		fail(w, 404, "not_found", "That note was not found.")
 		return
 	}
@@ -374,7 +376,9 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, p identity.Prin
 		}
 		token := base64.RawURLEncoding.EncodeToString(raw)
 		out.ID, out.Kind = notes.NewID(), "link"
-		if err := h.Pool.QueryRow(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,link_hash,include_children) VALUES($1,$2,$3,$4,$5,$6) RETURNING created_at`, out.ID, p.UserID, p.WorkspaceID, in.NoteID, linkHash(token), in.IncludeChildren).Scan(&out.CreatedAt); err != nil {
+		if err := h.Pool.Write(ctx, func(tx *database.Tx) error {
+			return tx.QueryRow(ctx, `INSERT INTO mindmax_shares(id,owner_id,workspace_id,note_id,link_hash,include_children) VALUES($1,$2,$3,$4,$5,$6) RETURNING created_at`, out.ID, p.UserID, p.WorkspaceID, in.NoteID, linkHash(token), in.IncludeChildren).Scan(&out.CreatedAt)
+		}); err != nil {
 			fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
 			return
 		}
@@ -386,17 +390,21 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, p identity.Prin
 		fail(w, 422, "invalid", "You already own this note.")
 		return
 	}
-	if err := h.Pool.QueryRow(ctx, `SELECT name,email FROM public.mindmax_users WHERE id=$1 AND disabled_at IS NULL`, in.RecipientID).Scan(&out.RecipientName, &out.RecipientEmail); err != nil {
+	if err := h.Pool.QueryRow(ctx, `SELECT name,email FROM mindmax_users WHERE id=$1 AND disabled_at IS NULL`, in.RecipientID).Scan(&out.RecipientName, &out.RecipientEmail); err != nil {
 		fail(w, 404, "not_found", "That person was not found.")
 		return
 	}
 	out.Kind, out.RecipientID, out.CanEdit = "person", in.RecipientID, in.CanEdit
 	// One live share per note and person: sharing again updates whether sub-notes are included and editing allowed.
-	err = h.Pool.QueryRow(ctx, `UPDATE public.mindmax_shares SET include_children=$4,can_edit=$5 WHERE note_id=$1 AND owner_id=$2 AND recipient_id=$3 AND revoked_at IS NULL RETURNING id::text,created_at`, in.NoteID, p.UserID, in.RecipientID, in.IncludeChildren, in.CanEdit).Scan(&out.ID, &out.CreatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		out.ID = notes.NewID()
-		err = h.Pool.QueryRow(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children,can_edit) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING created_at`, out.ID, p.UserID, p.WorkspaceID, in.NoteID, in.RecipientID, in.IncludeChildren, in.CanEdit).Scan(&out.CreatedAt)
-	}
+	// The update and the insert run in one write transaction, so a concurrent share cannot slip between them.
+	err = h.Pool.Write(ctx, func(tx *database.Tx) error {
+		err := tx.QueryRow(ctx, `UPDATE mindmax_shares SET include_children=$4,can_edit=$5 WHERE note_id=$1 AND owner_id=$2 AND recipient_id=$3 AND revoked_at IS NULL RETURNING id,created_at`, in.NoteID, p.UserID, in.RecipientID, in.IncludeChildren, in.CanEdit).Scan(&out.ID, &out.CreatedAt)
+		if errors.Is(err, database.ErrNoRows) {
+			out.ID = notes.NewID()
+			err = tx.QueryRow(ctx, `INSERT INTO mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children,can_edit) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING created_at`, out.ID, p.UserID, p.WorkspaceID, in.NoteID, in.RecipientID, in.IncludeChildren, in.CanEdit).Scan(&out.CreatedAt)
+		}
+		return err
+	})
 	if err != nil {
 		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
 		return
@@ -410,8 +418,8 @@ func (h *Handler) listForNote(w http.ResponseWriter, r *http.Request, p identity
 		fail(w, 400, "invalid", "Choose a note.")
 		return
 	}
-	rows, err := h.Pool.Query(r.Context(), `SELECT s.id::text,s.note_id::text,n.title,s.recipient_id,coalesce(u.name,''),coalesce(u.email,''),s.include_children,s.created_at,s.can_edit
-		FROM public.mindmax_shares s JOIN public.mindmax_notes n ON n.id=s.note_id LEFT JOIN public.mindmax_users u ON u.id=s.recipient_id
+	rows, err := h.Pool.Query(r.Context(), `SELECT s.id,s.note_id,n.title,s.recipient_id,coalesce(u.name,''),coalesce(u.email,''),s.include_children,s.created_at,s.can_edit
+		FROM mindmax_shares s JOIN mindmax_notes n ON n.id=s.note_id LEFT JOIN mindmax_users u ON u.id=s.recipient_id
 		WHERE s.note_id=$1 AND s.owner_id=$2 AND s.workspace_id=$3 AND s.revoked_at IS NULL AND (u.id IS NULL OR u.disabled_at IS NULL) ORDER BY s.created_at,s.id`, noteID, p.UserID, p.WorkspaceID)
 	if err != nil {
 		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
@@ -447,12 +455,12 @@ func (h *Handler) preview(w http.ResponseWriter, r *http.Request, p identity.Pri
 		return
 	}
 	rows, err := h.Pool.Query(r.Context(), `WITH RECURSIVE down(id,depth) AS (
-		SELECT id,0 FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
+		SELECT id,0 FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NULL
 		UNION ALL
-		SELECT n.id,down.depth+1 FROM public.mindmax_notes n JOIN down ON n.parent_id=down.id
+		SELECT n.id,down.depth+1 FROM mindmax_notes n JOIN down ON n.parent_id=down.id
 		WHERE $4 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL AND down.depth<64)
-		SELECT n.id::text,n.title,(SELECT count(*) FROM public.mindmax_attachments a WHERE a.note_id=n.id)
-		FROM down JOIN public.mindmax_notes n ON n.id=down.id ORDER BY down.depth,lower(n.title),n.id LIMIT 501`, noteID, p.UserID, p.WorkspaceID, include)
+		SELECT n.id,n.title,(SELECT count(*) FROM mindmax_attachments a WHERE a.note_id=n.id)
+		FROM down JOIN mindmax_notes n ON n.id=down.id ORDER BY down.depth,lower(n.title),n.id LIMIT 501`, noteID, p.UserID, p.WorkspaceID, include)
 	if err != nil {
 		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
 		return
@@ -477,7 +485,7 @@ func (h *Handler) preview(w http.ResponseWriter, r *http.Request, p identity.Pri
 }
 
 func (h *Handler) sharedWithMe(w http.ResponseWriter, r *http.Request, p identity.Principal) {
-	rows, err := h.Pool.Query(r.Context(), `SELECT s.id::text,s.note_id::text,n.title,u.name,s.include_children,s.created_at,s.can_edit`+liveShare+` AND s.recipient_id=$1 ORDER BY s.created_at DESC,s.id LIMIT 500`, p.UserID)
+	rows, err := h.Pool.Query(r.Context(), `SELECT s.id,s.note_id,n.title,u.name,s.include_children,s.created_at,s.can_edit`+liveShare+` AND s.recipient_id=$1 ORDER BY s.created_at DESC,s.id LIMIT 500`, p.UserID)
 	if err != nil {
 		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
 		return
@@ -491,7 +499,7 @@ func (h *Handler) sharedWithMe(w http.ResponseWriter, r *http.Request, p identit
 		}
 	}
 	rows.Close()
-	projects, err := h.Pool.Query(r.Context(), `SELECT s.id::text,s.project_id::text,pr.name,u.name,s.created_at`+liveProjectGrant+` AND s.recipient_id=$1 ORDER BY s.created_at DESC,s.id LIMIT 500`, p.UserID)
+	projects, err := h.Pool.Query(r.Context(), `SELECT s.id,s.project_id,pr.name,u.name,s.created_at`+liveProjectGrant+` AND s.recipient_id=$1 ORDER BY s.created_at DESC,s.id LIMIT 500`, p.UserID)
 	if err != nil {
 		fail(w, 503, "unavailable", "Sharing is unavailable. Try again.")
 		return

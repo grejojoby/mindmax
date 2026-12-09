@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
 	"github.com/grejojoby/mindmax/internal/meetings"
 	"github.com/grejojoby/mindmax/internal/notes"
@@ -29,9 +30,9 @@ func (h *Handler) Start(ctx context.Context, p identity.Principal, request strin
 		return Run{}, err
 	}
 	id := notes.NewID()
-	_, err = h.Pool.Exec(ctx, `INSERT INTO public.mindmax_agent_runs(id,owner_id,workspace_id,request,context_note_id,state) VALUES($1,$2,$3,$4,$5,'running')`, id, p.UserID, p.WorkspaceID, request, contextNote)
+	_, err = h.Pool.Exec(ctx, `INSERT INTO mindmax_agent_runs(id,owner_id,workspace_id,request,context_note_id,state) VALUES($1,$2,$3,$4,$5,'running')`, id, p.UserID, p.WorkspaceID, request, contextNote)
 	if err != nil {
-		if strings.Contains(err.Error(), "mindmax_agent_runs_one_running") {
+		if database.IsUnique(err) {
 			return Run{}, ErrBusy
 		}
 		return Run{}, err
@@ -61,11 +62,11 @@ func (h *Handler) Wait() { h.wg.Wait() }
 
 // Cancel stops a running run: no further model call or tool runs, and no proposal is saved.
 func (h *Handler) Cancel(ctx context.Context, p identity.Principal, id string) error {
-	tag, err := h.Pool.Exec(ctx, `UPDATE public.mindmax_agent_runs SET state='cancelled',finished_at=clock_timestamp() WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND state='running'`, id, p.UserID, p.WorkspaceID)
+	tag, err := h.Pool.Exec(ctx, `UPDATE mindmax_agent_runs SET state='cancelled',finished_at=mm_now() WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND state='running'`, id, p.UserID, p.WorkspaceID)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() > 0 {
+	if n, _ := tag.RowsAffected(); n > 0 {
 		h.mu.Lock()
 		if c := h.cancels[id]; c != nil {
 			c()
@@ -77,19 +78,19 @@ func (h *Handler) Cancel(ctx context.Context, p identity.Principal, id string) e
 
 // Recover marks runs that were left running by an earlier server process (created before startedAt) as failed.
 func (h *Handler) Recover(ctx context.Context, startedAt time.Time) error {
-	_, err := h.Pool.Exec(ctx, `UPDATE public.mindmax_agent_runs SET state='failed',error_code='interrupted',error_message='The server stopped during this run. Nothing was proposed.',finished_at=clock_timestamp() WHERE state='running' AND created_at<$1`, startedAt)
+	_, err := h.Pool.Exec(ctx, `UPDATE mindmax_agent_runs SET state='failed',error_code='interrupted',error_message='The server stopped during this run. Nothing was proposed.',finished_at=mm_now() WHERE state='running' AND created_at<$1`, database.TS(startedAt))
 	return err
 }
 
 func (h *Handler) stillRunning(ctx context.Context, id string) bool {
 	var state string
-	err := h.Pool.QueryRow(context.WithoutCancel(ctx), `SELECT state FROM public.mindmax_agent_runs WHERE id=$1`, id).Scan(&state)
+	err := h.Pool.QueryRow(context.WithoutCancel(ctx), `SELECT state FROM mindmax_agent_runs WHERE id=$1`, id).Scan(&state)
 	return err == nil && state == "running" && ctx.Err() == nil
 }
 
 func (h *Handler) saveProgress(ctx context.Context, id string, st *runState, modelCalls, toolCalls int) {
 	steps, _ := json.Marshal(st.steps)
-	_, _ = h.Pool.Exec(context.WithoutCancel(ctx), `UPDATE public.mindmax_agent_runs SET steps=$2,model_calls=$3,tool_calls=$4 WHERE id=$1 AND state='running'`, id, steps, modelCalls, toolCalls)
+	_, _ = h.Pool.Exec(context.WithoutCancel(ctx), `UPDATE mindmax_agent_runs SET steps=$2,model_calls=$3,tool_calls=$4 WHERE id=$1 AND state='running'`, id, string(steps), modelCalls, toolCalls)
 }
 
 func (h *Handler) finish(ctx context.Context, id string, st *runState, modelCalls, toolCalls int, code, message string) {
@@ -99,37 +100,37 @@ func (h *Handler) finish(ctx context.Context, id string, st *runState, modelCall
 		if len(message) > 300 {
 			message = message[:300]
 		}
-		_, _ = h.Pool.Exec(bg, `UPDATE public.mindmax_agent_runs SET state='failed',steps=$2,model_calls=$3,tool_calls=$4,error_code=$5,error_message=$6,finished_at=clock_timestamp() WHERE id=$1 AND state='running'`, id, steps, modelCalls, toolCalls, code, message)
+		_, _ = h.Pool.Exec(bg, `UPDATE mindmax_agent_runs SET state='failed',steps=$2,model_calls=$3,tool_calls=$4,error_code=$5,error_message=$6,finished_at=mm_now() WHERE id=$1 AND state='running'`, id, string(steps), modelCalls, toolCalls, code, message)
 		return
 	}
 	tx, err := h.Pool.Begin(bg)
 	if err != nil {
 		return
 	}
-	defer tx.Rollback(bg)
+	defer tx.Rollback()
 	// A cancelled run never saves a proposal: the state check and the save are one transaction.
 	var state string
-	if tx.QueryRow(bg, `SELECT state FROM public.mindmax_agent_runs WHERE id=$1 FOR UPDATE`, id).Scan(&state) != nil || state != "running" {
+	if tx.QueryRow(bg, `SELECT state FROM mindmax_agent_runs WHERE id=$1`, id).Scan(&state) != nil || state != "running" {
 		return
 	}
 	var proposal *string
 	if len(st.ops) > 0 {
 		pid := notes.NewID()
 		var request string
-		if tx.QueryRow(bg, `SELECT request FROM public.mindmax_agent_runs WHERE id=$1`, id).Scan(&request) != nil {
+		if tx.QueryRow(bg, `SELECT request FROM mindmax_agent_runs WHERE id=$1`, id).Scan(&request) != nil {
 			return
 		}
 		ops, _ := json.Marshal(st.ops)
-		if _, err := tx.Exec(bg, `INSERT INTO public.mindmax_agent_proposals(id,owner_id,workspace_id,request,summary,operations,state,expires_at) VALUES($1,$2,$3,$4,$5,$6,'pending',clock_timestamp()+$7::interval)`,
-			pid, st.p.UserID, st.p.WorkspaceID, request, st.summary, ops, proposalLifetime.String()); err != nil {
+		if _, err := tx.Exec(bg, `INSERT INTO mindmax_agent_proposals(id,owner_id,workspace_id,request,summary,operations,state,expires_at) VALUES($1,$2,$3,$4,$5,$6,'pending',$7)`,
+			pid, st.p.UserID, st.p.WorkspaceID, request, st.summary, string(ops), database.TS(time.Now().Add(proposalLifetime))); err != nil {
 			return
 		}
 		proposal = &pid
 	}
-	if _, err := tx.Exec(bg, `UPDATE public.mindmax_agent_runs SET state='done',steps=$2,model_calls=$3,tool_calls=$4,proposal_id=$5,finished_at=clock_timestamp() WHERE id=$1`, id, steps, modelCalls, toolCalls, proposal); err != nil {
+	if _, err := tx.Exec(bg, `UPDATE mindmax_agent_runs SET state='done',steps=$2,model_calls=$3,tool_calls=$4,proposal_id=$5,finished_at=mm_now() WHERE id=$1`, id, string(steps), modelCalls, toolCalls, proposal); err != nil {
 		return
 	}
-	_ = tx.Commit(bg)
+	_ = tx.Commit()
 }
 
 func (h *Handler) run(ctx context.Context, id string, p identity.Principal, cfg meetings.ProviderConfig, request string, contextNote *string) {
@@ -218,9 +219,11 @@ func (h *Handler) loadRun(ctx context.Context, p identity.Principal, id string) 
 	var r Run
 	var steps []byte
 	var code, msg *string
-	err := h.Pool.QueryRow(ctx, `SELECT id::text,request,context_note_id::text,state,steps,model_calls,tool_calls,error_code,error_message,proposal_id::text,created_at,finished_at
-		FROM public.mindmax_agent_runs WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID).
-		Scan(&r.ID, &r.Request, &r.ContextNoteID, &r.State, &steps, &r.ModelCalls, &r.ToolCalls, &code, &msg, &r.ProposalID, &r.CreatedAt, &r.FinishedAt)
+	var created database.Time
+	var finished database.NullTime
+	err := h.Pool.QueryRow(ctx, `SELECT id,request,context_note_id,state,steps,model_calls,tool_calls,error_code,error_message,proposal_id,created_at,finished_at
+		FROM mindmax_agent_runs WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`, id, p.UserID, p.WorkspaceID).
+		Scan(&r.ID, &r.Request, &r.ContextNoteID, &r.State, &steps, &r.ModelCalls, &r.ToolCalls, &code, &msg, &r.ProposalID, &created, &finished)
 	if err != nil {
 		return r, err
 	}
@@ -234,9 +237,9 @@ func (h *Handler) loadRun(ctx context.Context, p identity.Principal, id string) 
 	if msg != nil {
 		r.ErrorMessage = *msg
 	}
-	r.CreatedAt = r.CreatedAt.UTC()
-	if r.FinishedAt != nil {
-		t := r.FinishedAt.UTC()
+	r.CreatedAt = created.Time.UTC()
+	if finished.Valid {
+		t := finished.Time.UTC()
 		r.FinishedAt = &t
 	}
 	return r, nil

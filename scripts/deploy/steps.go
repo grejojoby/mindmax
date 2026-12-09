@@ -71,11 +71,28 @@ func (r *runner) installApp() (err error) {
 	return nil
 }
 
+// backup copies the whole data volume (the SQLite database mindmax.db plus attachments) with the app stopped, so the
+// database and its files match. It is skipped on the first deploy, when the volume does not exist yet.
 func (r *runner) backup() error {
-	if err := r.exec(r.c.src, r.c.ctl, "backup", "-out", r.c.backups, "-env-file", r.c.envFile, "-project", r.project); err != nil {
+	volume := r.project + "_data"
+	if err := exec.Command(r.docker, "volume", "inspect", volume).Run(); err != nil {
+		logf("no data volume %s yet: nothing to back up", volume)
+		return nil
+	}
+	dir := filepath.Join(r.c.backups, "backup-"+time.Now().UTC().Format("20060102T150405Z"))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	r.backupDir = newestBackup(r.c.backups)
+	// Stopping is best effort: on the first SQLite deploy the old app may not be running.
+	r.exec(r.c.src, r.docker, "compose", "--project-name", r.project, "--env-file", r.c.envFile, "stop", "app")
+	// The currently installed app image (Alpine, has tar) does the copy, so nothing is pulled.
+	err := r.exec("", r.docker, "run", "--rm", "--pull=never", "--user", "0:0", "--entrypoint", "tar",
+		"-v", volume+":/data:ro", "-v", dir+":/backup", r.image, "-C", "/data", "-czf", "/backup/data.tar.gz", ".")
+	if err != nil {
+		os.RemoveAll(dir)
+		return err
+	}
+	r.backupDir = dir
 	logf("backup written to %s", r.backupDir)
 	if removed, err := pruneBackups(r.c.backups, 5); err != nil {
 		logf("pruning backups: %v", err)

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -21,32 +20,10 @@ import (
 )
 
 func TestProjectsIntegration(t *testing.T) {
-	url := os.Getenv("MINDMAX_PROJECTS_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("set MINDMAX_PROJECTS_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	store, err := database.Open(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("refusing a nonempty public schema (%d, %v)", count, err)
-	}
-	defer func() {
-		c, stop := context.WithTimeout(context.Background(), 10*time.Second)
-		defer stop()
-		if _, err := pool.Exec(c, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	}()
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
+	var err error
 	tokens := []string{strings.Repeat("a", 43), strings.Repeat("b", 43)}
 	for i, token := range tokens {
 		u, ws := fmt.Sprintf("user%d", i), fmt.Sprintf("workspace%d", i)
@@ -55,10 +32,10 @@ func TestProjectsIntegration(t *testing.T) {
 			sql  string
 			args []any
 		}{
-			{`INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$2,'x','x')`, []any{u, u + "@example.invalid"}},
-			{`INSERT INTO public.mindmax_workspaces(id,name) VALUES($1,$1)`, []any{ws}},
-			{`INSERT INTO public.mindmax_memberships VALUES($1,$2,'owner')`, []any{u, ws}},
-			{`INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, []any{sum[:], u, ws}},
+			{`INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$2,x'78',x'78')`, []any{u, u + "@example.invalid"}},
+			{`INSERT INTO mindmax_workspaces(id,name) VALUES($1,$1)`, []any{ws}},
+			{`INSERT INTO mindmax_memberships VALUES($1,$2,'owner')`, []any{u, ws}},
+			{`INSERT INTO mindmax_sessions VALUES($1,$2,$3,'2999-01-01T00:00:00.000Z')`, []any{sum[:], u, ws}},
 		} {
 			if _, err = pool.Exec(ctx, q.sql, q.args...); err != nil {
 				t.Fatal(err)
@@ -102,9 +79,9 @@ func TestProjectsIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer tx.Rollback(ctx)
+		defer tx.Rollback()
 		id, _, err := notes.CreateChild(ctx, tx, fmt.Sprintf("user%d", account), fmt.Sprintf("workspace%d", account), parent, title, json.RawMessage(`{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"`+notes.NewID()+`"}}]}`))
-		if err != nil || tx.Commit(ctx) != nil {
+		if err != nil || tx.Commit() != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -112,7 +89,7 @@ func TestProjectsIntegration(t *testing.T) {
 	projectOf := func(id string) string {
 		t.Helper()
 		var project *string
-		if err := pool.QueryRow(ctx, `SELECT project_id::text FROM public.mindmax_notes WHERE id=$1`, id).Scan(&project); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT project_id FROM mindmax_notes WHERE id=$1`, id).Scan(&project); err != nil {
 			t.Fatal(err)
 		}
 		if project == nil {
@@ -233,10 +210,10 @@ func TestProjectsIntegration(t *testing.T) {
 
 	// Move mp (P7.2): the project change and who gains or loses read-only access; nothing changes.
 	folder := newNote(0, "", "Shared folder")
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children) VALUES($1,'user0','workspace0',$2,'user1',true)`, notes.NewID(), folder); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_shares(id,owner_id,workspace_id,note_id,recipient_id,include_children) VALUES($1,'user0','workspace0',$2,'user1',true)`, notes.NewID(), folder); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO public.mindmax_shares(id,owner_id,workspace_id,note_id,link_hash,include_children) VALUES($1,'user0','workspace0',$2,decode(repeat('12',32),'hex'),false)`, notes.NewID(), folder); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO mindmax_shares(id,owner_id,workspace_id,note_id,link_hash,include_children) VALUES($1,'user0','workspace0',$2,randomblob(32),false)`, notes.NewID(), folder); err != nil {
 		t.Fatal(err)
 	}
 	var mp struct {
@@ -262,11 +239,11 @@ func TestProjectsIntegration(t *testing.T) {
 		t.Fatalf("unknown query keys: %d", code)
 	}
 	// A move across project and share boundaries keeps the note's id, revision and favorite.
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET favorite=true WHERE id=$1`, top); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET favorite=1 WHERE id=$1`, top); err != nil {
 		t.Fatal(err)
 	}
 	var revBefore int64
-	_ = pool.QueryRow(ctx, `SELECT revision FROM public.mindmax_notes WHERE id=$1`, top).Scan(&revBefore)
+	_ = pool.QueryRow(ctx, `SELECT revision FROM mindmax_notes WHERE id=$1`, top).Scan(&revBefore)
 	call(0, "PATCH", "/api/v1/navigation/"+top, `{"expectedParentId":null,"parentId":"`+created+`"}`, nil)
 	mp.Lost, mp.Gained = nil, nil
 	call(0, "GET", "/api/v1/navigation/"+top+"/move-preview?parentId="+folder, "", &mp)
@@ -275,13 +252,13 @@ func TestProjectsIntegration(t *testing.T) {
 	}
 	var fav bool
 	var revAfter int64
-	_ = pool.QueryRow(ctx, `SELECT favorite, revision FROM public.mindmax_notes WHERE id=$1`, top).Scan(&fav, &revAfter)
+	_ = pool.QueryRow(ctx, `SELECT favorite, revision FROM mindmax_notes WHERE id=$1`, top).Scan(&fav, &revAfter)
 	if !fav || revAfter != revBefore || projectOf(top) != alpha {
 		t.Fatalf("a move must keep favorite and revision: %v %d %d", fav, revBefore, revAfter)
 	}
 	call(0, "PATCH", "/api/v1/navigation/"+top, `{"expectedParentId":"`+created+`","parentId":null}`, nil)
 	call(0, "POST", "/api/v1/projects/assign", `{"noteId":"`+top+`","projectId":null}`, nil)
-	if _, err := pool.Exec(ctx, `UPDATE public.mindmax_notes SET favorite=false WHERE id=$1`, top); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE mindmax_notes SET favorite=0 WHERE id=$1`, top); err != nil {
 		t.Fatal(err)
 	}
 
@@ -441,7 +418,7 @@ func TestProjectsIntegration(t *testing.T) {
 		t.Fatalf("delete with trash: %d %+v", code, deleted)
 	}
 	var trashed int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_notes WHERE id = ANY($1::uuid[]) AND deleted_at IS NOT NULL AND project_id IS NULL`, []string{created, child, grandchild, loose}).Scan(&trashed)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_notes WHERE id IN (SELECT value FROM json_each($1)) AND deleted_at IS NOT NULL AND project_id IS NULL`, database.JSONList([]string{created, child, grandchild, loose})).Scan(&trashed)
 	if trashed != 4 {
 		t.Fatalf("every note of the project must be in the Trash, found %d", trashed)
 	}
@@ -457,7 +434,7 @@ func TestProjectsIntegration(t *testing.T) {
 		t.Fatalf("delete keeping notes: %d %+v", code, deleted)
 	}
 	var alive bool
-	_ = pool.QueryRow(ctx, `SELECT deleted_at IS NULL AND project_id IS NULL FROM public.mindmax_notes WHERE id=$1`, top).Scan(&alive)
+	_ = pool.QueryRow(ctx, `SELECT deleted_at IS NULL AND project_id IS NULL FROM mindmax_notes WHERE id=$1`, top).Scan(&alive)
 	if !alive {
 		t.Fatal("kept notes must stay, in no project")
 	}
@@ -558,7 +535,7 @@ func TestProjectsIntegration(t *testing.T) {
 		t.Fatalf("leaving Leaf loses the Root grant's reader: %d %+v", code, change)
 	}
 	var reaches bool
-	_ = pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.mindmax_notes n WHERE n.id=$1 AND n.project_id IN (SELECT public.mindmax_project_branch($2::uuid)))`, inLeaf, root).Scan(&reaches)
+	_ = pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_notes n WHERE n.id=$1 AND n.project_id IN (`+projectBranch("$2")+`))`, inLeaf, root).Scan(&reaches)
 	if !reaches {
 		t.Fatal("Root's branch must include Leaf's notes")
 	}
@@ -591,9 +568,9 @@ func TestProjectsIntegration(t *testing.T) {
 		t.Fatalf("delete branch: %d %+v", code, gone)
 	}
 	var left int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_projects WHERE id = ANY($1::uuid[])`, []string{root, leaf, chain}).Scan(&left)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_projects WHERE id IN (SELECT value FROM json_each($1))`, database.JSONList([]string{root, leaf, chain})).Scan(&left)
 	var alive2 bool
-	_ = pool.QueryRow(ctx, `SELECT deleted_at IS NULL AND project_id IS NULL FROM public.mindmax_notes WHERE id=$1`, inLeaf).Scan(&alive2)
+	_ = pool.QueryRow(ctx, `SELECT deleted_at IS NULL AND project_id IS NULL FROM mindmax_notes WHERE id=$1`, inLeaf).Scan(&alive2)
 	if left != 0 || !alive2 {
 		t.Fatalf("branch deleted, notes kept in no project: %d %v", left, alive2)
 	}

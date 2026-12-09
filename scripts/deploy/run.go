@@ -21,6 +21,7 @@ type runner struct {
 	c                          config
 	docker, npm                string
 	registry, port, project    string
+	image                      string
 	backupDir                  string
 	appWasRunning, appReplaced bool
 }
@@ -44,7 +45,7 @@ func (r *runner) exec(dir, name string, args ...string) error {
 }
 
 func (r *runner) loadEnv() {
-	r.port, r.project = "9766", "mindmax"
+	r.port, r.project, r.image = "9766", "mindmax", "mindmax:local"
 	b, err := os.ReadFile(r.c.envFile)
 	if err != nil {
 		return
@@ -56,6 +57,9 @@ func (r *runner) loadEnv() {
 	}
 	if v, ok := envValue(s, "COMPOSE_PROJECT_NAME"); ok && v != "" {
 		r.project = v
+	}
+	if v, ok := envValue(s, "MINDMAX_IMAGE"); ok && v != "" {
+		r.image = v
 	}
 	r.docker, r.npm = lookIn(basePath, "docker"), findNpm()
 }
@@ -80,8 +84,7 @@ func (r *runner) steps(sha string) []step {
 		{"npm --prefix web run typecheck", func() error { return r.exec(src, r.npm, npmArgs("run", "typecheck")...) }},
 		{"build Mac app (apps/macos/build-app.sh)", func() error { return r.exec(filepath.Join(src, "apps/macos"), "/bin/sh", "build-app.sh") }},
 		{"install Mac app into /Applications", r.installApp},
-		{"build mindmaxctl", func() error { return r.exec(src, c.goBin, "build", "-o", c.ctl, "./cmd/mindmaxctl") }},
-		{"backup database and files (mindmaxctl backup, keep newest 5)", r.backup},
+		{"back up the data volume (SQLite + attachments, keep newest 5)", r.backup},
 		{"docker compose up --build -d --wait (project " + r.project + ")", r.composeUp},
 		{"wait for /readyz on 127.0.0.1:" + r.port + " (120 s)", r.waitReady},
 	}
@@ -147,7 +150,7 @@ func cmdRun(c config, args []string) int {
 			}
 			logf("FAILED at %s: %s", s.name, msg)
 			if r.backupDir != "" {
-				logf("rollback: previous SHA %s; backup %s; run the previous image and `mindmaxctl restore -yes <backup>` (docs/local-deploy.md)", orNone(st.LastDeployedSHA), r.backupDir)
+				logf("rollback: previous SHA %s; backup %s; restore data.tar.gz into the data volume and check out the previous SHA (docs/local-deploy.md)", orNone(st.LastDeployedSHA), r.backupDir)
 			}
 			st.LastAttemptSHA, st.LastResult, st.FailedStep, st.Message = sha, "failure", s.name, msg
 			st.LastBackup, st.UpdatedAt = firstNonEmpty(r.backupDir, st.LastBackup), time.Now().Format(time.RFC3339)

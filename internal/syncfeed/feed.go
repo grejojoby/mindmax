@@ -10,13 +10,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Handler struct{ pool *pgxpool.Pool }
+type Handler struct{ db *database.DB }
 
-func New(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
+func New(db *database.DB) *Handler { return &Handler{db: db} }
 
 type change struct {
 	Cursor   string `json:"cursor"`
@@ -52,6 +52,7 @@ func fail(w http.ResponseWriter, code int, message string) {
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
 }
+
 // resync answers 410 with a cursor the client may adopt after it has refreshed its
 // cached notes. High is read before the client refreshes, so a change made during
 // the refresh still appears in the feed after resumeCursor.
@@ -101,14 +102,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if h.pool == nil {
+	if h.db == nil {
 		fail(w, 503, "Changes are unavailable. Try again shortly.")
 		return
 	}
 	var high, floor int64
 	var member bool
-	err = h.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2),COALESCE(c.current_cursor,0),COALESCE(c.floor_cursor,0)
-		FROM (SELECT 1) one LEFT JOIN public.mindmax_sync_counters c ON c.owner_id=$1 AND c.workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&member, &high, &floor)
+	err = h.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2),COALESCE(c.current_cursor,0),COALESCE(c.floor_cursor,0)
+		FROM (SELECT 1) one LEFT JOIN mindmax_sync_counters c ON c.owner_id=$1 AND c.workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&member, &high, &floor)
 	if err != nil {
 		fail(w, 503, "Changes are unavailable. Try again shortly.")
 		return
@@ -129,7 +130,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		resync(w, scope, high, "expired")
 		return
 	}
-	rows, err := h.pool.Query(r.Context(), `SELECT cursor,note_id::text,kind,revision,purged FROM public.mindmax_sync_changes WHERE owner_id=$1 AND workspace_id=$2 AND cursor>$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2) ORDER BY cursor LIMIT $4`, p.UserID, p.WorkspaceID, after, limit+1)
+	rows, err := h.db.Query(r.Context(), `SELECT cursor,note_id,kind,revision,purged FROM mindmax_sync_changes WHERE owner_id=$1 AND workspace_id=$2 AND cursor>$3 AND EXISTS(SELECT 1 FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2) ORDER BY cursor LIMIT $4`, p.UserID, p.WorkspaceID, after, limit+1)
 	if err != nil {
 		fail(w, 503, "Changes are unavailable. Try again shortly.")
 		return
