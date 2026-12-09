@@ -1,0 +1,80 @@
+{
+  "fileTitle": "bom-crlf-frontmatter",
+  "title": "bom-crlf-frontmatter",
+  "meta": {},
+  "version": 5,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "bulletList",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "content": [
+          {
+            "type": "listItem",
+            "attrs": {
+              "id": "00000000-0000-4000-8000-000000000002"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "id": "00000000-0000-4000-8000-000000000003"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "listItem",
+            "attrs": {
+              "id": "00000000-0000-4000-8000-000000000004"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "id": "00000000-0000-4000-8000-000000000005"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "callout",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "kind": "tip"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "id": "00000000-0000-4000-8000-000000000007"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "tip"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

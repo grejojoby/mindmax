@@ -1,0 +1,74 @@
+{
+  "fileTitle": "hindi-hinglish",
+  "title": "hindi-hinglish",
+  "meta": {},
+  "version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "heading",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": 1
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Hindi"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000002"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "नमस्ते दुनिया, यह एक "
+          },
+          {
+            "type": "text",
+            "text": "परीक्षण",
+            "marks": [
+              {
+                "type": "bold"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " है।"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000003"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Kal meeting hai, "
+          },
+          {
+            "type": "text",
+            "text": "jaldi",
+            "marks": [
+              {
+                "type": "bold"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " aana yaar."
+          }
+        ]
+      }
+    ]
+  }
+}

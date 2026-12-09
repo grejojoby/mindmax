@@ -1,0 +1,241 @@
+{
+  "names": [
+    {
+      "title": "Meeting notes",
+      "name": "Meeting notes",
+      "needsTitle": false
+    },
+    {
+      "title": "Plan/Q1",
+      "name": "Plan-Q1",
+      "needsTitle": true
+    },
+    {
+      "title": "a\\b",
+      "name": "a-b",
+      "needsTitle": true
+    },
+    {
+      "title": "a:b",
+      "name": "a-b",
+      "needsTitle": true
+    },
+    {
+      "title": "a*b",
+      "name": "a-b",
+      "needsTitle": true
+    },
+    {
+      "title": "a?b",
+      "name": "a-b",
+      "needsTitle": true
+    },
+    {
+      "title": "a\"b",
+      "name": "a-b",
+      "needsTitle": true
+    },
+    {
+      "title": "a<b",
+      "name": "a-b",
+      "needsTitle": true
+    },
+    {
+      "title": "a>b",
+      "name": "a-b",
+      "needsTitle": true
+    },
+    {
+      "title": "a|b",
+      "name": "a-b",
+      "needsTitle": true
+    },
+    {
+      "title": "tab\there",
+      "name": "tab-here",
+      "needsTitle": true
+    },
+    {
+      "title": "line\nbreak",
+      "name": "line-break",
+      "needsTitle": true
+    },
+    {
+      "title": "nul\u0000byte",
+      "name": "nul-byte",
+      "needsTitle": true
+    },
+    {
+      "title": "bell\u0007",
+      "name": "bell-",
+      "needsTitle": true
+    },
+    {
+      "title": "delx",
+      "name": "del-x",
+      "needsTitle": true
+    },
+    {
+      "title": ".hidden",
+      "name": "hidden",
+      "needsTitle": true
+    },
+    {
+      "title": "...dots",
+      "name": "dots",
+      "needsTitle": true
+    },
+    {
+      "title": "trail.",
+      "name": "trail",
+      "needsTitle": true
+    },
+    {
+      "title": "trail   ",
+      "name": "trail",
+      "needsTitle": true
+    },
+    {
+      "title": "x. . ",
+      "name": "x",
+      "needsTitle": true
+    },
+    {
+      "title": "",
+      "name": "Untitled",
+      "needsTitle": true
+    },
+    {
+      "title": "...",
+      "name": "Untitled",
+      "needsTitle": true
+    },
+    {
+      "title": "CON",
+      "name": "CON (note)",
+      "needsTitle": true
+    },
+    {
+      "title": "prn",
+      "name": "prn (note)",
+      "needsTitle": true
+    },
+    {
+      "title": "Aux",
+      "name": "Aux (note)",
+      "needsTitle": true
+    },
+    {
+      "title": "nul",
+      "name": "nul (note)",
+      "needsTitle": true
+    },
+    {
+      "title": "con.txt",
+      "name": "con.txt (note)",
+      "needsTitle": true
+    },
+    {
+      "title": "Com1",
+      "name": "Com1 (note)",
+      "needsTitle": true
+    },
+    {
+      "title": "lpt9.notes",
+      "name": "lpt9.notes (note)",
+      "needsTitle": true
+    },
+    {
+      "title": "COM10",
+      "name": "COM10",
+      "needsTitle": false
+    },
+    {
+      "title": "CONSOLE",
+      "name": "CONSOLE",
+      "needsTitle": false
+    },
+    {
+      "title": "con ",
+      "name": "con (note)",
+      "needsTitle": true
+    },
+    {
+      "title": "_attachments",
+      "name": "_attachments (note)",
+      "needsTitle": true
+    },
+    {
+      "title": "_Attachments",
+      "name": "_Attachments (note)",
+      "needsTitle": true
+    },
+    {
+      "title": "_attachments.md",
+      "name": "_attachments.md",
+      "needsTitle": false
+    },
+    {
+      "title": "बैठक के नोट्स",
+      "name": "बैठक के नोट्स",
+      "needsTitle": false
+    },
+    {
+      "title": "Standup kal ka plan",
+      "name": "Standup kal ka plan",
+      "needsTitle": false
+    },
+    {
+      "title": "café",
+      "name": "café",
+      "needsTitle": true
+    },
+    {
+      "title": "🚀 Launch",
+      "name": "🚀 Launch",
+      "needsTitle": false
+    },
+    {
+      "title": "कककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककक",
+      "name": "कककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककककक",
+      "needsTitle": true
+    },
+    {
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbb",
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "needsTitle": true
+    }
+  ],
+  "unique": [
+    {
+      "name": "Meeting",
+      "siblings": [
+        "Other",
+        "Notes"
+      ],
+      "want": "Meeting"
+    },
+    {
+      "name": "Plan",
+      "siblings": [
+        "plan"
+      ],
+      "want": "Plan (2)"
+    },
+    {
+      "name": "café",
+      "siblings": [
+        "café"
+      ],
+      "want": "café (2)"
+    },
+    {
+      "name": "Plan",
+      "siblings": [
+        "Plan",
+        "Plan (2)"
+      ],
+      "want": "Plan (3)"
+    }
+  ]
+}

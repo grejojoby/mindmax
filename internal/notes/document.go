@@ -53,6 +53,8 @@ type documentMark struct {
 // 4 adds the toggle block (its first paragraph is the title; the rest folds away).
 // 5 adds the callout block (a kind plus paragraphs and lists) and the decision block
 // (a kind, optional condition, replaces and date, with inline text).
+// 6 adds heading levels 4-6 and the markdownSource block: Markdown a note cannot represent, kept as
+// plain text with no marks and written back verbatim (files contract, sections 9 and 11).
 // A document's version is derived from its content and must be stated exactly, so a
 // client that only knows version 1 refuses to open (and therefore cannot rewrite
 // without) tables or meeting blocks, instead of silently dropping them.
@@ -114,7 +116,7 @@ func documentSchema(raw json.RawMessage) (int, error) {
 			if !inline {
 				return false
 			}
-		case "codeBlock":
+		case "codeBlock", "markdownSource":
 			if n.Type != "text" || len(n.Marks) > 0 {
 				return false
 			}
@@ -159,7 +161,7 @@ func documentSchema(raw json.RawMessage) (int, error) {
 			if len(n.Attrs) > 0 || len(n.Content) > 0 || n.Text != nil {
 				return false
 			}
-		case "paragraph", "heading", "blockquote", "listItem", "bulletList", "orderedList", "codeBlock", "horizontalRule", "taskList", "taskItem", "toggle", "callout", "decision":
+		case "paragraph", "heading", "blockquote", "listItem", "bulletList", "orderedList", "codeBlock", "horizontalRule", "taskList", "taskItem", "toggle", "callout", "decision", "markdownSource":
 			allowed["id"] = true
 			var id string
 			if json.Unmarshal(n.Attrs["id"], &id) != nil || !validUUID(id) || ids[strings.ToLower(id)] {
@@ -173,8 +175,11 @@ func documentSchema(raw json.RawMessage) (int, error) {
 			case "heading":
 				allowed["level"] = true
 				var level int
-				if json.Unmarshal(n.Attrs["level"], &level) != nil || level < 1 || level > 3 {
+				if json.Unmarshal(n.Attrs["level"], &level) != nil || level < 1 || level > 6 {
 					return false
+				}
+				if level > 3 {
+					version = max(version, 6)
 				}
 			case "orderedList":
 				allowed["start"] = true
@@ -196,6 +201,8 @@ func documentSchema(raw json.RawMessage) (int, error) {
 						return false
 					}
 				}
+			case "markdownSource":
+				version = max(version, 6)
 			case "callout":
 				allowed["kind"] = true
 				var kind string

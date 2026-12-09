@@ -125,3 +125,5 @@
 .notes-page .tiptap a.dev-chip:hover { color: var(--text); }
 @media (pointer: coarse) { .notes-page .tiptap a.dev-chip { min-height: 44px; line-height: 42px; } }
 @media (forced-colors: active) { .notes-page .tiptap a.dev-chip { border: 1px solid LinkText; } }
+/* Markdown kept as source (schema version 6, files contract section 9): shown and edited as plain text, saved verbatim. */
+.note-markdown-source { margin: 8px 0; white-space: pre-wrap; color: var(--secondary); }

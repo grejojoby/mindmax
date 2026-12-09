@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -18,50 +17,25 @@ import (
 )
 
 func TestNotesIntegration(t *testing.T) {
-	databaseURL := os.Getenv("MINDMAX_NOTES_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_NOTES_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	store, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	pool := store.IdentityPool()
-	var count int
-	if err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public')+(SELECT count(*) FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')+(SELECT count(*) FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public')`).Scan(&count); err != nil {
-		t.Fatal(err)
-	}
-	if count != 0 {
-		t.Fatal("refusing nonempty public schema")
-	}
-	defer func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		if _, err := pool.Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	}()
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := database.OpenTest(t)
+	var err error
 	tokens := []string{strings.Repeat("a", 43), strings.Repeat("b", 43)}
 	for i, token := range tokens {
 		u := fmt.Sprintf("user%d", i)
 		ws := fmt.Sprintf("workspace%d", i)
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$2,'x','x')`, u, u+"@example.invalid"); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_users(id,name,email,password_salt,password_hash) VALUES($1,$1,$2,$3,$3)`, u, u+"@example.invalid", []byte("x")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_workspaces(id,name) VALUES($1,$1)`, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_workspaces(id,name) VALUES($1,$1)`, ws); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_memberships VALUES($1,$2,'owner')`, u, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_memberships VALUES($1,$2,'owner')`, u, ws); err != nil {
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256([]byte(token))
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_sessions VALUES($1,$2,$3,CURRENT_TIMESTAMP+INTERVAL '1 day')`, sum[:], u, ws); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO mindmax_sessions VALUES($1,$2,$3,$4)`, sum[:], u, ws, database.TS(time.Now().Add(24*time.Hour))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -150,7 +124,10 @@ func TestNotesIntegration(t *testing.T) {
 	if json.Unmarshal(page.Body.Bytes(), &list) != nil || len(list.Notes) != 2 || list.NextCursor != nil {
 		t.Fatal("second page invalid")
 	}
-	if _, err = pool.Exec(ctx, `DELETE FROM public.mindmax_sessions WHERE user_id='user0';DELETE FROM public.mindmax_memberships WHERE user_id='user0'`); err != nil {
+	if _, err = pool.Exec(ctx, `DELETE FROM mindmax_sessions WHERE user_id='user0'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `DELETE FROM mindmax_memberships WHERE user_id='user0'`); err != nil {
 		t.Fatal(err)
 	}
 	assert(request("GET", "/"+id, "", 0), 401)

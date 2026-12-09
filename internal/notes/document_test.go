@@ -86,3 +86,52 @@ func TestToggleBlock(t *testing.T) {
 		}
 	}
 }
+
+// Schema version 6 (files contract section 11): heading levels 4-6 and the markdownSource block.
+func TestSchemaVersion6(t *testing.T) {
+	id := func(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
+	heading := func(level int) string {
+		return fmt.Sprintf(`{"type":"doc","content":[{"type":"heading","attrs":{"id":"%s","level":%d},"content":[{"type":"text","text":"H"}]}]}`, id(1), level)
+	}
+	for level, want := range map[int]int{1: 1, 3: 1, 4: 6, 6: 6} {
+		if v, err := documentSchema(json.RawMessage(heading(level))); err != nil || v != want {
+			t.Errorf("heading level %d: version %d, %v; want %d", level, v, err, want)
+		}
+	}
+	for _, level := range []int{0, 7} {
+		if _, err := documentSchema(json.RawMessage(heading(level))); err == nil {
+			t.Errorf("accepted heading level %d", level)
+		}
+	}
+	source := func(n int, inner string) string {
+		return fmt.Sprintf(`{"type":"markdownSource","attrs":{"id":"%s"},"content":[%s]}`, id(n), inner)
+	}
+	text := `{"type":"text","text":"[^1]: <div>kept</div>"}`
+	para := func(n int) string { return fmt.Sprintf(`{"type":"paragraph","attrs":{"id":"%s"}}`, id(n)) }
+	valid := map[string]string{
+		"top level":   `{"type":"doc","content":[` + source(1, text) + `]}`,
+		"empty":       `{"type":"doc","content":[` + source(1, ``) + `]}`,
+		"in a toggle": `{"type":"doc","content":[{"type":"toggle","attrs":{"id":"` + id(2) + `"},"content":[` + para(3) + `,` + source(1, text) + `]}]}`,
+		"in a list":   `{"type":"doc","content":[{"type":"bulletList","attrs":{"id":"` + id(2) + `"},"content":[{"type":"listItem","attrs":{"id":"` + id(3) + `"},"content":[` + para(4) + `,` + source(1, text) + `]}]}]}`,
+		"in a quote":  `{"type":"doc","content":[{"type":"blockquote","attrs":{"id":"` + id(2) + `"},"content":[` + source(1, text) + `]}]}`,
+	}
+	for name, doc := range valid {
+		if v, err := documentSchema(json.RawMessage(doc)); err != nil || v != 6 {
+			t.Errorf("%s: version %d, %v; want 6", name, v, err)
+		}
+	}
+	invalid := map[string]string{
+		"marked text":    `{"type":"doc","content":[` + source(1, `{"type":"text","text":"x","marks":[{"type":"bold"}]}`) + `]}`,
+		"hard break":     `{"type":"doc","content":[` + source(1, `{"type":"hardBreak"}`) + `]}`,
+		"block child":    `{"type":"doc","content":[` + source(1, para(2)) + `]}`,
+		"no id":          `{"type":"doc","content":[{"type":"markdownSource","content":[` + text + `]}]}`,
+		"extra attr":     `{"type":"doc","content":[{"type":"markdownSource","attrs":{"id":"` + id(1) + `","language":"md"}}]}`,
+		"in a callout":   `{"type":"doc","content":[{"type":"callout","attrs":{"id":"` + id(2) + `","kind":"note"},"content":[` + para(3) + `,` + source(1, text) + `]}]}`,
+		"in a paragraph": `{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"` + id(2) + `"},"content":[` + source(1, text) + `]}]}`,
+	}
+	for name, doc := range invalid {
+		if _, err := documentSchema(json.RawMessage(doc)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

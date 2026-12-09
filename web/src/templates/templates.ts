@@ -48,7 +48,7 @@ export const copyBlocks = (content: JSONContent, options: CopyOptions): JSONCont
 
 /** A template this client cannot read (a newer note version) is refused. */
 export function readable(schemaVersion: unknown, content: JSONContent): boolean {
-  return isSchemaVersion(schemaVersion) && schemaVersionFor(content) <= 5;
+  return isSchemaVersion(schemaVersion) && schemaVersionFor(content) <= 6;
 }
 
 export const today = (d = new Date()) => ({ date: journalTitle(dayKey(d)), day: d });

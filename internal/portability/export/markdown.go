@@ -280,7 +280,7 @@ func (w writer) block(n node) string {
 		return w.inline(n)
 	case "heading":
 		level := 1
-		if f, ok := attrs(n)["level"].(float64); ok && f >= 1 && f <= 3 {
+		if f, ok := attrs(n)["level"].(float64); ok && f >= 1 && f <= 6 {
 			level = int(f)
 		}
 		return strings.Repeat("#", level) + " " + w.inline(n)

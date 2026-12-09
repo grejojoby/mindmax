@@ -1,0 +1,31 @@
+{
+  "fileTitle": "fm-attachments",
+  "title": "Real: title",
+  "meta": {
+    "id": "3f0c1d1e-8a54-4c1b-9d2e-6b7a0c9e4f21",
+    "title": "Real: title",
+    "attachments": [
+      "_attachments/a.png",
+      "_attachments/b c.pdf"
+    ],
+    "templates": true
+  },
+  "version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Text"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -122,12 +122,12 @@ func TestTablesAndOversizeFallback(t *testing.T) {
 
 func TestHeadingDepthHTMLAndSoftBreaks(t *testing.T) {
 	res := convert(t, "###### deep\n\n<div>raw</div>\n\nline one\nline two <b>x</b>\n", nil)
-	has(t, res, `"level":3`)
+	has(t, res, `"level":6`)
 	has(t, res, "raw")
 	has(t, res, "line one line two")
 	k := kinds(res)
-	if !k["heading-level"] || !k["html"] {
-		t.Fatalf("expected heading-level and html warnings: %v", res.Warnings)
+	if k["heading-level"] || !k["html"] {
+		t.Fatalf("expected an html warning and no heading-level warning (levels 4-6 are kept, schema version 6): %v", res.Warnings)
 	}
 	if strings.Contains(string(res.Doc), "<b>") || strings.Contains(string(res.Doc), "<div>") && !strings.Contains(string(res.Doc), "codeBlock") {
 		t.Fatal("HTML must never be kept as markup")

@@ -1,0 +1,141 @@
+{
+  "fileTitle": "spellings",
+  "title": "spellings",
+  "meta": {},
+  "version": 6,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "bulletList",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "content": [
+          {
+            "type": "listItem",
+            "attrs": {
+              "id": "00000000-0000-4000-8000-000000000002"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "id": "00000000-0000-4000-8000-000000000003"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "listItem",
+            "attrs": {
+              "id": "00000000-0000-4000-8000-000000000004"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "id": "00000000-0000-4000-8000-000000000005"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000006"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "bold",
+            "marks": [
+              {
+                "type": "bold"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " text"
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "level": 1
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Title"
+          }
+        ]
+      },
+      {
+        "type": "markdownSource",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000008"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "$$\nx^2\n$$"
+          }
+        ]
+      },
+      {
+        "type": "markdownSource",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000009"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "\u003cdiv\u003eraw\u003c/div\u003e"
+          }
+        ]
+      },
+      {
+        "type": "markdownSource",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000010"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "[^1]: note"
+          }
+        ]
+      },
+      {
+        "type": "markdownSource",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000011"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "![[embed]]"
+          }
+        ]
+      }
+    ]
+  }
+}

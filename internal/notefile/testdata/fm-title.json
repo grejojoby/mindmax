@@ -1,0 +1,25 @@
+{
+  "fileTitle": "fm-title",
+  "title": "Real title",
+  "meta": {
+    "title": "Real title"
+  },
+  "version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Hi"
+          }
+        ]
+      }
+    ]
+  }
+}

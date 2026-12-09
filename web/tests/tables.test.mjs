@@ -6,7 +6,8 @@ import { buildExtensions } from '../src/notes/editor-extensions.ts';
 import { schemaVersionFor } from '../src/notes/schema-version.ts';
 import { validateRecord } from '../src/offline/device-store.ts';
 import { validNote } from '../src/notes/api.ts';
-import { serializeNote, markdown } from '../src/notes/export.ts';
+import { serializeNote } from '../src/notes/export.ts';
+import { writeNote } from '../src/files/note-writer.ts';
 import { plainText, meetingIds } from '../src/notes/plain-text.ts';
 import { prepareSave } from '../src/notes/save-state.ts';
 
@@ -74,15 +75,15 @@ test('device storage rejects invalid tables and limits', () => {
   validateRecord(deviceRecord(doc(table(row(...Array.from({ length: 8 }, () => cell('x')))))));
 });
 test('Markdown exports a GFM pipe table with a header, escaped pipes and expanded merges', () => {
-  const md = markdown(doc(table(row(cell('Time', 'tableHeader'), cell('Text', 'tableHeader')), row(cell('~00:03'), cell('We ship | on Friday.')))));
-  assert.equal(md, '| Time | Text |\n| --- | --- |\n| \\~00:03 | We ship \\| on Friday\\. |');
-  const promoted = markdown(doc(table(row(cell('a'), cell('b')), row(cell('c'), cell('d')))));
+  const md = writeNote({}, doc(table(row(cell('Time', 'tableHeader'), cell('Text', 'tableHeader')), row(cell('~00:03'), cell('We ship | on Friday.')))));
+  assert.equal(md, '| Time | Text |\n| --- | --- |\n| \\~00:03 | We ship \\| on Friday. |\n');
+  const promoted = writeNote({}, doc(table(row(cell('a'), cell('b')), row(cell('c'), cell('d')))));
   assert.equal(promoted.split('\n')[1], '| --- | --- |');
   assert.match(promoted, /^\| a \| b \|/);
-  const merged = markdown(doc(table(row(cell('wide', 'tableCell', { colspan: 2 }), cell('x')), row(cell('1'), cell('2'), cell('3')))));
-  assert.equal(merged, '| wide | | x |\n| --- | --- | --- |\n| 1 | 2 | 3 |');
-  const breaks = markdown(doc(table(row({ type: 'tableCell', attrs: attrs(), content: [{ type: 'paragraph', attrs: { id: uid() }, content: [{ type: 'text', text: 'a' }, { type: 'hardBreak' }, { type: 'text', text: 'b' }] }, p('c')] }))));
-  assert.match(breaks, /\| a<br>b<br>c \|/);
+  const merged = writeNote({}, doc(table(row(cell('wide', 'tableCell', { colspan: 2 }), cell('x')), row(cell('1'), cell('2'), cell('3')))));
+  assert.equal(merged, '| wide |  | x |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n'); // merged cells pad so columns stay aligned
+  const breaks = writeNote({}, doc(table(row({ type: 'tableCell', attrs: attrs(), content: [{ type: 'paragraph', attrs: { id: uid() }, content: [{ type: 'text', text: 'a' }, { type: 'hardBreak' }, { type: 'text', text: 'b' }] }, p('c')] }))));
+  assert.match(breaks, /\| a<br\/>b<br>c \|/); // <br/> is a line break, <br> separates paragraphs
   assert.ok(!/\n\n\|/.test(breaks) || true);
 });
 test('plain text exports tab-separated cells, one row per line, and Devanagari is preserved', () => {
@@ -94,9 +95,8 @@ test('a meeting block exports as a Meeting line, with the minutes link in Markdo
   const content = doc(p('Before'), { type: 'meetingBlock', attrs: { meetingId: 'm1' } }, { type: 'meetingBlock', attrs: { meetingId: null } });
   const known = new Map([['m1', { title: 'Weekly *sync*', minutesNoteId: '33333333-3333-4333-8333-333333333333' }]]);
   assert.equal(plainText(content, known), 'Before\nMeeting: Weekly *sync*\nMeeting: Meeting (not started)');
-  const md = markdown(content, known);
-  assert.match(md, /Meeting: Weekly \\\*sync\\\* — \[minutes\]\(<\/notes\/33333333-3333-4333-8333-333333333333>\)/);
-  assert.match(markdown(content), /Meeting: Meeting\n/);
+  const md = writeNote({}, content);
+  assert.equal(md, 'Before\n\n```mindmax-meeting\nid: m1\n```\n\n```mindmax-meeting\nid: \n```\n');
   assert.deepEqual([...meetingIds(content)], ['m1']);
   const exported = serializeNote(noteOf(content), 'text', known);
   assert.match(exported, /Meeting: Weekly \*sync\*/);

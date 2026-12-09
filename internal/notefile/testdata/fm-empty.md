@@ -1,0 +1,4 @@
+---
+---
+
+Empty front matter

@@ -13,6 +13,13 @@ A feature with implementation evidence is not necessarily release-qualified.
 
 ## Product direction
 
+**Direction change, 7 December 2026:** see [decision 0012](decisions/0012-local-first-markdown-files.md). Mindmax
+becomes a single-person, offline-first app. Notes are `.md` files in a chosen folder, SQLite replaces PostgreSQL,
+and it runs as a local app or an installable single-person server. Sharing, people, Mindmax device sync and
+collaboration are set aside, with their code kept. The paragraphs below describe the product as built before this
+change. The immediate next steps are backlog items F1–F11
+([plan section 16](../tasks/plan.md#16-local-first-files-immediate-next-steps)).
+
 Mindmax is a privacy-first, self-hosted notes and meeting app for individuals and
 small teams running their own server. The web app comes first. Personal nested
 notes are in the first release; named projects that group nested notes and meetings
@@ -211,6 +218,12 @@ provider connection works without its required eligibility and verification.
 
 ## Implementation order
 
+0. **Local-first files (F1–F11), immediate next (7 December 2026).** First settle the Markdown file format and the
+   sub-note layout (F1). Then move to SQLite (F2), keep notes as files (F3) and pick up outside changes (F4). After
+   that: version history (F5), zip export of the folder (F8), the local app and server variant (F9), hiding
+   multi-person features (F10) and moving existing installs (F11). Markdown as you type (F6) and opening any `.md`
+   file on the Mac (F7) can start after F1. The items below predate this change, and their multi-person and sync
+   parts are set aside.
 1. **Complete sync and recovery (P2.2–P2.3).** Implemented 23 November 2026: lossless
    change-feed compaction (`mindmax sync-compact`, plus a background run), a `410
    resync-required` response, and a client resync that preserves unsent work; see

@@ -7,7 +7,7 @@ import { buildExtensions } from '../src/notes/editor-extensions.ts';
 import { schemaVersionFor, validTaskDue, validTaskOwner, withoutEmptyTaskAttrs } from '../src/notes/schema-version.ts';
 import { validateRecord } from '../src/offline/device-store.ts';
 import { validNote } from '../src/notes/api.ts';
-import { markdown } from '../src/notes/export.ts';
+import { writeNote } from '../src/files/note-writer.ts';
 import { plainText } from '../src/notes/plain-text.ts';
 import { prepareSave } from '../src/notes/save-state.ts';
 
@@ -87,7 +87,7 @@ test('the editor round-trips owner and due through JSON, and empty values are no
 });
 
 test('exports write owner and due after the task', () => {
-  assert.equal(markdown(withOwnerDue), '- [ ] Send the report (owner: Asha K, due: 2026-12-01)\n- [x] Old\\-style item without owner or due');
+  assert.equal(writeNote({}, withOwnerDue), '- [ ] Send the report [owner:: Asha K] [due:: 2026-12-01]\n- [x] Old-style item without owner or due\n');
   assert.equal(plainText(withOwnerDue), 'Send the report (owner: Asha K, due: 2026-12-01)\nOld-style item without owner or due');
   const para = text => ({ type: 'paragraph', content: [{ type: 'text', text }] });
   const task = (attrs, ...content) => ({ type: 'taskItem', attrs: { checked: false, ...attrs }, content });
@@ -95,7 +95,7 @@ test('exports write owner and due after the task', () => {
     task({ owner: 'A *B*', due: null }, para('Only owner')),
     task({ due: '2026-12-02' }, para('Parent'), { type: 'taskList', content: [task({ owner: 'Ravi' }, para('Child'))] }),
   ] }] };
-  assert.equal(markdown(doc), '- [ ] Only owner (owner: A \\*B\\*)\n- [ ] Parent (due: 2026-12-02)\n  - [ ] Child (owner: Ravi)');
+  assert.equal(writeNote({}, doc), '- [ ] Only owner [owner:: A *B*]\n- [ ] Parent [due:: 2026-12-02]\n      - [ ] Child [owner:: Ravi]\n');
   assert.equal(plainText(doc), 'Only owner (owner: A *B*)\nParent (due: 2026-12-02)\nChild (owner: Ravi)');
 });
 
@@ -126,5 +126,6 @@ test('a toggle block needs schema version 4, also with tables or task owners ins
   assert.equal(schemaVersionFor({ type: 'doc', content: [{ type: 'table', content: [] }, { type: 'taskList', content: [{ type: 'taskItem', attrs: { owner: 'Asha', checked: false }, content: [] }] }] }), 3);
   assert.ok(isSchemaVersion(4));
   assert.ok(isSchemaVersion(5));
-  assert.ok(!isSchemaVersion(6));
+  assert.ok(isSchemaVersion(6)); // version 6: heading levels 4-6 and markdownSource (files contract)
+  assert.ok(!isSchemaVersion(7));
 });

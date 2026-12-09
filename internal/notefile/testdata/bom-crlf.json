@@ -1,0 +1,35 @@
+{
+  "fileTitle": "bom-crlf",
+  "title": "bom-crlf",
+  "meta": {},
+  "version": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Hello"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000002"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "World"
+          }
+        ]
+      }
+    ]
+  }
+}

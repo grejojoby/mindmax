@@ -1,0 +1,99 @@
+{
+  "fileTitle": "table-code-pipe",
+  "title": "table-code-pipe",
+  "meta": {},
+  "version": 2,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "table",
+        "content": [
+          {
+            "type": "tableRow",
+            "content": [
+              {
+                "type": "tableHeader",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000001"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "a"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableHeader",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000002"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "b"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "tableRow",
+            "content": [
+              {
+                "type": "tableCell",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000003"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "x|y",
+                        "marks": [
+                          {
+                            "type": "code"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableCell",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000004"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "z"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

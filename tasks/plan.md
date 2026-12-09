@@ -2,6 +2,8 @@
 
 11 November 2026 · Research and implementation proposal · Product scope confirmed
 
+> **Direction change, 7 December 2026 ([decision 0012](../docs/decisions/0012-local-first-markdown-files.md)).** Mindmax is now a privacy-focused, offline-first app for one person on one device. Notes are `.md` files in a folder the person picks, SQLite replaces PostgreSQL, and it runs as a local app (the Mac app, or the binary in a browser) or as an installable single-person server. Sharing, people, Mindmax-run device sync and collaboration are set aside. Cloud sync is the person's own tool over the folder (Git, Google Drive, iCloud Drive, Dropbox). Where sections 1, 4, 5, 9 and 10 describe teams, accounts, sharing, PostgreSQL or two-device sync, decision 0012 and [section 16](#16-local-first-files-immediate-next-steps) take precedence. The immediate next steps are backlog items F1–F11.
+
 Build an open-source, self-hosted notes app with dependable offline editing, efficient search, and integrated meeting intelligence. Start with personal notes and read-only sharing. The first release must handle group discussions in English, Hindi, and Hinglish, including language changes within a sentence. Preserve the original transcript; produce summaries, action items, and conclusions in English by default, with a language selector.
 
 The recommended foundation is a React web app, a Go application server, PostgreSQL with full-text search and pgvector, and local attachment storage. Keep speech processing and vendor agent runtimes behind replaceable interfaces. Prove multilingual meeting quality and offline recovery early, before committing to a speech provider or shipping a polished shell around unreliable behavior.
@@ -378,6 +380,7 @@ Detailed tasks and dependencies are in [the backlog](todo.md). Each phase produc
 | 6. Release self-hosting | Docker, native installer, upgrades, backup/restore, accessibility and load hardening | Fresh-machine installation and documented release criteria pass | 2–3 engineer-weeks |
 | 7. Organize projects (next release) | Project-scoped nested notes, meetings, search, and inherited permissions | Safe migration and permission/move, offline, and scoped-search tests pass | Estimate after design |
 | D. Developer and PM workflows (proposed) | Code highlighting, task owner/due in the editor, templates, decision log, task filters, diagrams, callouts, images, opt-in tracker push | Per-item gates in the backlog and the [product doc](../docs/dev-pm-workflows.md); storyboard before each UI item | S–L per item |
+| F. Local-first files (immediate next, 7 Dec 2026) | Notes as `.md` files in a chosen folder, SQLite, local app and single-person server, Markdown as you type, version history, opening any `.md` on the Mac, zip export of the folder | Per-item gates F1–F11 in the backlog; byte-exact round-trip fixtures for every block | Estimate after F1 |
 
 Total planning estimate: **19–27 engineer-weeks**, plus bilingual annotation/review and product design support. This is not a calendar commitment. Two engineers can overlap some independent work after interfaces stabilize, but offline correctness, model evaluation, and release hardening remain critical-path work. Provider approval delays are external to the estimate. Phase 7 follows the first release and is not included in that estimate; native Apple clients follow the project phase. The hosted offering is a separate release.
 
@@ -436,3 +439,24 @@ holds the problems, ranking, principles and open questions; the backlog items D1
   nothing sent outside the server unless the person turns it on (D14 only).
 - **Not in this set:** personal API tokens, a notes CLI and an MCP server for coding agents. This was the largest gap
   found but outside the chosen focus; it would need its own security review.
+
+## 16. Local-first files (immediate next steps)
+
+The owner decided this on 7 December 2026 ([decision 0012](../docs/decisions/0012-local-first-markdown-files.md)).
+These items come before the remaining Phase 2–7 qualification work and the open D items. Backlog items F1–F11 hold
+acceptance and verification.
+
+- **Shape:** one person, one device. `.md` files in a chosen folder are the source of truth, and SQLite is a
+  rebuildable index plus history. The same binary runs as a local app or as an installable single-person server.
+  Cloud sync is Git, Google Drive, iCloud Drive or Dropbox over the folder. Sharing, people, Mindmax device sync and
+  collaboration are hidden, with their code kept.
+- **From the comparison with a native Markdown notes app (7 December 2026):** Markdown formats itself as you type
+  (F6), every note keeps version history (F5), notes are real folders and files (F3, F4; this replaces the earlier
+  "live Markdown copy" idea because the files are now the source), and the Mac app opens any `.md` file in place
+  (F7). Downloading the whole folder as a zip is F8. LaTeX math and a typing-speed budget were not chosen for now.
+- **Order:** F1 (file format, the owner's answers, storyboards) → F2 (SQLite) → F3 (notes as files) → F4 (outside
+  changes). Then F5, F8 and F11. F9 (local app and server variant) and F10 (hide multi-person features) follow F3.
+  F6 and F7 can start after F1.
+- **Constraints:** never overwrite a file changed outside Mindmax; never rewrite a file Mindmax cannot round-trip;
+  no telemetry; external AI stays off until enabled; storyboard before UI; web and Mac parity, with Chromium-only
+  web gaps recorded.

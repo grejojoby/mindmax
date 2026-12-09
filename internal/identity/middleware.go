@@ -71,7 +71,7 @@ func (h *Handler) requireSession(next http.Handler, transfer bool) http.Handler 
 				return
 			}
 		}
-		if h.pool == nil {
+		if h.db == nil {
 			unavailable(w)
 			return
 		}

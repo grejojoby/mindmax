@@ -1,0 +1,113 @@
+{
+  "fileTitle": "table-cell-breaks",
+  "title": "table-cell-breaks",
+  "meta": {},
+  "version": 2,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "table",
+        "content": [
+          {
+            "type": "tableRow",
+            "content": [
+              {
+                "type": "tableHeader",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000001"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "a"
+                      },
+                      {
+                        "type": "hardBreak"
+                      },
+                      {
+                        "type": "text",
+                        "text": "b"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableHeader",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000002"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "c"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "tableRow",
+            "content": [
+              {
+                "type": "tableCell",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000003"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "x"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000004"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "y"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableCell",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000005"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "z"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

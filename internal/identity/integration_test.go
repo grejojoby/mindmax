@@ -3,16 +3,13 @@ package identity
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"reflect"
 
 	"encoding/json"
 	"errors"
-	"github.com/grejojoby/mindmax/db"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -24,13 +21,9 @@ import (
 // Separate from migration test's URL so go test ./... cannot race two fixtures.
 // This test requires a disposable empty public schema and removes only its tables.
 func TestAccountLifecycleIntegration(t *testing.T) {
-	ctx, store := identityTestStore(t)
-	pool := store.IdentityPool()
+	ctx, pool := identityTestStore(t)
 	var count int
 	var err error
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	h, err := New(pool, "")
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +70,7 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	if w := request("POST", "/api/v1/setup", payload(), nil); w.Code != 409 {
 		t.Fatalf("repeated setup: %d", w.Code)
 	}
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_users`).Scan(&count); err != nil || count != 1 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_users`).Scan(&count); err != nil || count != 1 {
 		t.Fatal("bootstrap created multiple owners")
 	}
 	assertState(request("GET", "/api/v1/session", "", cookie), false, true)
@@ -92,7 +85,7 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 		t.Fatalf("login: %d %s", w.Code, w.Body.String())
 	}
 	cookie = w.Result().Cookies()[0]
-	if _, err = pool.Exec(ctx, `UPDATE public.mindmax_sessions SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second'`); err != nil {
+	if _, err = pool.Exec(ctx, `UPDATE mindmax_sessions SET expires_at=$1`, database.TS(time.Now().Add(-time.Second))); err != nil {
 		t.Fatal(err)
 	}
 	assertState(request("GET", "/api/v1/session", "", cookie), false, false)
@@ -108,7 +101,7 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	if err != nil || len(oneTime) < 15 {
 		t.Fatalf("reset: %v", err)
 	}
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_sessions`).Scan(&count); err != nil || count != 0 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_sessions`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("a reset must end the account's sessions: %d", count)
 	}
 	if w = request("POST", "/api/v1/login", `{"email":"owner@example.com","password":"correct horse battery staple"}`, nil); w.Code != 401 {
@@ -127,71 +120,30 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	if allowed, err := h.allowAttempt(ctx, "setup"); err != nil || allowed {
 		t.Fatal("rate limit not enforced")
 	}
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM public.mindmax_auth_limits`).Scan(&count); err != nil || count > 2 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM mindmax_auth_limits`).Scan(&count); err != nil || count > 2 {
 		t.Fatal("rate buckets unbounded")
 	}
 }
 
-func identityTestStore(t *testing.T) (context.Context, *database.Store) {
+func identityTestStore(t *testing.T) (context.Context, *database.DB) {
 	t.Helper()
-	databaseURL := os.Getenv("MINDMAX_IDENTITY_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set MINDMAX_IDENTITY_TEST_DATABASE_URL to a disposable empty database")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
-	store, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(store.Close)
-	var count int
-	if err = store.IdentityPool().QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public')+(SELECT count(*) FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')+(SELECT count(*) FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public')`).Scan(&count); err != nil {
-		t.Fatal(err)
-	}
-	if count != 0 {
-		t.Fatal("refusing nonempty public schema")
-	}
-	t.Cleanup(func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		if _, err := store.IdentityPool().Exec(cleanup, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-			t.Error(err)
-		}
-	})
-	return ctx, store
+	return ctx, database.OpenTest(t)
 }
 
 func TestBrowserSetupMigrationPreservesExistingAccountIntegration(t *testing.T) {
-	ctx, store := identityTestStore(t)
-	pool := store.IdentityPool()
-	// Install the immutable, already shipped migrations and their actual checksums.
-	// This represents an existing version-2 database, rather than replaying a new
-	// schema and merely deleting a ledger entry.
-	if _, err := pool.Exec(ctx, `CREATE TABLE public.mindmax_schema_migrations(version integer PRIMARY KEY,checksum text NOT NULL)`); err != nil {
-		t.Fatal(err)
-	}
-	for i, name := range []string{"0001_foundation.sql", "0002_identity.sql"} {
-		sql, err := db.Migrations.ReadFile("migrations/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = pool.Exec(ctx, string(sql)); err != nil {
-			t.Fatal(err)
-		}
-		digest := sha256.Sum256(sql)
-		if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_schema_migrations VALUES($1,$2)`, i+1, hex.EncodeToString(digest[:])); err != nil {
-			t.Fatal(err)
-		}
-	}
+	ctx, pool := identityTestStore(t)
+	// SQLite has one schema version, so the pre-browser-setup upgrade is represented by seeding the rows an
+	// existing installation holds (an owner who is an administrator, a configured installation, a live session).
 	salt, hash, err := hashPassword("existing account password")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash) VALUES('existing-user','Existing Owner','existing@example.invalid',$1,$2)`, salt, hash); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_users(id,name,email,password_salt,password_hash,admin) VALUES('existing-user','Existing Owner','existing@example.invalid',$1,$2,1)`, salt, hash); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_workspaces(id,name) VALUES('existing-workspace','Existing Workspace');INSERT INTO public.mindmax_memberships(user_id,workspace_id,role) VALUES('existing-user','existing-workspace','owner');UPDATE public.mindmax_installation SET configured=true,setup_key_hash=decode(repeat('ab',32),'hex'),setup_key_expires_at=CURRENT_TIMESTAMP+INTERVAL '1 day' WHERE singleton`); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_workspaces(id,name) VALUES('existing-workspace','Existing Workspace');INSERT INTO mindmax_memberships(user_id,workspace_id,role) VALUES('existing-user','existing-workspace','owner');INSERT INTO mindmax_installation(singleton,configured) VALUES(1,1)`); err != nil {
 		t.Fatal(err)
 	}
 	token, err := randomToken()
@@ -199,36 +151,33 @@ func TestBrowserSetupMigrationPreservesExistingAccountIntegration(t *testing.T) 
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256([]byte(token))
-	if _, err = pool.Exec(ctx, `INSERT INTO public.mindmax_sessions(token_hash,user_id,workspace_id,expires_at) VALUES($1,'existing-user','existing-workspace',CURRENT_TIMESTAMP+INTERVAL '1 day')`, digest[:]); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO mindmax_sessions(token_hash,user_id,workspace_id,expires_at) VALUES($1,'existing-user','existing-workspace',$2)`, digest[:], database.TS(time.Now().Add(24*time.Hour))); err != nil {
 		t.Fatal(err)
 	}
 	snapshot := func() string {
 		t.Helper()
 		var rows string
 		// Capture every retained field, including credential bytes and expiry times.
-		err := pool.QueryRow(ctx, `SELECT json_build_array((SELECT json_agg(json_build_array(u.id,u.name,u.email,u.password_salt,u.password_hash,u.password_iterations,u.created_at)) FROM public.mindmax_users u),(SELECT json_agg(w) FROM public.mindmax_workspaces w),(SELECT json_agg(m) FROM public.mindmax_memberships m),(SELECT json_agg(s) FROM public.mindmax_sessions s),(SELECT configured FROM public.mindmax_installation))::text`).Scan(&rows)
+		err := pool.QueryRow(ctx, `SELECT json_array((SELECT json_group_array(json_array(u.id,u.name,u.email,hex(u.password_salt),hex(u.password_hash),u.password_iterations,u.created_at)) FROM mindmax_users u),(SELECT json_group_array(json_array(w.id,w.name,w.created_at)) FROM mindmax_workspaces w),(SELECT json_group_array(json_array(m.user_id,m.workspace_id,m.role)) FROM mindmax_memberships m),(SELECT json_group_array(json_array(hex(s.token_hash),s.user_id,s.workspace_id,s.expires_at)) FROM mindmax_sessions s),(SELECT configured FROM mindmax_installation))`).Scan(&rows)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return rows
 	}
 	before := snapshot()
-	if err = store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err = store.Ready(ctx); err != nil {
+	if err = pool.Ready(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if after := snapshot(); after != before {
 		t.Fatal("migration changed account, membership, credentials or session data")
 	}
-	// Migration 0017 makes the installation's existing owner its administrator, and nothing else.
+	// The existing owner is the administrator without a pending password change.
 	var admin, mustChange bool
-	if err = pool.QueryRow(ctx, `SELECT admin,must_change_password FROM public.mindmax_users WHERE id='existing-user'`).Scan(&admin, &mustChange); err != nil || !admin || mustChange {
+	if err = pool.QueryRow(ctx, `SELECT admin,must_change_password FROM mindmax_users WHERE id='existing-user'`).Scan(&admin, &mustChange); err != nil || !admin || mustChange {
 		t.Fatalf("the existing owner must become administrator without a password change: %v %v %v", admin, mustChange, err)
 	}
 	var columns int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='mindmax_installation' AND column_name LIKE 'setup_key%'`).Scan(&columns); err != nil || columns != 0 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM pragma_table_info('mindmax_installation') WHERE name LIKE 'setup_key%'`).Scan(&columns); err != nil || columns != 0 {
 		t.Fatal("setup key columns remain")
 	}
 	h, err := New(pool, "")

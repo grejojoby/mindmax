@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/grejojoby/mindmax/internal/database"
 )
 
 // ValidateContent checks stored snapshots against the same content rules as saves.
@@ -23,12 +23,12 @@ func ValidateContent(title string, schema int, content json.RawMessage) error {
 }
 
 // SnapshotPrevious records the accepted content and bounds retention in the caller's
-// transaction. Callers hold membership and note row locks before using it.
-func SnapshotPrevious(ctx context.Context, tx pgx.Tx, id string) error {
-	_, err := tx.Exec(ctx, `INSERT INTO public.mindmax_note_versions(owner_id,workspace_id,note_id,revision,title,schema_version,content,updated_at) SELECT owner_id,workspace_id,id,revision,title,schema_version,content,updated_at FROM public.mindmax_notes WHERE id=$1`, id)
+// transaction. Callers run inside the single write transaction.
+func SnapshotPrevious(ctx context.Context, tx *database.Tx, id string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO mindmax_note_versions(owner_id,workspace_id,note_id,revision,title,schema_version,content,updated_at) SELECT owner_id,workspace_id,id,revision,title,schema_version,content,updated_at FROM mindmax_notes WHERE id=$1`, id)
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `DELETE FROM public.mindmax_note_versions WHERE note_id=$1 AND revision NOT IN (SELECT revision FROM public.mindmax_note_versions WHERE note_id=$1 ORDER BY revision DESC LIMIT 20)`, id)
+	_, err = tx.Exec(ctx, `DELETE FROM mindmax_note_versions WHERE note_id=$1 AND revision NOT IN (SELECT revision FROM mindmax_note_versions WHERE note_id=$1 ORDER BY revision DESC LIMIT 20)`, id)
 	return err
 }

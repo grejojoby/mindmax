@@ -232,10 +232,13 @@ footer { padding-top: 64px; }
 .notes-page .tiptap p { margin: 2px 0; padding: 2px; }
 /* A blank line between paragraphs is taller; an empty list row is not, so its gap stays the same while typing. */
 .notes-page .tiptap p:not(li > p):has(> br:only-child) { margin: 12px 0; }
-.notes-page .tiptap :is(h1, h2, h3) { padding: 2px; font-family: inherit; font-weight: 600; letter-spacing: normal; }
+.notes-page .tiptap :is(h1, h2, h3, h4, h5, h6) { padding: 2px; font-family: inherit; font-weight: 600; letter-spacing: normal; }
 .notes-page .tiptap h1 { margin: 32px 0 6px; font-size: 30px; line-height: 36px; }
 .notes-page .tiptap h2 { margin: 26px 0 6px; font-size: 24px; line-height: 31.2px; }
 .notes-page .tiptap h3 { margin: 20px 0 4px; font-size: 20px; line-height: 26px; }
+.notes-page .tiptap h4 { margin: 16px 0 4px; font-size: 18px; line-height: 24px; }
+.notes-page .tiptap h5 { margin: 14px 0 2px; font-size: 16px; line-height: 24px; }
+.notes-page .tiptap h6 { margin: 12px 0 2px; font-size: 14px; line-height: 20px; color: var(--secondary); }
 /* Nested numbered lists cycle 1 → a → i by depth (review, 30 November 2026); bullets already cycle by browser default. */
 .tiptap ol { list-style-type: decimal; }
 .tiptap ol ol { list-style-type: lower-alpha; }

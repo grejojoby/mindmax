@@ -7,10 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/grejojoby/mindmax/internal/database"
 )
 
 // SharedSave is one save of a shared note by a person with edit access (L3 stage 1, decision 0010). It is the
@@ -60,19 +59,22 @@ func ParseSharedSave(raw []byte) (SharedSave, []byte, error) {
 // SaveShared applies a shared editor's save to the owner's live note id and records editor as its last editor.
 // The caller has already checked that editor may edit this note. A stale expectedRevision changes nothing and
 // returns conflict with the current note; replaying the last save returns it unchanged.
-func SaveShared(ctx context.Context, tx pgx.Tx, owner, workspace, editor, id string, in SharedSave, hash []byte) (note Note, conflict bool, err error) {
+func SaveShared(ctx context.Context, tx *database.Tx, owner, workspace, editor, id string, in SharedSave, hash []byte) (note Note, conflict bool, err error) {
 	var mutation string
 	var receipt []byte
-	var deleted *time.Time
-	err = tx.QueryRow(ctx, `SELECT `+noteColumns+`,latest_mutation_id::text,latest_payload_hash,deleted_at FROM public.mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 FOR UPDATE`,
-		id, owner, workspace).Scan(&note.ID, &note.Title, &note.Revision, &note.UpdatedAt, &note.SchemaVersion, &note.Content, &mutation, &receipt, &deleted)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && deleted != nil) {
+	var updated database.Time
+	var content []byte
+	var deleted database.NullTime
+	err = tx.QueryRow(ctx, `SELECT `+noteColumns+`,latest_mutation_id,latest_payload_hash,deleted_at FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3`,
+		id, owner, workspace).Scan(&note.ID, &note.Title, &note.Revision, &updated, &note.SchemaVersion, &content, &mutation, &receipt, &deleted)
+	if errors.Is(err, database.ErrNoRows) || (err == nil && deleted.Valid) {
 		return Note{}, false, ErrNoNote
 	}
 	if err != nil {
 		return Note{}, false, err
 	}
-	note.UpdatedAt = note.UpdatedAt.UTC()
+	note.UpdatedAt = updated.Time.UTC()
+	note.Content = content
 	if mutation == in.MutationID {
 		if !bytes.Equal(receipt, hash) {
 			return Note{}, false, ErrMutationReused
@@ -85,14 +87,14 @@ func SaveShared(ctx context.Context, tx pgx.Tx, owner, workspace, editor, id str
 	if err = SnapshotPrevious(ctx, tx, id); err != nil {
 		return Note{}, false, err
 	}
-	if _, err = tx.Exec(ctx, `SELECT pg_catalog.set_config('mindmax.editor', $1, true)`, editor); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT OR REPLACE INTO mindmax_editor_context(singleton, editor) VALUES (1, $1)`, editor); err != nil {
 		return Note{}, false, err
 	}
-	note, err = scanNote(tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET title=$2,schema_version=$3,content=$4,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$5,latest_payload_hash=$6 WHERE id=$1 RETURNING `+noteColumns,
-		id, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash))
+	note, err = scanNote(tx.QueryRow(ctx, `UPDATE mindmax_notes SET title=$2,schema_version=$3,content=$4,revision=revision+1,updated_at=mm_now(),latest_mutation_id=$5,latest_payload_hash=$6 WHERE id=$1 RETURNING `+noteColumns,
+		id, in.Title, in.SchemaVersion, string(in.Content), in.MutationID, hash))
 	if err != nil {
 		return Note{}, false, err
 	}
-	_, err = tx.Exec(ctx, `SELECT pg_catalog.set_config('mindmax.editor', '', true)`)
+	_, err = tx.Exec(ctx, `DELETE FROM mindmax_editor_context WHERE singleton = 1`)
 	return note, false, err
 }

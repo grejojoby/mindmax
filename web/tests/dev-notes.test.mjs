@@ -5,7 +5,7 @@ import StarterKit from '@tiptap/starter-kit';
 import UniqueID from '@tiptap/extension-unique-id';
 import { blocks, buildExtensions } from '../src/notes/editor-extensions.ts';
 import { savedContent } from '../src/notes/schema-version.ts';
-import { markdown } from '../src/notes/export.ts';
+import { writeNote } from '../src/files/note-writer.ts';
 import { CODE_LANGUAGES, HIGHLIGHT_LIMIT, codeLowlight, languageEntry } from '../src/notes/code-languages.ts';
 import { devLink, devLinkRuns } from '../src/notes/dev-links.ts';
 import { dueChip, dueEdit, ownerEdit } from '../src/notes/task-chips.ts';
@@ -21,7 +21,7 @@ test('D1: the stored code block JSON is identical with the highlighting block', 
   const before = run([StarterKit.configure({ heading: { levels: [1, 2, 3] }, underline: false }), UniqueID.configure({ types: blocks, generateID: () => crypto.randomUUID() })]);
   assert.deepEqual(now, before);
   assert.deepEqual(now.content.map(b => b.attrs.language ?? null), ['go', null, 'rust', 'sh']);
-  assert.equal(markdown(now).includes('```rust\nfn main() {}\n```'), true);
+  assert.equal(writeNote({}, now).includes('```rust\nfn main() {}\n```'), true);
 });
 
 test('D1: only curated grammars colour; unknown, plain and oversized blocks stay plain', () => {

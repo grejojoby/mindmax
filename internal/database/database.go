@@ -1,100 +1,133 @@
-// Package database manages the PostgreSQL pool and explicit schema migrations.
+// Package database owns the SQLite files, the single-writer discipline and the explicit schema migrations.
 package database
 
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/grejojoby/mindmax/db"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
-// Store owns a bounded PostgreSQL connection pool.
-type Store struct {
-	pool *pgxpool.Pool
-	// lockWait bounds how long a migration waits for any lock (default 30 seconds).
+// ErrNoRows is returned by a Scan when a query matched no row.
+var ErrNoRows = sql.ErrNoRows
+
+const defaultLockWait = 30 * time.Second
+
+// DB owns one writer connection (every write transaction is BEGIN IMMEDIATE, so writes are serialised) and a
+// small read pool. This replaces row locks and advisory locks: under one writer they are not needed.
+type DB struct {
+	writer, reader *sql.DB
+	// lockWait bounds how long a migration waits for the write lock (default 30 seconds).
 	lockWait time.Duration
 }
 
-// NeedsVectorExtension reports whether a migration stopped because the pgvector extension is missing and this role
-// may not create it (or the server does not have it installed). A database admin must run, once:
-// CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
-func NeedsVectorExtension(err error) bool {
-	var pg *pgconn.PgError
-	return errors.As(err, &pg) && (pg.Code == "42501" || pg.Code == "58P01" || pg.Code == "0A000") && strings.Contains(pg.Message, `extension "vector"`)
-}
+var memoryCounter atomic.Uint64
 
-// LockBusy reports whether a migration stopped because another connection held a lock it needed for longer than
-// the lock wait, typically a Mindmax server that is still running or another migration.
+// LockBusy reports whether a migration stopped because another process held the write lock for longer than the
+// lock wait, typically a Mindmax server that is still running or another migration.
 func LockBusy(err error) bool {
-	var pg *pgconn.PgError
-	return errors.As(err, &pg) && pg.Code == "55P03"
+	var se *sqlite.Error
+	return errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_BUSY
 }
 
-// Open configures a pool without waiting for PostgreSQL to become available.
-// A URL must specify a TCP host, user, password and database. Only sslmode
-// (disable, require, or verify-full) is accepted as a query parameter. Ambient PostgreSQL
-// environment settings are rejected to avoid silently changing the destination.
-func Open(ctx context.Context, databaseURL string) (*Store, error) {
-	for _, item := range os.Environ() {
-		name, value, _ := strings.Cut(item, "=")
-		if strings.HasPrefix(name, "PG") && value != "" {
-			return nil, errors.New("ambient PostgreSQL settings are not supported")
-		}
-	}
-	u, err := url.Parse(databaseURL)
-	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Hostname() == "" || strings.HasPrefix(u.Hostname(), "/") || strings.Contains(u.Hostname(), ",") || u.User == nil || u.User.Username() == "" || u.Path == "" || u.Path == "/" || u.Fragment != "" {
-		return nil, errors.New("invalid database URL")
-	}
-	password, ok := u.User.Password()
-	if !ok || password == "" {
-		return nil, errors.New("database URL requires a password")
-	}
-	q, err := url.ParseQuery(u.RawQuery)
-	if err != nil {
-		return nil, errors.New("invalid database URL")
-	}
-	for k, v := range q {
-		if k != "sslmode" || len(v) != 1 || (v[0] != "disable" && v[0] != "require" && v[0] != "verify-full") {
-			return nil, errors.New("unsupported database URL option")
-		}
-	}
-	if q.Get("sslmode") == "" {
-		q.Set("sslmode", "verify-full")
-	}
-	q.Set("passfile", "/dev/null")
-	q.Set("sslcert", "")
-	q.Set("sslkey", "")
-	q.Set("sslrootcert", "")
-	q.Set("connect_timeout", "5")
-	u.RawQuery = q.Encode()
-	config, err := pgxpool.ParseConfig(u.String())
-	if err != nil {
-		return nil, errors.New("invalid database URL")
-	}
-	config.MaxConns = 4
-	config.MinConns = 0
-	config.ConnConfig.RuntimeParams["search_path"] = "pg_catalog"
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		return nil, errors.New("configure database pool")
-	}
-	return &Store{pool: pool}, nil
+// IsUnique reports a UNIQUE or PRIMARY KEY violation.
+func IsUnique(err error) bool {
+	var se *sqlite.Error
+	return errors.As(err, &se) && (se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE || se.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY)
 }
 
-// Close releases all pooled connections.
-func (s *Store) Close() { s.pool.Close() }
+// IsForeignKey reports a FOREIGN KEY violation.
+func IsForeignKey(err error) bool {
+	var se *sqlite.Error
+	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
+}
+
+// Open opens (creating if needed) the database file at path, or a private in-memory database for ":memory:".
+// It does not migrate. The parent directory is created with mode 0700 and the file is set to 0600.
+func Open(ctx context.Context, path string) (*DB, error) {
+	if path == "" {
+		return nil, errors.New("database path is required")
+	}
+	pragmas := url.Values{"_pragma": {"foreign_keys(1)", "busy_timeout(10000)", "synchronous(NORMAL)", "journal_mode(WAL)"}}
+	var base string
+	memory := path == ":memory:"
+	if memory {
+		// Shared cache so the writer and the readers see one database; the name keeps databases apart.
+		base = fmt.Sprintf("file:mindmax-mem-%d-%d?mode=memory&cache=shared&", os.Getpid(), memoryCounter.Add(1))
+	} else {
+		if strings.ContainsAny(path, "?#") {
+			return nil, errors.New("invalid database path")
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return nil, fmt.Errorf("create database directory: %w", err)
+		}
+		base = "file:" + path + "?"
+	}
+	wq := cloneValues(pragmas)
+	wq.Set("_txlock", "immediate")
+	rq := cloneValues(pragmas)
+	rq.Add("_pragma", "query_only(1)")
+
+	writer, err := sql.Open("sqlite", base+wq.Encode())
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	writer.SetMaxOpenConns(1)
+	writer.SetMaxIdleConns(1)
+	writer.SetConnMaxLifetime(0)
+	if err = writer.PingContext(ctx); err != nil {
+		writer.Close()
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	if !memory {
+		if err = os.Chmod(path, 0o600); err != nil {
+			writer.Close()
+			return nil, fmt.Errorf("secure database file: %w", err)
+		}
+	}
+	reader, err := sql.Open("sqlite", base+rq.Encode())
+	if err != nil {
+		writer.Close()
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	reader.SetMaxOpenConns(4)
+	reader.SetMaxIdleConns(4)
+	reader.SetConnMaxLifetime(0)
+	if err = reader.PingContext(ctx); err != nil {
+		writer.Close()
+		reader.Close()
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	return &DB{writer: writer, reader: reader}, nil
+}
+
+func cloneValues(v url.Values) url.Values {
+	out := url.Values{}
+	for k, vs := range v {
+		out[k] = append([]string(nil), vs...)
+	}
+	return out
+}
+
+// Close releases both pools.
+func (d *DB) Close() {
+	d.reader.Close()
+	d.writer.Close()
+}
 
 type migration struct {
 	version       int
@@ -102,7 +135,7 @@ type migration struct {
 }
 
 func migrations() ([]migration, error) {
-	entries, err := db.Migrations.ReadDir("migrations")
+	entries, err := db.SQLite.ReadDir("sqlite")
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +148,7 @@ func migrations() ([]migration, error) {
 		if !ok || err != nil || version != len(result)+1 || !strings.HasSuffix(name, ".sql") {
 			return nil, errors.New("invalid embedded migration sequence")
 		}
-		contents, err := db.Migrations.ReadFile("migrations/" + name)
+		contents, err := db.SQLite.ReadFile("sqlite/" + name)
 		if err != nil {
 			return nil, err
 		}
@@ -131,21 +164,21 @@ func migrations() ([]migration, error) {
 // Status reports, read-only, how many migrations the database has applied and how many this binary ships. A ledger
 // that does not match the embedded migrations (edited, missing or newer versions) is an error. A database with no
 // ledger yet has applied none.
-func (s *Store) Status(ctx context.Context) (applied, latest int, err error) {
+func (d *DB) Status(ctx context.Context) (applied, latest int, err error) {
 	expected, err := migrations()
 	if err != nil {
 		return 0, 0, err
 	}
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	tx, err := d.BeginRead(ctx)
 	if err != nil {
 		return 0, len(expected), fmt.Errorf("database unavailable: %w", err)
 	}
-	defer tx.Rollback(ctx)
-	var exists bool
-	if err = tx.QueryRow(ctx, `SELECT pg_catalog.to_regclass('public.mindmax_schema_migrations') IS NOT NULL`).Scan(&exists); err != nil {
+	defer tx.Rollback()
+	var exists int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM sqlite_master WHERE type='table' AND name='mindmax_schema_migrations'`).Scan(&exists); err != nil {
 		return 0, len(expected), err
 	}
-	if !exists {
+	if exists == 0 {
 		return 0, len(expected), nil
 	}
 	applied, err = readLedger(ctx, tx, expected)
@@ -153,18 +186,25 @@ func (s *Store) Status(ctx context.Context) (applied, latest int, err error) {
 }
 
 // Ready checks both connectivity and an exact match with the embedded ledger.
-func (s *Store) Ready(ctx context.Context) error {
+func (d *DB) Ready(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	expected, err := migrations()
 	if err != nil {
 		return err
 	}
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	tx, err := d.BeginRead(ctx)
 	if err != nil {
 		return fmt.Errorf("database unavailable: %w", err)
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback()
+	var exists int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM sqlite_master WHERE type='table' AND name='mindmax_schema_migrations'`).Scan(&exists); err != nil {
+		return fmt.Errorf("read migration ledger: %w", err)
+	}
+	if exists == 0 {
+		return errors.New("database migrations incomplete")
+	}
 	applied, err := readLedger(ctx, tx, expected)
 	if err != nil {
 		return err
@@ -172,34 +212,37 @@ func (s *Store) Ready(ctx context.Context) error {
 	if applied != len(expected) {
 		return errors.New("database migrations incomplete")
 	}
-	return tx.Commit(ctx)
+	return tx.Commit()
 }
 
-// Migrate serializes migrations in one transaction; failure rolls back all changes. It sets no deadline of its own:
-// a migration that rewrites a large table takes as long as the data needs (the Phase 3 upgrade took 44 seconds
-// at 100,000 notes in docs/evaluations/search-app-scale.md), and the caller's context can cancel it. Waiting for a
-// lock is bounded instead, so a server still using the tables makes it fail fast rather than hang.
-func (s *Store) Migrate(ctx context.Context) error {
+// Migrate applies all pending migrations in one transaction; failure rolls back all changes. It sets no deadline of
+// its own: the caller's context can cancel it. Waiting for the write lock is bounded instead (30 seconds), so a server
+// still writing makes it fail fast rather than hang.
+func (d *DB) Migrate(ctx context.Context) error {
 	expected, err := migrations()
 	if err != nil {
 		return err
 	}
-	tx, err := s.pool.Begin(ctx)
+	conn, err := d.writer.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("begin migration: %w", err)
 	}
-	defer tx.Rollback(ctx)
-	wait := s.lockWait
+	defer conn.Close()
+	wait := d.lockWait
 	if wait <= 0 {
-		wait = 30 * time.Second
+		wait = defaultLockWait
 	}
-	if _, err = tx.Exec(ctx, fmt.Sprintf("SET LOCAL lock_timeout = %d", wait.Milliseconds())); err != nil {
+	if _, err = conn.ExecContext(ctx, fmt.Sprintf("PRAGMA busy_timeout = %d", wait.Milliseconds())); err != nil {
 		return fmt.Errorf("set lock wait: %w", err)
 	}
-	if _, err = tx.Exec(ctx, "SELECT pg_catalog.pg_advisory_xact_lock(721988273101)"); err != nil {
-		return fmt.Errorf("lock migrations: %w", err)
+	defer conn.ExecContext(context.WithoutCancel(ctx), "PRAGMA busy_timeout = 10000")
+	sqlTx, err := conn.BeginTx(ctx, nil) // BEGIN IMMEDIATE: serialises concurrent migrations
+	if err != nil {
+		return fmt.Errorf("begin migration: %w", err)
 	}
-	if _, err = tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS public.mindmax_schema_migrations (version integer PRIMARY KEY, checksum text NOT NULL)`); err != nil {
+	tx := &Tx{tx: sqlTx}
+	defer tx.Rollback()
+	if _, err = tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS mindmax_schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL) STRICT`); err != nil {
 		return fmt.Errorf("create migration ledger: %w", err)
 	}
 	applied, err := readLedger(ctx, tx, expected)
@@ -210,15 +253,15 @@ func (s *Store) Migrate(ctx context.Context) error {
 		if _, err = tx.Exec(ctx, m.sql); err != nil {
 			return fmt.Errorf("apply migration %d: %w", m.version, err)
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_schema_migrations (version, checksum) VALUES ($1, $2)`, m.version, m.checksum); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO mindmax_schema_migrations (version, checksum) VALUES ($1, $2)`, m.version, m.checksum); err != nil {
 			return fmt.Errorf("record migration %d: %w", m.version, err)
 		}
 	}
-	return tx.Commit(ctx)
+	return tx.Commit()
 }
 
-func readLedger(ctx context.Context, tx pgx.Tx, expected []migration) (int, error) {
-	rows, err := tx.Query(ctx, `SELECT version, checksum FROM public.mindmax_schema_migrations ORDER BY version`)
+func readLedger(ctx context.Context, tx *Tx, expected []migration) (int, error) {
+	rows, err := tx.Query(ctx, `SELECT version, checksum FROM mindmax_schema_migrations ORDER BY version`)
 	if err != nil {
 		return 0, fmt.Errorf("read migration ledger: %w", err)
 	}

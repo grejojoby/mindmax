@@ -1,0 +1,196 @@
+{
+  "fileTitle": "lists-tasks",
+  "title": "lists-tasks",
+  "meta": {},
+  "version": 3,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "bulletList",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "content": [
+          {
+            "type": "listItem",
+            "attrs": {
+              "id": "00000000-0000-4000-8000-000000000002"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "id": "00000000-0000-4000-8000-000000000003"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              },
+              {
+                "type": "bulletList",
+                "attrs": {
+                  "id": "00000000-0000-4000-8000-000000000004"
+                },
+                "content": [
+                  {
+                    "type": "listItem",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000005"
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "attrs": {
+                          "id": "00000000-0000-4000-8000-000000000006"
+                        },
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "b"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "bulletList",
+                        "attrs": {
+                          "id": "00000000-0000-4000-8000-000000000007"
+                        },
+                        "content": [
+                          {
+                            "type": "listItem",
+                            "attrs": {
+                              "id": "00000000-0000-4000-8000-000000000008"
+                            },
+                            "content": [
+                              {
+                                "type": "paragraph",
+                                "attrs": {
+                                  "id": "00000000-0000-4000-8000-000000000009"
+                                },
+                                "content": [
+                                  {
+                                    "type": "text",
+                                    "text": "c"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "orderedList",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "start": 5
+        },
+        "content": [
+          {
+            "type": "listItem",
+            "attrs": {
+              "id": "00000000-0000-4000-8000-000000000011"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "id": "00000000-0000-4000-8000-000000000012"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "five"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "listItem",
+            "attrs": {
+              "id": "00000000-0000-4000-8000-000000000013"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "id": "00000000-0000-4000-8000-000000000014"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "six"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "taskList",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000015"
+        },
+        "content": [
+          {
+            "type": "taskItem",
+            "attrs": {
+              "checked": false,
+              "id": "00000000-0000-4000-8000-000000000016"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "id": "00000000-0000-4000-8000-000000000017"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "t [due:: 2026-13-45]"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "taskItem",
+            "attrs": {
+              "checked": true,
+              "due": "2026-12-10",
+              "id": "00000000-0000-4000-8000-000000000018",
+              "owner": "A]B"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "id": "00000000-0000-4000-8000-000000000019"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "u"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

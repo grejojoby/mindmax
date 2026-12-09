@@ -12,14 +12,13 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/grejojoby/mindmax/internal/database"
 	"github.com/grejojoby/mindmax/internal/identity"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Handler struct{ pool *pgxpool.Pool }
+type Handler struct{ pool *database.DB }
 
-func New(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
+func New(pool *database.DB) *Handler { return &Handler{pool: pool} }
 
 type Summary struct {
 	ID        string    `json:"id"`
@@ -148,17 +147,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.save(w, r, p, strings.ToLower(id), in, hash[:])
 }
 
-const noteColumns = `id::text,title,revision,updated_at,schema_version,content`
+const noteColumns = `id,title,revision,updated_at,schema_version,content`
 
-func scanNote(row pgx.Row) (Note, error) {
+func scanNote(row interface{ Scan(...any) error }) (Note, error) {
 	var n Note
-	err := row.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content)
-	n.UpdatedAt = n.UpdatedAt.UTC()
+	var updated database.Time
+	var content []byte
+	err := row.Scan(&n.ID, &n.Title, &n.Revision, &updated, &n.SchemaVersion, &content)
+	n.UpdatedAt = updated.Time.UTC()
+	n.Content = content
 	return n, err
 }
 func (h *Handler) get(w http.ResponseWriter, r *http.Request, p identity.Principal, id string) {
-	n, err := scanNote(h.pool.QueryRow(r.Context(), `SELECT `+noteColumns+` FROM public.mindmax_notes n WHERE deleted_at IS NULL AND id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)`, id, p.UserID, p.WorkspaceID))
-	if errors.Is(err, pgx.ErrNoRows) {
+	n, err := scanNote(h.pool.QueryRow(r.Context(), `SELECT `+noteColumns+` FROM mindmax_notes n WHERE deleted_at IS NULL AND id=$1 AND owner_id=$2 AND workspace_id=$3 AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$2 AND m.workspace_id=$3)`, id, p.UserID, p.WorkspaceID))
+	if errors.Is(err, database.ErrNoRows) {
 		failure(w, 404, "Note not found.")
 		return
 	}
@@ -168,7 +170,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request, p identity.Princip
 	}
 	// L3: name the last editor when someone with an edit share saved the latest revision.
 	var editor string
-	if h.pool.QueryRow(r.Context(), `SELECT u.name FROM public.mindmax_notes n JOIN public.mindmax_users u ON u.id=n.edited_by WHERE n.id=$1`, id).Scan(&editor) == nil && editor != "" {
+	if h.pool.QueryRow(r.Context(), `SELECT u.name FROM mindmax_notes n JOIN mindmax_users u ON u.id=n.edited_by WHERE n.id=$1`, id).Scan(&editor) == nil && editor != "" {
 		reply(w, 200, map[string]any{"note": n, "lastEditedBy": editor})
 		return
 	}
@@ -179,7 +181,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 	if cursor != "" {
 		after = cursor
 	}
-	rows, err := h.pool.Query(r.Context(), `SELECT id::text,title,revision,updated_at FROM public.mindmax_notes n WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2 AND ($3::uuid IS NULL OR id>$3::uuid) AND EXISTS(SELECT 1 FROM public.mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY id LIMIT 51`, p.UserID, p.WorkspaceID, after)
+	rows, err := h.pool.Query(r.Context(), `SELECT id,title,revision,updated_at FROM mindmax_notes n WHERE deleted_at IS NULL AND owner_id=$1 AND workspace_id=$2 AND ($3 IS NULL OR id>$3) AND EXISTS(SELECT 1 FROM mindmax_memberships m WHERE m.user_id=$1 AND m.workspace_id=$2) ORDER BY id LIMIT 51`, p.UserID, p.WorkspaceID, after)
 	if err != nil {
 		unavailable(w)
 		return
@@ -188,11 +190,12 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, p identity.Princi
 	notes := make([]Summary, 0, 50)
 	for rows.Next() {
 		var n Summary
-		if rows.Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt) != nil {
+		var updated database.Time
+		if rows.Scan(&n.ID, &n.Title, &n.Revision, &updated) != nil {
 			unavailable(w)
 			return
 		}
-		n.UpdatedAt = n.UpdatedAt.UTC()
+		n.UpdatedAt = updated.Time.UTC()
 		notes = append(notes, n)
 	}
 	if rows.Err() != nil {
@@ -214,13 +217,12 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 		unavailable(w)
 		return
 	}
-	defer tx.Rollback(ctx)
-	// A row lock serializes creation as well as updates for this member. A
-	// concurrent membership deletion must finish before this authorization, or
-	// wait for the authorized write to commit.
+	defer tx.Rollback()
+	// The single writer serialises creation, updates and membership deletion, so the
+	// membership check needs no row lock.
 	var member string
-	err = tx.QueryRow(ctx, `SELECT user_id FROM public.mindmax_memberships WHERE user_id=$1 AND workspace_id=$2 FOR UPDATE`, p.UserID, p.WorkspaceID).Scan(&member)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT user_id FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2`, p.UserID, p.WorkspaceID).Scan(&member)
+	if errors.Is(err, database.ErrNoRows) {
 		failure(w, 401, "Your session has expired. Sign in again.")
 		return
 	}
@@ -230,20 +232,22 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 	}
 	var n Note
 	var owner, workspace, mutation string
-	var receipt []byte
-	var deleted *time.Time
-	err = tx.QueryRow(ctx, `SELECT `+noteColumns+`,owner_id,workspace_id,latest_mutation_id::text,latest_payload_hash,deleted_at FROM public.mindmax_notes WHERE id=$1 FOR UPDATE`, id).Scan(&n.ID, &n.Title, &n.Revision, &n.UpdatedAt, &n.SchemaVersion, &n.Content, &owner, &workspace, &mutation, &receipt, &deleted)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	var receipt, content []byte
+	var updated database.Time
+	var deleted database.NullTime
+	err = tx.QueryRow(ctx, `SELECT `+noteColumns+`,owner_id,workspace_id,latest_mutation_id,latest_payload_hash,deleted_at FROM mindmax_notes WHERE id=$1`, id).Scan(&n.ID, &n.Title, &n.Revision, &updated, &n.SchemaVersion, &content, &owner, &workspace, &mutation, &receipt, &deleted)
+	if err != nil && !errors.Is(err, database.ErrNoRows) {
 		unavailable(w)
 		return
 	}
 	if err == nil {
-		n.UpdatedAt = n.UpdatedAt.UTC()
+		n.UpdatedAt = updated.Time.UTC()
+		n.Content = content
 		if owner != p.UserID || workspace != p.WorkspaceID {
 			failure(w, 404, "Note not found.")
 			return
 		}
-		if deleted != nil {
+		if deleted.Valid {
 			failure(w, 404, "Note not found.")
 			return
 		}
@@ -263,25 +267,25 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 			unavailable(w)
 			return
 		}
-		n, err = scanNote(tx.QueryRow(ctx, `UPDATE public.mindmax_notes SET title=$2,schema_version=$3,content=$4,revision=revision+1,updated_at=clock_timestamp(),latest_mutation_id=$5,latest_payload_hash=$6 WHERE id=$1 RETURNING `+noteColumns, id, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash))
+		n, err = scanNote(tx.QueryRow(ctx, `UPDATE mindmax_notes SET title=$2,schema_version=$3,content=$4,revision=revision+1,updated_at=mm_now(),latest_mutation_id=$5,latest_payload_hash=$6 WHERE id=$1 RETURNING `+noteColumns, id, in.Title, in.SchemaVersion, string(in.Content), in.MutationID, hash))
 	} else {
 		if in.ExpectedRevision != 0 {
 			failure(w, 404, "Note not found.")
 			return
 		}
 		templates := in.Templates != nil && *in.Templates
-		n, err = scanNote(tx.QueryRow(ctx, `INSERT INTO public.mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash,project_id,is_templates)
-			SELECT $1,$2,$3,$4,$5,$6,1,$7,$8,(SELECT id FROM public.mindmax_projects WHERE id=$9::uuid AND owner_id=$2 AND workspace_id=$3 AND archived_at IS NULL),
-				($10::boolean AND NOT EXISTS(SELECT 1 FROM public.mindmax_notes o WHERE o.owner_id=$2 AND o.workspace_id=$3 AND o.is_templates))
+		n, err = scanNote(tx.QueryRow(ctx, `INSERT INTO mindmax_notes(id,owner_id,workspace_id,title,schema_version,content,revision,latest_mutation_id,latest_payload_hash,project_id,is_templates)
+			SELECT $1,$2,$3,$4,$5,$6,1,$7,$8,(SELECT id FROM mindmax_projects WHERE id=$9 AND owner_id=$2 AND workspace_id=$3 AND archived_at IS NULL),
+				($10 AND NOT EXISTS(SELECT 1 FROM mindmax_notes o WHERE o.owner_id=$2 AND o.workspace_id=$3 AND o.is_templates))
 			-- A note deleted forever is never re-created by a late retry of its original create (R1.1).
-			WHERE NOT EXISTS(SELECT 1 FROM public.mindmax_purged_notes WHERE owner_id=$2 AND workspace_id=$3 AND note_id=$1::uuid)
-			ON CONFLICT(id) DO NOTHING RETURNING `+noteColumns, id, p.UserID, p.WorkspaceID, in.Title, in.SchemaVersion, in.Content, in.MutationID, hash, in.ProjectID, templates))
-		if errors.Is(err, pgx.ErrNoRows) {
+			WHERE NOT EXISTS(SELECT 1 FROM mindmax_purged_notes WHERE owner_id=$2 AND workspace_id=$3 AND note_id=$1)
+			ON CONFLICT(id) DO NOTHING RETURNING `+noteColumns, id, p.UserID, p.WorkspaceID, in.Title, in.SchemaVersion, string(in.Content), in.MutationID, hash, in.ProjectID, templates))
+		if errors.Is(err, database.ErrNoRows) {
 			failure(w, 404, "Note not found.")
 			return
 		}
 	}
-	if err != nil || tx.Commit(ctx) != nil {
+	if err != nil || tx.Commit() != nil {
 		unavailable(w)
 		return
 	}

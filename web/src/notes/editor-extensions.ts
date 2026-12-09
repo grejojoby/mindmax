@@ -10,10 +10,11 @@ import { CalloutNode } from './callout-node.ts';
 import { DecisionNode } from './decision-node.ts';
 import { PlainPaste } from './plain-paste.ts';
 import { CodeBlockNode } from './code-block-node.ts';
+import { MarkdownSourceNode } from './markdown-source-node.ts';
 import { DevLinkChips } from './dev-links.ts';
 import { taskItemView } from './task-chips.ts';
 
-export const blocks = ['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem', 'blockquote', 'codeBlock', 'horizontalRule', 'toggle', 'callout', 'decision'];
+export const blocks = ['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem', 'blockquote', 'codeBlock', 'horizontalRule', 'toggle', 'callout', 'decision', 'markdownSource'];
 export const safeLink = (url: string) =>
   !/[\u0000- \u007f]/.test(url) &&
   (!/^(?:\/\/|[a-z][a-z0-9+.-]*:)/i.test(url) || /^(?:https?:|mailto:|tel:)/i.test(url));
@@ -54,12 +55,13 @@ const Header = TableHeader.extend({ content: 'paragraph+', addAttributes: withou
 export function buildExtensions(newID: () => string = () => crypto.randomUUID(), meetingBlock: AnyExtension = MeetingBlockNode): AnyExtension[] {
   return [
     StarterKit.configure({
-      heading: { levels: [1, 2, 3] },
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
       codeBlock: false,
       underline: false,
       link: { openOnClick: false, HTMLAttributes: { target: null, rel: null, class: null }, isAllowedUri: safeLink },
     }),
     CodeBlockNode,
+    MarkdownSourceNode,
     DevLinkChips,
     TaskList,
     Task.configure({ nested: false }),

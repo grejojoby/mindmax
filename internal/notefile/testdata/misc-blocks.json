@@ -1,0 +1,73 @@
+{
+  "fileTitle": "misc-blocks",
+  "title": "misc-blocks",
+  "meta": {},
+  "version": 6,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "horizontalRule",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      {
+        "type": "horizontalRule",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      {
+        "type": "horizontalRule",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000003"
+        }
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "level": 2
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Setext"
+          }
+        ]
+      },
+      {
+        "type": "markdownSource",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000005"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "    indented code"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000006"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Text with trailing spaces"
+          },
+          {
+            "type": "hardBreak"
+          },
+          {
+            "type": "text",
+            "text": "hard break two spaces"
+          }
+        ]
+      }
+    ]
+  }
+}

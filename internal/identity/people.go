@@ -15,9 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/grejojoby/mindmax/internal/database"
 )
 
 // Person is an account as the administrator sees it.
@@ -58,7 +56,7 @@ func (h *Handler) people(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if h.pool == nil {
+	if h.db == nil {
 		unavailable(w)
 		return
 	}
@@ -83,7 +81,7 @@ func (h *Handler) people(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "Choose a new password to continue.")
 		return
 	case path == "/api/v1/people/directory" && r.Method == http.MethodGet:
-		rows, err := h.pool.Query(ctx, `SELECT id,name,email FROM public.mindmax_users WHERE disabled_at IS NULL AND id<>$1 ORDER BY lower(name), id LIMIT 500`, me.ID)
+		rows, err := h.db.Query(ctx, `SELECT id,name,email FROM mindmax_users WHERE disabled_at IS NULL AND id<>$1 ORDER BY lower(name), id LIMIT 500`, me.ID)
 		if err != nil {
 			unavailable(w)
 			return
@@ -102,7 +100,7 @@ func (h *Handler) people(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "Only the administrator can manage people.")
 		return
 	case path == "/api/v1/people" && r.Method == http.MethodGet:
-		rows, err := h.pool.Query(ctx, `SELECT id,name,email,admin,must_change_password,disabled_at,created_at FROM public.mindmax_users ORDER BY created_at, id`)
+		rows, err := h.db.Query(ctx, `SELECT id,name,email,admin,must_change_password,disabled_at,created_at FROM mindmax_users ORDER BY created_at, id`)
 		if err != nil {
 			unavailable(w)
 			return
@@ -111,7 +109,14 @@ func (h *Handler) people(w http.ResponseWriter, r *http.Request) {
 		out := []Person{}
 		for rows.Next() {
 			var p Person
-			if rows.Scan(&p.ID, &p.Name, &p.Email, &p.Admin, &p.MustChangePassword, &p.DisabledAt, &p.CreatedAt) == nil {
+			var disabled database.NullTime
+			var created database.Time
+			if rows.Scan(&p.ID, &p.Name, &p.Email, &p.Admin, &p.MustChangePassword, &disabled, &created) == nil {
+				p.CreatedAt = created.Time
+				if disabled.Valid {
+					t := disabled.Time
+					p.DisabledAt = &t
+				}
 				out = append(out, p)
 			}
 		}
@@ -134,8 +139,7 @@ func (h *Handler) people(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p, password, err := h.addPerson(ctx, in.Name, in.Email)
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		if database.IsUnique(err) {
 			fail(w, 409, "An account with this email already exists.")
 			return
 		}
@@ -159,7 +163,7 @@ func (h *Handler) people(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		password, err := h.changePerson(ctx, rest[0], rest[1])
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			fail(w, 404, "That person was not found.")
 			return
 		}
@@ -194,22 +198,24 @@ func (h *Handler) addPerson(ctx context.Context, name, email string) (Person, st
 	if err != nil {
 		return Person{}, "", err
 	}
-	tx, err := h.pool.Begin(ctx)
+	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return Person{}, "", err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
+	defer tx.Rollback()
 	p := Person{ID: userID, Name: name, Email: email, MustChangePassword: true}
-	if err = tx.QueryRow(ctx, `INSERT INTO public.mindmax_users(id,name,email,password_salt,password_hash,must_change_password) VALUES($1,$2,$3,$4,$5,true) RETURNING created_at`, userID, name, email, salt, hash).Scan(&p.CreatedAt); err != nil {
+	var created database.Time
+	if err = tx.QueryRow(ctx, `INSERT INTO mindmax_users(id,name,email,password_salt,password_hash,must_change_password) VALUES($1,$2,$3,$4,$5,1) RETURNING created_at`, userID, name, email, salt, hash).Scan(&created); err != nil {
 		return Person{}, "", err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_workspaces(id,name) VALUES($1,$2)`, workspaceID, truncateName(name+"'s notes")); err != nil {
+	p.CreatedAt = created.Time
+	if _, err = tx.Exec(ctx, `INSERT INTO mindmax_workspaces(id,name) VALUES($1,$2)`, workspaceID, truncateName(name+"'s notes")); err != nil {
 		return Person{}, "", err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO public.mindmax_memberships(user_id,workspace_id,role) VALUES($1,$2,'owner')`, userID, workspaceID); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO mindmax_memberships(user_id,workspace_id,role) VALUES($1,$2,'owner')`, userID, workspaceID); err != nil {
 		return Person{}, "", err
 	}
-	return p, password, tx.Commit(ctx)
+	return p, password, tx.Commit()
 }
 
 func truncateName(s string) string {
@@ -222,13 +228,13 @@ func truncateName(s string) string {
 // changePerson resets a password (returning the new one-time password) or removes access. Either way the
 // person's sessions end; removal also revokes every share they made or received.
 func (h *Handler) changePerson(ctx context.Context, id, action string) (string, error) {
-	tx, err := h.pool.Begin(ctx)
+	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
+	defer tx.Rollback()
 	var exists string
-	if err = tx.QueryRow(ctx, `SELECT id FROM public.mindmax_users WHERE id=$1 AND NOT admin FOR UPDATE`, id).Scan(&exists); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT id FROM mindmax_users WHERE id=$1 AND NOT admin`, id).Scan(&exists); err != nil {
 		return "", err
 	}
 	password := ""
@@ -240,21 +246,21 @@ func (h *Handler) changePerson(ctx context.Context, id, action string) (string, 
 		if err != nil {
 			return "", err
 		}
-		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_users SET password_salt=$2,password_hash=$3,password_iterations=600000,must_change_password=true,disabled_at=NULL WHERE id=$1`, id, salt, hash); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE mindmax_users SET password_salt=$2,password_hash=$3,password_iterations=600000,must_change_password=1,disabled_at=NULL WHERE id=$1`, id, salt, hash); err != nil {
 			return "", err
 		}
 	} else {
-		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_users SET disabled_at=CURRENT_TIMESTAMP WHERE id=$1`, id); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE mindmax_users SET disabled_at=mm_now() WHERE id=$1`, id); err != nil {
 			return "", err
 		}
-		if _, err = tx.Exec(ctx, `UPDATE public.mindmax_shares SET revoked_at=CURRENT_TIMESTAMP WHERE revoked_at IS NULL AND (owner_id=$1 OR recipient_id=$1)`, id); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE mindmax_shares SET revoked_at=mm_now() WHERE revoked_at IS NULL AND (owner_id=$1 OR recipient_id=$1)`, id); err != nil {
 			return "", err
 		}
 	}
-	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_sessions WHERE user_id=$1`, id); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM mindmax_sessions WHERE user_id=$1`, id); err != nil {
 		return "", err
 	}
-	return password, tx.Commit(ctx)
+	return password, tx.Commit()
 }
 
 // changePassword checks the current password, stores the new one, clears the one-time flag and ends
@@ -294,7 +300,7 @@ func (h *Handler) changePassword(ctx context.Context, w http.ResponseWriter, r *
 	}
 	var salt, hash []byte
 	var iterations int
-	if err := h.pool.QueryRow(ctx, `SELECT password_salt,password_hash,password_iterations FROM public.mindmax_users WHERE id=$1`, me.ID).Scan(&salt, &hash, &iterations); err != nil {
+	if err := h.db.QueryRow(ctx, `SELECT password_salt,password_hash,password_iterations FROM mindmax_users WHERE id=$1`, me.ID).Scan(&salt, &hash, &iterations); err != nil {
 		unavailable(w)
 		return
 	}
@@ -313,21 +319,21 @@ func (h *Handler) changePassword(ctx context.Context, w http.ResponseWriter, r *
 		sum := sumToken(cookie.Value)
 		keep = sum[:]
 	}
-	tx, err := h.pool.Begin(ctx)
+	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		unavailable(w)
 		return
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_users SET password_salt=$2,password_hash=$3,password_iterations=600000,must_change_password=false WHERE id=$1`, me.ID, newSalt, newHash); err != nil {
+	defer tx.Rollback()
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_users SET password_salt=$2,password_hash=$3,password_iterations=600000,must_change_password=0 WHERE id=$1`, me.ID, newSalt, newHash); err != nil {
 		unavailable(w)
 		return
 	}
-	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_sessions WHERE user_id=$1 AND token_hash<>$2`, me.ID, keep); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM mindmax_sessions WHERE user_id=$1 AND token_hash<>$2`, me.ID, keep); err != nil {
 		unavailable(w)
 		return
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = tx.Commit(); err != nil {
 		unavailable(w)
 		return
 	}
@@ -345,15 +351,15 @@ var ErrNoAccount = errors.New("no account with that email address")
 // ResetPassword gives any account, an administrator included, a new one-time password and ends its sessions; the
 // person must choose a new password at the next sign-in. It is the recovery path for someone with access to the
 // server (`mindmax reset-password`), for example when the only administrator has lost their password.
-func ResetPassword(ctx context.Context, pool *pgxpool.Pool, email string) (string, error) {
-	tx, err := pool.Begin(ctx)
+func ResetPassword(ctx context.Context, db *database.DB, email string) (string, error) {
+	tx, err := db.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
+	defer tx.Rollback()
 	var id string
-	err = tx.QueryRow(ctx, `SELECT id FROM public.mindmax_users WHERE lower(email)=lower($1) FOR UPDATE`, strings.TrimSpace(email)).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err = tx.QueryRow(ctx, `SELECT id FROM mindmax_users WHERE lower(email)=lower($1)`, strings.TrimSpace(email)).Scan(&id)
+	if errors.Is(err, database.ErrNoRows) {
 		return "", ErrNoAccount
 	}
 	if err != nil {
@@ -367,11 +373,11 @@ func ResetPassword(ctx context.Context, pool *pgxpool.Pool, email string) (strin
 	if err != nil {
 		return "", err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE public.mindmax_users SET password_salt=$2,password_hash=$3,password_iterations=600000,must_change_password=true,disabled_at=NULL WHERE id=$1`, id, salt, hash); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE mindmax_users SET password_salt=$2,password_hash=$3,password_iterations=600000,must_change_password=1,disabled_at=NULL WHERE id=$1`, id, salt, hash); err != nil {
 		return "", err
 	}
-	if _, err = tx.Exec(ctx, `DELETE FROM public.mindmax_sessions WHERE user_id=$1`, id); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM mindmax_sessions WHERE user_id=$1`, id); err != nil {
 		return "", err
 	}
-	return password, tx.Commit(ctx)
+	return password, tx.Commit()
 }

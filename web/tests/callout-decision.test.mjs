@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { schemaVersionFor } from '../src/notes/schema-version.ts';
 import { validateRecord } from '../src/offline/device-store.ts';
 import { validNote } from '../src/notes/api.ts';
-import { markdown } from '../src/notes/export.ts';
+import { writeNote } from '../src/files/note-writer.ts';
 import { plainText } from '../src/notes/plain-text.ts';
 
 // The same files are validated by the Go server (internal/notes TestSharedCalloutDecisionFixtures).
@@ -39,14 +39,14 @@ test('version 5 wins over earlier features wherever the block sits', () => {
 
 test('exports write admonitions and decision lines', () => {
   const doc = fixture('callout-valid.json');
-  const md = markdown(doc);
-  assert.match(md, /^> \[!NOTE\]\n> Only the payments worker is affected\\\./);
+  const md = writeNote({}, doc);
+  assert.match(md, /^> \[!NOTE\]\n> Only the payments worker is affected\./);
   assert.match(md, /> \[!WARNING\]/);
   assert.match(md, /> \[!CAUTION\]/);
-  const decision = markdown(fixture('decision-valid.json'));
-  assert.match(decision, /^\*\*Conditional decision \(2026-12-03\):\*\* Ship the retry change/);
-  assert.match(decision, /On condition: The load test passes\\\./);
-  assert.match(decision, /Replaces: Retry only on 503\\\./);
+  const decision = writeNote({}, fixture('decision-valid.json'));
+  assert.match(decision, /^> \[!CONDITIONAL\] 2026-12-03\n> Ship the retry change/);
+  assert.match(decision, /\[condition:: The load test passes\.\]/);
+  assert.match(decision, /\[replaces:: Retry only on 503\.\]/);
   assert.match(plainText(doc), /^Note: Only the payments worker is affected\./);
   assert.match(plainText(fixture('decision-valid.json')), /^Conditional decision \(2026-12-03\): Ship the retry change\nOn condition: /);
 });

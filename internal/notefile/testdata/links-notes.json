@@ -1,0 +1,175 @@
+{
+  "fileTitle": "links-notes",
+  "title": "links-notes",
+  "meta": {},
+  "version": 6,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "See "
+          },
+          {
+            "type": "text",
+            "text": "Risks",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "#note=11111111-1111-4111-8111-111111111111"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", "
+          },
+          {
+            "type": "text",
+            "text": "the journal",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "#note=22222222-2222-4222-8222-222222222222"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", "
+          },
+          {
+            "type": "text",
+            "text": "Plan",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "#note=33333333-3333-4333-8333-333333333333"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", "
+          },
+          {
+            "type": "text",
+            "text": "gone",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "Gone.md"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", "
+          },
+          {
+            "type": "text",
+            "text": "web",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "https://example.com/a_b"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", "
+          },
+          {
+            "type": "text",
+            "text": "Risks",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "#note=11111111-1111-4111-8111-111111111111\u0026form=wiki"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", "
+          },
+          {
+            "type": "text",
+            "text": "J",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "#note=22222222-2222-4222-8222-222222222222\u0026form=wiki"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", "
+          },
+          {
+            "type": "text",
+            "text": "https://auto.link",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "https://auto.link"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " and x."
+          }
+        ]
+      },
+      {
+        "type": "markdownSource",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000002"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "[ref][r] and ![img](a.png) here."
+          }
+        ]
+      },
+      {
+        "type": "markdownSource",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000003"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "[r]: https://example.com"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "fileTitle": "toggle-code-meeting-table",
+  "title": "toggle-code-meeting-table",
+  "meta": {},
+  "version": 6,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "toggle",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "id": "00000000-0000-4000-8000-000000000002"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Sum"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "attrs": {
+              "id": "00000000-0000-4000-8000-000000000003"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Body"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "codeBlock",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "language": "go"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "x ``` y"
+          }
+        ]
+      },
+      {
+        "type": "meetingBlock",
+        "attrs": {
+          "meetingId": "2b0d7c44-61f3-4c0e-a4f2-0b7e1d9c3a55"
+        }
+      },
+      {
+        "type": "table",
+        "content": [
+          {
+            "type": "tableRow",
+            "content": [
+              {
+                "type": "tableHeader",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000005"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "a"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableHeader",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000006"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "b"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "tableRow",
+            "content": [
+              {
+                "type": "tableCell",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000007"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "1"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableCell",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "id": "00000000-0000-4000-8000-000000000008"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "2"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "markdownSource",
+        "attrs": {
+          "id": "00000000-0000-4000-8000-000000000009"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |\n| - | - | - | - | - | - | - | - | - |\n| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -9,7 +9,7 @@ import (
 
 func TestStoredSnapshotValidationIgnoresJSONBFormattingExpansion(t *testing.T) {
 	// A dense but supported document fits the original complete save request.
-	// PostgreSQL jsonb adds spaces after commas and colons when read back.
+	// A jsonb-style store adds spaces after commas and colons when read back.
 	node := `{"type":"text","text":"x","marks":[{"type":"bold"},{"type":"italic"},{"type":"strike"},{"type":"code"},{"type":"underline"},{"type":"link","attrs":{"href":"https://example.invalid/` + strings.Repeat("a", 70) + `"}}]}`
 	compact := []byte(`{"type":"doc","content":[{"type":"paragraph","attrs":{"id":"11111111-1111-4111-8111-111111111111"},"content":[` + strings.TrimSuffix(strings.Repeat(node+",", 4000), ",") + `]}]}`)
 	payload, err := json.Marshal(saveInput{MutationID: "22222222-2222-4222-8222-222222222222", ExpectedRevision: 1, Title: "Dense document", SchemaVersion: 1, Content: compact})

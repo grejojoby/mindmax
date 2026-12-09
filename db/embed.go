@@ -7,3 +7,8 @@ import "embed"
 //
 //go:embed migrations/*.sql
 var Migrations embed.FS
+
+// SQLite is the SQLite migration line (F2). It starts from the final PostgreSQL schema translated in 0001.
+//
+//go:embed sqlite/*.sql
+var SQLite embed.FS

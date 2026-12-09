@@ -65,7 +65,7 @@ const nodeAttrs: Record<string, string[]> = {
   blockquote: ['id'], listItem: ['id'], bulletList: ['id'], orderedList: ['id', 'start', 'type'],
   codeBlock: ['id', 'language'], horizontalRule: ['id'], taskList: ['id'], taskItem: ['id', 'checked', 'owner', 'due'],
   table: [], tableRow: [], tableHeader: ['colspan', 'rowspan', 'colwidth'], tableCell: ['colspan', 'rowspan', 'colwidth'], meetingBlock: ['meetingId'], toggle: ['id'],
-  callout: ['id', 'kind'], decision: ['id', 'kind', 'condition', 'replaces', 'date'],
+  callout: ['id', 'kind'], decision: ['id', 'kind', 'condition', 'replaces', 'date'], markdownSource: ['id'],
 };
 const MAX_NODES = 200000, MAX_TABLE_COLUMNS = 8, MAX_TABLE_ROWS = 5000, MAX_TABLES = 20;
 const editorMarks = new Set(['bold', 'italic', 'strike', 'code', 'link']);
@@ -86,7 +86,7 @@ function content(value: unknown) {
         (['paragraph', 'heading', 'decision'].includes(parent) && !inline) ||
         (parent === 'callout' && !['paragraph', 'bulletList', 'orderedList', 'taskList'].includes(type)) ||
         (type === 'callout' && !['doc', 'toggle'].includes(parent)) ||
-        (parent === 'codeBlock' && type !== 'text') ||
+        ((parent === 'codeBlock' || parent === 'markdownSource') && type !== 'text') ||
         (['bulletList', 'orderedList'].includes(parent) && type !== 'listItem') ||
         (parent === 'taskList' && type !== 'taskItem') ||
         (parent === 'table' && type !== 'tableRow') ||
@@ -100,7 +100,7 @@ function content(value: unknown) {
       if (!uuid(attrs.id) || blockIDs.has(attrs.id)) throw invalid();
       blockIDs.add(attrs.id);
     }
-    if ('level' in attrs && (!Number.isInteger(attrs.level) || (attrs.level as number) < 1 || (attrs.level as number) > 3)) throw invalid();
+    if ('level' in attrs && (!Number.isInteger(attrs.level) || (attrs.level as number) < 1 || (attrs.level as number) > 6)) throw invalid();
     if ('start' in attrs && (!Number.isInteger(attrs.start) || (attrs.start as number) < 1 || (attrs.start as number) > 2147483647)) throw invalid();
     if ('type' in attrs && attrs.type !== null) throw invalid();
     if ('language' in attrs && attrs.language !== null && (typeof attrs.language !== 'string' || new TextEncoder().encode(attrs.language).byteLength > 100 || /[\p{Cc}]/u.test(attrs.language))) throw invalid();
@@ -145,7 +145,7 @@ function content(value: unknown) {
     if (['hardBreak', 'horizontalRule'].includes(type) && children.length) throw invalid();
     if (node.marks !== undefined && !Array.isArray(node.marks)) throw invalid();
     const marks = (node.marks ?? []) as unknown[];
-    if ((type !== 'text' || parent === 'codeBlock') && marks.length) throw invalid();
+    if ((type !== 'text' || parent === 'codeBlock' || parent === 'markdownSource') && marks.length) throw invalid();
     const seenMarks = new Set<string>();
     for (const mark of marks) {
       if (!object(mark) || typeof mark.type !== 'string' || !editorMarks.has(mark.type) || seenMarks.has(mark.type)) throw invalid();

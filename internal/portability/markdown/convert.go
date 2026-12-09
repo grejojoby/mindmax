@@ -245,12 +245,7 @@ func (c *converter) blocks(parent ast.Node) []*node {
 func (c *converter) block(n ast.Node) []*node {
 	switch v := n.(type) {
 	case *ast.Heading:
-		level := v.Level
-		if level > 3 {
-			level = 3
-			c.warn("heading-level", "Headings deeper than level 3 were imported as level 3.")
-		}
-		return []*node{{Type: "heading", Attrs: map[string]any{"id": c.id(), "level": level}, Content: c.inlines(v, nil)}}
+		return []*node{{Type: "heading", Attrs: map[string]any{"id": c.id(), "level": v.Level}, Content: c.inlines(v, nil)}}
 	case *ast.Paragraph, *ast.TextBlock:
 		return []*node{c.paragraph(c.inlines(v, nil))}
 	case *ast.Blockquote:
