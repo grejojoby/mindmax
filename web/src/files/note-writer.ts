@@ -1,6 +1,6 @@
 // TypeScript mirror of the canonical writer in internal/notefile (blocks_write.go,
 // inline_write.go, rewrite.go Write), following docs/files-contract.md sections 4-8.
-// Both sides are checked against internal/notefile/testdata. Reading and the minimal
+// Both sides are checked against internal/notefile/testdata. File identity, path resolution, and the minimal
 // rewrite of an existing file stay in Go.
 import type { JSONContent } from '@tiptap/core';
 import { escapeLineStart, escapeText, padSpaces, type EscCtx } from './escape.ts';

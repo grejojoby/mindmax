@@ -22,6 +22,20 @@ final class AppModel {
         bridge.webView?.evaluateJavaScript(command.script)
     }
 
+    func pasteAsPlainText() {
+        let action = Selector(("pasteAsPlainText:"))
+        guard let view = bridge.webView, view.window?.isKeyWindow == true else {
+            NSApp.sendAction(action, to: nil, from: nil)
+            return
+        }
+        // The native menu handles Shift–Command–V before the editor sees it.
+        view.evaluateJavaScript("document.activeElement?.dispatchEvent(new Event('mindmax-plain-paste',{bubbles:true}))") { _, _ in
+            if !NSApp.sendAction(action, to: nil, from: nil), view.window?.isKeyWindow == true {
+                NSApp.sendAction(action, to: view, from: nil)
+            }
+        }
+    }
+
     /// The workspace's audio retention as the page last reported it (P4.8 parity): days after the transcript, or
     /// "forever". Absent until a page tells the app, and then nothing expires.
     var audioRetention: String? = UserDefaults.standard.string(forKey: "mindmax.audioRetention") {

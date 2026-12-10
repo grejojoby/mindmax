@@ -3,7 +3,7 @@
 7 December 2026 · **Approved by the owner on 7 December 2026, including every choice in section 14.** Follows
 [decision 0012](decisions/0012-local-first-markdown-files.md). Defines how a notes folder on disk maps to Mindmax
 notes, for the local app and the server variant alike. The Go reader and writer and web serializer share the
-fixtures in section 13. The current status of the folder integration is in the [handoff](implementation-handoff.md#resume-here-9-december-2026).
+fixtures in section 13. The current status of the folder integration is in the [handoff](implementation-handoff.md#resume-here-10-december-2026).
 
 ## 1. Principles
 
@@ -318,3 +318,31 @@ The owner accepted all six as proposed. The alternatives are kept here for the r
 6. Favorites, recents and manual sidebar order kept in the app data folder, so they don't sync and the sidebar
    falls back to alphabetical order on another machine. The alternative is storing order in front matter so it
    travels, at the cost of rewriting several files on every reorder.
+
+## 15. Markdown shortcuts and clipboard (F6)
+
+See the [storyboard](design/markdown-shortcuts-storyboard.md). The shared
+editor on web and macOS uses the existing block styles and keyboard controls.
+
+- At the end of a paragraph containing only a fence, Space or Enter opens a
+  plain or D1-language code block. Apply the same triggers to a callout marker
+  in a quote and to `[ ]`, `[x]` or `[X]` at the start of a paragraph or list
+  item. The callout kinds are note, tip, warning (including important), and risk
+  (including caution).
+- Enter on a complete pipe row of two to eight columns creates a header and
+  an empty data row. The cursor moves to the first data cell. A backslash
+  before a pipe keeps it inside the cell.
+- Each conversion is a separate undo step. Undo returns to the typed marker
+  and its original list or quote context. If the marker starts a standalone
+  quote or list, undo restores the literal Markdown.
+- A composition in progress, including Enter used by the input method to
+  accept candidate text, cannot trigger a shortcut. Ending composition does
+  not retroactively transform the text.
+- Ordinary plain-text Markdown paste uses the browser reader and inserts one
+  undo step. Clipboard HTML uses the editor's normal rich-paste path. Code and
+  Markdown source blocks receive literal text. Explicit plain paste bypasses
+  Markdown even when the clipboard payload has no HTML.
+- Clipboard text supplies document blocks only. Front matter and unsupported
+  source can be preserved as Markdown source. Paste does not assign the
+  existing note a new ID, attach files, or import meeting records. Relative
+  links stay relative and unresolved wiki syntax stays literal.

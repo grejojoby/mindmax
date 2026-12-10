@@ -21,7 +21,7 @@ shipped and are not listed. An `UNKNOWN` licence must be resolved before publica
 | modernc.org/memory | v1.12.1 | BSD-3-Clause |
 | modernc.org/sqlite | v1.58.0 | BSD-3-Clause |
 
-## Web bundle (npm) (69)
+## Web bundle (npm) (76)
 
 | Package | Version | Licence |
 | --- | --- | --- |
@@ -66,13 +66,18 @@ shipped and are not listed. An `UNKNOWN` licence must be resolved before publica
 | @types/react | 19.3.0 | MIT |
 | @types/unist | 3.0.3 | MIT |
 | @types/use-sync-external-store | 0.0.6 | MIT |
+| argparse | 2.0.1 | Python-2.0 |
 | csstype | 3.2.3 | MIT |
 | dequal | 2.0.3 | MIT |
 | devlop | 1.1.0 | MIT |
+| entities | 4.5.0 | BSD-2-Clause |
 | fast-equals | 5.4.5 | MIT |
 | highlight.js | 11.11.1 | BSD-3-Clause |
+| linkify-it | 5.0.2 | MIT |
 | linkifyjs | 4.4.0 | MIT |
 | lowlight | 3.3.0 | MIT |
+| markdown-it | 14.1.1 | MIT |
+| mdurl | 2.1.0 | MIT |
 | orderedmap | 2.1.1 | MIT |
 | prosemirror-changeset | 2.4.6 | MIT |
 | prosemirror-commands | 1.7.2 | MIT |
@@ -87,15 +92,19 @@ shipped and are not listed. An `UNKNOWN` licence must be resolved before publica
 | prosemirror-tables | 1.8.5 | MIT |
 | prosemirror-transform | 1.12.5 | MIT |
 | prosemirror-view | 1.42.9 | MIT |
+| punycode.js | 2.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
 | react | 19.3.1 | MIT |
 | rope-sequence | 1.3.4 | MIT |
 | scheduler | 0.28.0 | MIT |
+| uc.micro | 2.1.0 | MIT |
 | use-sync-external-store | 1.7.0 | MIT |
 | uuid | 14.0.3 | MIT |
 | w3c-keyname | 2.2.8 | MIT |
 
 ## Summary
 
+- BSD-2-Clause: 1
 - BSD-3-Clause: 9
-- MIT: 72
+- MIT: 77
+- Python-2.0: 1

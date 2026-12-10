@@ -102,6 +102,22 @@ account locks old retained copies; sign in to the same account to recover them.
 This application gate does not encrypt stored bytes. Full remote change/deletion
 tracking and stale-device migration remain later work.
 
+## Markdown shortcuts and paste
+
+Type a Markdown marker on its own line in the note body.
+
+- Type `` ```go `` and press **Enter** or **Space** to open a Go code block.
+- Type `> [!note]`, `> [!tip]`, `> [!warning]` or `> [!risk]`, then press
+  **Enter** or **Space** to start a callout.
+- Type `[ ]` or `[x]` and press **Enter** or **Space** to start a task. This also
+  works in a list item.
+- Type `| Area | Owner |` and press **Enter** to make a table. The cursor moves to
+  the first cell under the header.
+
+Press **⌘Z** on macOS or **Ctrl+Z** on other platforms to get the marker back.
+Paste Markdown from a text editor to keep its headings, lists, tables, code and
+links. Use **⇧⌘V** or **Ctrl+Shift+V** to paste the literal text.
+
 ## History and trash
 
 Choose **History** from the saved note's menu. Pick an earlier version and compare

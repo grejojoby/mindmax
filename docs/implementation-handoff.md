@@ -48,8 +48,9 @@ For a coding agent picking up mid-stream. Check Git status before starting.
 - **Done:** F1 file format (contract approved; Go `internal/notefile` and web `web/src/files/note-writer.ts`
   produce identical bytes from `internal/notefile/testdata`). F2 SQLite port of every package
   ([porting rules](sqlite-port.md)).
-- **F1 still open:** a web reader (parse Markdown in the browser, needed by F6 paste), the F11 corpus check, fixtures
-  for the read-only path (over 4 MiB, over 200,000 nodes, not UTF-8) and for merged cells spanning rows.
+- **F1 still open:** the full browser file-open path with folder context, the F11 corpus check, fixtures for the
+  read-only path (over 4 MiB, over 200,000 nodes, not UTF-8) and merged cells spanning rows. The F6 browser
+  clipboard reader parses Markdown content and shares document fixtures with the Go file reader.
 - **F2 still open:** the 100,000-note scale run and Hindi query fixtures on SQLite, re-measuring meaning-search p95
   against [decision 0006](decisions/0006-pgvector-halfvec.md); merging the three copies of the project-tree SQL
   (search, projects, sharing) into one helper; porting the Python smoke scripts off PostgreSQL.
@@ -70,7 +71,11 @@ For a coding agent picking up mid-stream. Check Git status before starting.
   SQLite (migration 0005). History follows the note ID and compares two versions. Whole-note and block
   restores write through the same Markdown journal and reject stale editors. Web and WKWebView verified.
   See the [contract](recovery-contract.md) and [verification](evaluations/folder-note-history.md).
-- **Next:** F6 Markdown as you type and paste, or F8 whole-folder ZIP export. F6 and F7 need storyboards.
+- **Done: F6**, code fences, callouts, task markers and pipe-row tables format in the shared web/macOS editor.
+  Markdown paste uses the browser reader and explicit plain paste keeps the syntax literal. Each conversion
+  can be undone in one step. Verified in Chromium and WKWebView, including Hindi marked-text composition.
+  See the [storyboard](design/markdown-shortcuts-storyboard.md) and [verification](evaluations/markdown-shortcuts.md).
+- **Next:** F7 open arbitrary Markdown in place on Mac, or F8 whole-folder ZIP export. F7 needs a storyboard.
 - **Public development:** AGPL-3.0-only is the current [license decision](decisions/0013-open-source-publication.md).
   Use [CONTRIBUTING.md](../CONTRIBUTING.md) for public contributions.
 - **Deploys:** every push to `main` is tested and installed on the owner's Mac (the app in `/Applications` and the

@@ -6,6 +6,7 @@ import { CODE_LANGUAGES, codeLowlight, languageEntry } from './code-languages.ts
 // is shown as the picker's first option and never rewritten. Read-only views show the language as plain text.
 // The header follows the code in the DOM so Tab from the code reaches the picker; CSS places it top right.
 export const CodeBlockNode = CodeBlockLowlight.extend({
+  addInputRules() { return []; },
   addNodeView() {
     return ({ editor, getPos, node: initial }) => {
       let node = initial;
