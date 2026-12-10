@@ -49,13 +49,14 @@ type File struct {
 	Version  int
 	ReadOnly bool // too large, or not representable as a valid document: Doc is one markdownSource
 
-	orig  []byte
-	bom   bool
-	crlf  bool
-	fm    *frontMatter
-	body  string // LF-normalised text after the front matter
-	units []unit
-	canon string // canonical JSON of the document as read
+	meetingFiles map[string]string
+	orig         []byte
+	bom          bool
+	crlf         bool
+	fm           *frontMatter
+	body         string // LF-normalised text after the front matter
+	units        []unit
+	canon        string // canonical JSON of the document as read
 }
 
 // unit is one top-level block of the document and the body bytes it came from.
@@ -185,6 +186,17 @@ func Read(src []byte, fileTitle string, opts Options) (*File, error) {
 		b := marshal(blocks[i])
 		units[i].canon = canonJSON(b)
 		units[i].id, _ = blocks[i].Attrs["id"].(string)
+		if blocks[i].Type == "meetingBlock" {
+			id, _ := blocks[i].Attrs["meetingId"].(string)
+			for _, line := range strings.Split(f.body[units[i].start:units[i].end], "\n") {
+				if path, ok := strings.CutPrefix(line, "files:"); ok {
+					if f.meetingFiles == nil {
+						f.meetingFiles = map[string]string{}
+					}
+					f.meetingFiles[id] = strings.TrimSpace(path)
+				}
+			}
+		}
 	}
 	f.Doc, f.Version, f.units, f.canon = raw, version, units, canonJSON(raw)
 	return f, nil
@@ -204,3 +216,8 @@ func (f *File) makeReadOnly(opts Options) {
 	f.Doc = marshal(&node{Type: "doc", Content: []*node{b}})
 	f.canon = canonJSON(f.Doc)
 }
+
+// MeetingReferences returns meeting asset directories explicitly listed in Markdown.
+func (f *File) MeetingReferences() map[string]string { return f.meetingFiles }
+
+func (f *File) MeetingFiles(id string) string { return f.meetingFiles[id] }

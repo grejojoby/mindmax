@@ -19,6 +19,15 @@ test('device records retain new drafts and exact pending intent with newer typin
   assert.equal(validateRecord(value).pending.title, 'Original intent');
 });
 
+test('device records retain a read-only disk version and its Markdown conflict draft', () => {
+  const value = draft();
+  value.conflict = { ...value.note, revision: 1, updatedAt: '2026-12-09T00:00:00Z', readOnly: true,
+    fileConflictDraft: `.mindmax/conflicts/${id}.md` };
+  assert.deepEqual(validateRecord(value), value);
+  value.conflict.fileConflictDraft = '../../another-note.md';
+  assert.throws(() => validateRecord(value), /conflict copy path/);
+});
+
 test('rejects invalid identities, revision state, pending receipts, and foreign conflicts', () => {
   for (const change of [
     r => { r.note.id = 'bad'; }, r => { r.note.revision = -1; },

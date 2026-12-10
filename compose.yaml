@@ -32,6 +32,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
+        MINDMAX_SOURCE_URL: ${MINDMAX_SOURCE_URL:-}
         NPM_REGISTRY: ${MINDMAX_NPM_REGISTRY:-https://registry.npmjs.org}
     command: ["serve", "-listen", "0.0.0.0:9766"]
     environment:

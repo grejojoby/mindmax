@@ -40,9 +40,17 @@ type Workspace struct {
 	Name string `json:"name"`
 }
 type State struct {
-	SetupRequired bool       `json:"setupRequired"`
-	User          *User      `json:"user"`
-	Workspace     *Workspace `json:"workspace"`
+	SetupRequired      bool       `json:"setupRequired"`
+	User               *User      `json:"user"`
+	Workspace          *Workspace `json:"workspace"`
+	DefaultNotesFolder string     `json:"defaultNotesFolder,omitempty"`
+	NotesInFolder      bool       `json:"notesInFolder,omitempty"`
+	LocalFolderPicker  bool       `json:"localFolderPicker,omitempty"`
+}
+type FolderSetup interface {
+	DefaultFolder() string
+	LocalPicker() bool
+	Configure(context.Context, *database.Tx, string, string, string) error
 }
 type Handler struct {
 	db            *database.DB
@@ -50,7 +58,10 @@ type Handler struct {
 	hosts         map[string]bool
 	secure        bool
 	passwordSlots chan struct{}
+	folderSetup   FolderSetup
 }
+
+func (h *Handler) WithFolderSetup(setup FolderSetup) *Handler { h.folderSetup = setup; return h }
 
 // New accepts one public origin. Plain HTTP is restricted to loopback development.
 func New(db *database.DB, publicURL string) (*Handler, error) {
@@ -108,7 +119,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "Account service is unavailable. Try again shortly.")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	timeout := 8 * time.Second
+	if path == "/api/v1/setup" && h.folderSetup != nil {
+		timeout = time.Minute
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(timeout))
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	switch path {
 	case "/api/v1/session":
@@ -145,6 +161,14 @@ func (h *Handler) state(ctx context.Context, r *http.Request) (State, error) {
 		return s, err
 	}
 	s.SetupRequired = !configured
+	if s.SetupRequired && h.folderSetup != nil {
+		s.DefaultNotesFolder = h.folderSetup.DefaultFolder()
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		s.LocalFolderPicker = h.folderSetup.LocalPicker() && (host == "localhost" || net.ParseIP(host).IsLoopback())
+	}
 	cookie, err := r.Cookie(cookieName)
 	if err != nil || len(cookie.Value) != 43 {
 		return s, nil
@@ -161,6 +185,7 @@ func (h *Handler) state(ctx context.Context, r *http.Request) (State, error) {
 	}
 	s.User = u
 	s.Workspace = ws
+	s.NotesInFolder = h.hasFolder(ctx, u.ID, ws.ID)
 	return s, nil
 }
 
@@ -169,7 +194,10 @@ type credentials struct {
 	Email         string `json:"email"`
 	Password      string `json:"password"`
 	WorkspaceName string `json:"workspaceName"`
+	NotesFolder   string `json:"notesFolder,omitempty"`
 }
+
+type folderSetupError struct{ error }
 
 func (h *Handler) authenticate(ctx context.Context, w http.ResponseWriter, r *http.Request, setup bool) {
 	var in credentials
@@ -228,6 +256,11 @@ func (h *Handler) authenticate(ctx context.Context, w http.ResponseWriter, r *ht
 		fail(w, 401, "Email or password is incorrect.")
 		return
 	}
+	var folderErr folderSetupError
+	if errors.As(err, &folderErr) {
+		fail(w, 422, "Mindmax could not use that folder. Enter a writable folder on the server.")
+		return
+	}
 	if err != nil {
 		unavailable(w)
 		return
@@ -280,6 +313,11 @@ func (h *Handler) setup(ctx context.Context, in credentials) (State, string, err
 	if _, err = tx.Exec(ctx, `INSERT INTO mindmax_memberships(user_id,workspace_id,role) VALUES($1,$2,'owner')`, userID, workspaceID); err != nil {
 		return State{}, "", err
 	}
+	if h.folderSetup != nil {
+		if err := h.folderSetup.Configure(ctx, tx, userID, workspaceID, in.NotesFolder); err != nil {
+			return State{}, "", folderSetupError{err}
+		}
+	}
 	if _, err = tx.Exec(ctx, `UPDATE mindmax_installation SET configured=1 WHERE singleton=1`); err != nil {
 		return State{}, "", err
 	}
@@ -290,7 +328,7 @@ func (h *Handler) setup(ctx context.Context, in credentials) (State, string, err
 	if err = tx.Commit(); err != nil {
 		return State{}, "", err
 	}
-	return State{User: &User{ID: userID, Name: in.Name, Email: in.Email, Admin: true}, Workspace: &Workspace{workspaceID, in.WorkspaceName}}, token, nil
+	return State{NotesInFolder: h.folderSetup != nil, User: &User{ID: userID, Name: in.Name, Email: in.Email, Admin: true}, Workspace: &Workspace{workspaceID, in.WorkspaceName}}, token, nil
 }
 func (h *Handler) login(ctx context.Context, in credentials) (State, string, error) {
 	var salt, hash []byte
@@ -320,7 +358,7 @@ func (h *Handler) login(ctx context.Context, in credentials) (State, string, err
 	if err = tx.Commit(); err != nil {
 		return State{}, "", err
 	}
-	return State{User: u, Workspace: ws}, token, nil
+	return State{User: u, Workspace: ws, NotesInFolder: h.hasFolder(ctx, u.ID, ws.ID)}, token, nil
 }
 func createSession(ctx context.Context, tx *database.Tx, userID, workspaceID string) (string, error) {
 	token, err := randomToken()
@@ -388,3 +426,12 @@ func unavailable(w http.ResponseWriter) {
 	fail(w, 503, "Account service is unavailable. Check that database migrations are complete and try again.")
 }
 func sumToken(token string) [32]byte { return sha256.Sum256([]byte(token)) }
+
+func (h *Handler) hasFolder(ctx context.Context, owner, workspace string) bool {
+	if h.folderSetup == nil {
+		return false
+	}
+	var exists bool
+	_ = h.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mindmax_vault_config WHERE owner_id=? AND workspace_id=?)`, owner, workspace).Scan(&exists)
+	return exists
+}

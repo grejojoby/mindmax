@@ -1,6 +1,6 @@
 # 0008 — Not open source; the repository stays private
 
-27 November 2026 · **Status: decided by the owner.**
+27 November 2026 · **Status: superseded by [decision 0013](0013-open-source-publication.md).**
 
 Mindmax will **not** be published as open source for now. The repository stays private and carries no licence
 file (all rights reserved). P6.5 ("Prepare open-source publication") is set aside.

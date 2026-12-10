@@ -4,12 +4,19 @@ import (
 	"context"
 	"mime"
 	"net/http"
+	"strings"
 	"time"
 )
 
 // Principal identifies the authenticated session; clients cannot choose these IDs.
 type Principal struct{ UserID, WorkspaceID string }
 type principalKey struct{}
+type unsavedKey struct{}
+
+func HasUnsavedNote(ctx context.Context, id string) bool {
+	list, _ := ctx.Value(unsavedKey{}).(string)
+	return strings.Contains(","+list+",", ","+id+",")
+}
 
 func PrincipalFromContext(ctx context.Context) (Principal, bool) {
 	p, ok := ctx.Value(principalKey{}).(Principal)
@@ -113,6 +120,9 @@ func (h *Handler) requireSession(next http.Handler, transfer bool) http.Handler 
 			// context still bounds their operations. net/http supports both.
 			_ = controller.SetReadDeadline(deadline)
 			_ = controller.SetWriteDeadline(deadline)
+		}
+		if list := r.Header.Get("X-Mindmax-Unsaved-Notes"); len(list) > 0 && len(list) <= 2400 {
+			ctx = context.WithValue(ctx, unsavedKey{}, list)
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, principalKey{}, principal)))
 	})

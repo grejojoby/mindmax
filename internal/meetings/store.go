@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/grejojoby/mindmax/internal/database"
 )
 
 const (
@@ -22,9 +24,10 @@ const (
 // Store keeps private audio chunks under MINDMAX_DATA_DIR/meetings. Chunk names are
 // generated from validated numbers and a UUID, never from client text.
 type Store struct {
-	dir  string
-	work string
-	root *os.Root
+	dir         string
+	work        string
+	root        *os.Root
+	folderAudio func(string) (*os.Root, error)
 }
 
 func OpenStore(dataDir string) (*Store, error) {
@@ -66,6 +69,23 @@ func (s *Store) sweep() {
 }
 
 func (s *Store) Close() error { return s.root.Close() }
+
+func (s *Store) WithFolderAudio(open func(string) (*os.Root, error)) { s.folderAudio = open }
+
+func (s *Store) openChunk(meeting string, part, index int) (*os.File, error) {
+	key := chunkName(meeting, part, index)
+	if s.folderAudio != nil {
+		root, err := s.folderAudio(meeting)
+		if err == nil {
+			defer root.Close()
+			return root.Open(key)
+		}
+		if !errors.Is(err, database.ErrNoRows) {
+			return nil, err
+		}
+	}
+	return s.root.Open(key)
+}
 
 func chunkName(meeting string, part, idx int) string {
 	return fmt.Sprintf("c-%s-%d-%d", meeting, part, idx)
@@ -112,7 +132,7 @@ func (s *Store) publish(tmp, meeting string, part, idx int) error {
 }
 
 func (s *Store) head(meeting string, part, idx int) ([]byte, error) {
-	f, err := s.root.Open(chunkName(meeting, part, idx))
+	f, err := s.openChunk(meeting, part, idx)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +152,7 @@ func (s *Store) concat(meeting string, part, count int) (string, error) {
 		return "", err
 	}
 	for i := 0; i < count; i++ {
-		f, err := s.root.Open(chunkName(meeting, part, i))
+		f, err := s.openChunk(meeting, part, i)
 		if err == nil {
 			_, err = io.Copy(out, f)
 			f.Close()

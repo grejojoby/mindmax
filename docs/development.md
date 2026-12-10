@@ -37,25 +37,19 @@ writes portable and disable install scripts. A tracked empty `web/dist/.gitkeep`
 compile on a clean checkout; an executable compiled before the web build refuses
 to serve rather than presenting a blank page. Rebuild the binary after web edits.
 
-The database driver is pinned to [pgx v5.11.0](https://github.com/jackc/pgx/releases/tag/v5.11.0).
-Web dependency versions are pinned in `web/package.json` and its lockfile. No
-remote fonts, analytics or AI requests are made by the welcome screen.
+Web dependency versions are pinned in `web/package.json` and its lockfile.
+The welcome screen makes no requests to remote fonts, analytics, or AI providers.
 
-## Connect a development database
+For a modified build, set `VITE_MINDMAX_SOURCE_URL` before running
+`scripts/build.sh` to point the app's Source code link to the corresponding
+source for that build. For Docker builds, use the `MINDMAX_SOURCE_URL` build
+argument or Compose variable. Use a revision or tag for the source you deploy.
 
-Create a dedicated empty PostgreSQL database and role with permission to create
-tables in its `public` schema. Supply the URL through the environment, keeping
-the real value outside Git and command history. The format is
-`postgresql://USER:PASSWORD@HOST:PORT/DATABASE`; percent-encode reserved characters
-in the username/password. `MINDMAX_DATABASE_URL` is required.
+## Set up a development database
 
-TLS defaults to `verify-full` with system trust. The only accepted URL query
-parameter is `sslmode=verify-full`, `require`, or `disable`. `require` encrypts but
-does not authenticate the server certificate. Use `disable` only for a trusted
-local development database. Custom CA/client certificates, sockets and connection
-service files are not supported by this initial configuration contract. Nonempty
-`PG*` variables are rejected so ambient libpq settings cannot redirect the
-connection. The app does not load `.env` or password files.
+The default server uses SQLite. Set `MINDMAX_DATA_DIR` to an empty, writable folder
+for a disposable installation. The default is `./data`. The same directory also
+holds attachment and meeting data.
 
 Once the environment is configured:
 
@@ -72,14 +66,11 @@ exact browser origin when using another port or domain; non-loopback origins
 require HTTPS. Production deployment, TLS termination and installers remain
 separate release work.
 
-Attachment bytes are stored under `MINDMAX_DATA_DIR` (default `./data`), separate
-from PostgreSQL and public assets. The directory must be writable by the app;
-serving fails if storage cannot be initialized. Use one app replica with local
-storage. Migration needs only the database. Run `dist/mindmax files-gc` for
-explicit cleanup of eligible temporary and orphan files older than 24 hours;
-referenced files are retained. Stop writes and back up both PostgreSQL and the
-data directory together; restore both from the same point. A database dump
-alone does not contain attachment bytes.
+Keep the data directory writable by the app and use one server replica per database.
+Run `dist/mindmax files-gc` to remove eligible temporary and orphan files older
+than 24 hours. Stop writes before backing up the data directory and any
+configured notes folder. Keep those directories together when restoring an
+installation.
 
 Migrations never run automatically when serving. An advisory lock serializes
 explicit migration commands; SQL changes and checksum records commit together.

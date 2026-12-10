@@ -1,5 +1,8 @@
 export type Session = {
   setupRequired: boolean;
+  defaultNotesFolder?: string;
+  notesInFolder?: boolean;
+  localFolderPicker?: boolean;
   user: { id: string; name: string; email: string; admin?: boolean; mustChangePassword?: boolean } | null;
   workspace: { id: string; name: string } | null;
 };

@@ -50,6 +50,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     private func handle(_ cmd: String, _ body: [String: Any]) async -> [String: Any] {
         switch cmd {
+        case "folder.choose": return await chooseNotesFolder()
         case "capabilities":
             var onDeviceMinutes = false
             if case .available = SystemLanguageModel.default.availability { onDeviceMinutes = true }
@@ -74,6 +75,27 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "audio.read": return readAudio(body)
         default: return ["error": "unknown-command"]
         }
+    }
+
+    private func chooseNotesFolder() async -> [String: Any] {
+        guard let host = model.serverURL?.host, ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host) else {
+            return ["error": "server-folder-required"]
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        let response = await withCheckedContinuation { continuation in
+            if let window = webView?.window {
+                panel.beginSheetModal(for: window) { continuation.resume(returning: $0) }
+            } else {
+                panel.begin { continuation.resume(returning: $0) }
+            }
+        }
+        guard response == NSApplication.ModalResponse.OK, let path = panel.url?.path else { return [:] }
+        return ["path": path]
     }
 
     // MARK: Audio for the server's provider

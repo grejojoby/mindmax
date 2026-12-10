@@ -42,6 +42,7 @@ import (
 	"github.com/grejojoby/mindmax/internal/sharing"
 	"github.com/grejojoby/mindmax/internal/syncfeed"
 	"github.com/grejojoby/mindmax/internal/tasks"
+	"github.com/grejojoby/mindmax/internal/vault"
 	"github.com/grejojoby/mindmax/web"
 )
 
@@ -206,18 +207,32 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		fmt.Fprintln(output, "Invalid MINDMAX_PUBLIC_URL. Use an HTTPS origin, or HTTP on loopback for development.")
 		return 1
 	}
+	folderService, err := vault.NewService(dataDir, getenv("MINDMAX_NOTES_DIR"))
+	if err != nil || folderService.Recover(ctx, store) != nil {
+		fmt.Fprintln(output, "Could not recover the notes folder. Check that it is mounted and writable.")
+		return 1
+	}
+	store.SetCommitHook(folderService.Commit)
+	api.WithFolderSetup(folderService)
+	noteHandler := notes.New(store).WithFileConflicts(func(ctx context.Context, p identity.Principal, conflict *notes.FileConflict) (notes.Note, error) {
+		return folderService.AcceptConflict(ctx, store, p, conflict)
+	})
 	apiRoutes := http.NewServeMux()
 	apiRoutes.Handle("/api/v1/sync/changes", api.RequireSession(syncfeed.New(store)))
 	apiRoutes.Handle("/api/v1/sync/state/", api.RequireSession(http.HandlerFunc(syncfeed.New(store).State)))
-	apiRoutes.Handle("/api/v1/notes", api.RequireSession(notes.New(store)))
-	apiRoutes.Handle("/api/v1/notes/", api.RequireSession(notes.New(store)))
+	apiRoutes.Handle("/api/v1/notes", api.RequireSession(noteHandler))
+	apiRoutes.Handle("/api/v1/notes/", api.RequireSession(noteHandler))
+	apiRoutes.Handle("/api/v1/notes-folder/link-warnings", api.RequireSession(vault.LinkWarnings(store)))
+	apiRoutes.Handle("/api/v1/notes-folder/activity", api.RequireSession(vault.Activity(store)))
 	taskRoutes := api.RequireSession(tasks.New(store))
 	apiRoutes.Handle("/api/v1/tasks", taskRoutes)
 	apiRoutes.Handle("/api/v1/tasks/", taskRoutes)
 	apiRoutes.Handle("/api/v1/decisions", api.RequireSession(decisions.New(store)))
 	apiRoutes.Handle("/api/v1/navigation", api.RequireSession(navigation.New(store)))
 	apiRoutes.Handle("/api/v1/navigation/", api.RequireSession(navigation.New(store)))
-	fileHandler := attachments.New(store, files)
+	fileHandler := attachments.New(store, files).WithFolderFiles(func(key string) (*os.File, error) {
+		return folderService.OpenAttachment(ctx, store, key)
+	})
 	apiRoutes.Handle("/api/v1/attachments", api.RequireSession(fileHandler))
 	apiRoutes.Handle("/api/v1/attachments/", api.RequireFileSession(fileHandler))
 	sealer, err := meetings.NewSealer(getenv("MINDMAX_SECRET_KEY"))
@@ -231,6 +246,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		return 1
 	}
 	defer meetingStore.Close()
+	meetingStore.WithFolderAudio(func(id string) (*os.Root, error) {
+		return folderService.OpenMeetingAudio(ctx, store, id)
+	})
 	// Permanent deletion removes file and meeting audio bytes right after its commit (R1.1).
 	recoveryHandler := api.RequireSession(recovery.New(store).WithStores(files, meetingStore))
 	apiRoutes.Handle("/api/v1/recovery", recoveryHandler)
@@ -281,6 +299,20 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	apiRoutes.Handle("/api/v1/imports", importRoutes)
 	apiRoutes.Handle("/api/v1/imports/", importRoutes)
 	workerCtx, stopWorker := context.WithCancel(ctx)
+	folderDone := make(chan struct{})
+	go func() {
+		defer close(folderDone)
+		folderService.Watch(workerCtx, store, func(error) {
+			fmt.Fprintln(output, "An outside notes folder change could not be indexed. Mindmax will retry.")
+		})
+	}()
+	historyDone := make(chan struct{})
+	go func() {
+		defer close(historyDone)
+		recovery.RunHistoryRetention(workerCtx, store, func(error) {
+			fmt.Fprintln(output, "Folder note history could not be pruned. Mindmax will retry.")
+		})
+	}()
 	importDone := make(chan struct{})
 	go func() { defer close(importDone); importHandler.Run(workerCtx) }()
 	workerDone := make(chan struct{})
@@ -307,6 +339,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	go func() { defer close(fileTextDone); fileText.Run(workerCtx, time.Minute) }()
 	defer func() {
 		stopWorker()
+		<-folderDone
+		<-historyDone
 		<-workerDone
 		<-lifecycleDone
 		<-compactDone

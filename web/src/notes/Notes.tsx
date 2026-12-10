@@ -1,3 +1,4 @@
+import { sourceURL } from "../project-links";
 import { DeviceIdentityChangedError } from '../offline/device-session';
 import { useDeviceNotes } from '../offline/useDeviceNotes';
 import { useDeviceWriter } from '../offline/useDeviceWriter';
@@ -78,6 +79,8 @@ import { BlockGutter } from "../editor/BlockGutter";
 import { SubNotes } from "../editor/SubNotes";
 import { focusEnd } from "../editor/block-ops.ts";
 import "../editor/editor-ui.css";
+import { trackUnsavedNotes } from "./api";
+import { folderAction, readFolderActivity } from "./folder-activity";
 import { toasts } from "../ui/toast.ts";
 import { prepareRecovery, sendRecovery } from "./recovery-api";
 import { dayId, dayKey, journalId, journalTitle, titleDay } from "../journal/journal.ts";
@@ -127,7 +130,7 @@ export function Notes({
   workspace,
   onSignOut,
   signOutError,
-  pending, profile, offline, userId, workspaceId, onReconnect, admin = false,
+  pending, profile, offline, userId, workspaceId, onReconnect, admin = false, notesInFolder = false,
 }: {
   user: string;
   workspace: string;
@@ -140,6 +143,7 @@ export function Notes({
   workspaceId: string;
   onReconnect: (quiet?: boolean) => Promise<void>;
   admin?: boolean;
+  notesInFolder?: boolean;
 }) {
   // L3: who saved the open note last, when that was a person with an edit share.
   const [lastEditedBy, setLastEditedBy] = useState('');
@@ -212,9 +216,14 @@ export function Notes({
   const nextBackground = useRef(0), retryDelay = useRef(3000), nextForeground = useRef(0);
   const nextPull = useRef(0), nextDeferred = useRef(0), opening = useRef(false), pulling = useRef(false);
   const missingIDs = useRef(new Set<string>());
+  const folderGeneration = useRef<number | null>(null);
+  const folderPolling = useRef(false);
+  const pollFolder = useRef<() => Promise<void>>(async () => {});
   const rejectedIDs = useRef(new Set<string>());
   const automaticPump = useRef<() => Promise<void>>(async () => {});
   const [deviceAction, setDeviceAction] = useState(false);
+  const deviceActionRef = useRef(deviceAction);
+  deviceActionRef.current = deviceAction;
   const manualSave = useRef(false);
   const serverMissing = useRef(false);
   const conflictRef = useRef<Note | null>(null);
@@ -517,9 +526,26 @@ export function Notes({
       setVersion((v) => v + 1);
     },
   });
+  const [linkWarnings, setLinkWarnings] = useState<{id: string; title: string; reason: string}[]>([]);
+  useEffect(() => {
+    if (!notesInFolder) return;
+    return trackUnsavedNotes(() => {
+      const ids = device.records.filter(record => record.dirty || record.pending || record.conflict).map(record => record.note.id);
+      if (current.current && (dirty.current || pendingPayload.current || conflictRef.current)) ids.unshift(current.current.id);
+      return Array.from(new Set(ids));
+    });
+  }, [notesInFolder, device.records]);
+  useEffect(() => {
+    if (!notesInFolder || offline) return;
+    let active = true;
+    void request('/api/v1/notes-folder/link-warnings').then(data => {
+      if (active && Array.isArray(data.warnings)) setLinkWarnings(data.warnings);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [notesInFolder, offline, navigationRevision, projectsRevision]);
   useLayoutEffect(() => {
-    editor?.setEditable(!recoveryMode && !reconciling && !writerBlocked && !pending && !deviceAction && !accountLocked, false);
-    if (titleField.current) titleField.current.readOnly = !!recoveryMode || reconciling || writerBlocked || pending || deviceAction || accountLocked;
+    editor?.setEditable(!note?.readOnly && !recoveryMode && !reconciling && !writerBlocked && !pending && !deviceAction && !accountLocked, false);
+    if (titleField.current) titleField.current.readOnly = !!note?.readOnly || !!recoveryMode || reconciling || writerBlocked || pending || deviceAction || accountLocked;
   });
   const install = useCallback(
     (n: Note, isDirty = false, cache = true) => {
@@ -587,7 +613,7 @@ export function Notes({
       serverMissing.current ||
       (!explicit && manualSave.current) ||
       flight.current ||
-      conflict ||
+      conflictRef.current ||
       expired.current ||
       composing.current ||
       recoveryOpen.current ||
@@ -696,7 +722,7 @@ export function Notes({
       manualSave.current ||
       device.hasFailure() ||
       (!dirty.current && !pendingPayload.current) ||
-      conflict ||
+      conflictRef.current ||
       expired.current ||
       composing.current
     )
@@ -895,7 +921,7 @@ export function Notes({
     setError('');
     if (action === 'trash') { if (current.current?.id === restored.id) { clearNote(); setStatus(''); } toasts.show(`Moved “${restored.title || "Untitled"}” to Trash`, () => undoTrash(restored)); }
     else if (retained) installDevice(retained);
-    else { install(restored, false, false); setStatus(''); toasts.show(action === 'restore-trash' ? `Restored “${restored.title || "Untitled"}” at the top level` : 'Restored an earlier version'); }
+    else { install(restored, false, false); setStatus(''); toasts.show(action === 'restore-trash' ? `Restored “${restored.title || "Untitled"}”` : 'Restored an earlier version'); }
     setNavigationRevision(v => v + 1);
     setAttachmentRefresh(v => v + 1);
   }
@@ -1013,7 +1039,7 @@ export function Notes({
               }
               setStatus('Saved');
             }
-            else { clearNote(); setError('This note was moved to Trash on another device.'); }
+            else { clearNote(); setError(update.outside ? 'This file was removed from the notes folder.' : 'This note was moved to Trash on another device.'); }
           }
           if (result.status === 'applied') { await device.refresh(); setNavigationRevision(v => v + 1); }
           setRemoteMarkers(await readDeferred(scope));
@@ -1072,18 +1098,93 @@ export function Notes({
     const timer = setInterval(() => void automaticPump.current(), 1000);
     return () => clearInterval(timer);
   }, []);
+  pollFolder.current = async () => {
+    const available = () => mounted.current && !live.current.remoteBlocked && !flight.current && !syncing.current &&
+      !opening.current && !navigationBusy.current && !recoveryOpen.current && !attachmentPending.current &&
+      !identityLocked.current && !expired.current && !deviceActionRef.current;
+    if (!notesInFolder || folderPolling.current || !available()) return;
+    folderPolling.current = true;
+    const selected = current.current && current.current.revision > 0 ? current.current : null;
+    const initialOpen = openGeneration.current;
+    try {
+      const activity = await readFolderActivity(selected, { 'X-Mindmax-User': userId, 'X-Mindmax-Workspace': workspaceId });
+      if (!available() || live.current.userId !== userId || live.current.workspaceId !== workspaceId) return;
+      if (folderGeneration.current !== activity.generation) {
+        folderGeneration.current = activity.generation;
+        setNavigationRevision(v => v + 1);
+        setProjectsRevision(v => v + 1);
+      }
+      if (composing.current || initialOpen !== openGeneration.current) return;
+      const action = folderAction(selected, current.current, activity,
+        !!(dirty.current || pendingPayload.current || conflictRef.current));
+      if (action === 'conflict' && activity.note) {
+        if (conflictRef.current && conflictRef.current.revision >= activity.note.revision && !serverMissing.current) return;
+        serverMissing.current = false;
+        missingIDs.current.delete(activity.note.id);
+        dirty.current = true;
+        updateConflict(activity.note);
+        setStatus('Conflict');
+        if (profile) {
+          try { await device.flush(snapshot()); }
+          catch { if (mounted.current) setError('Both versions remain open. Download your draft if device saving is unavailable.'); }
+        }
+      } else if (action === 'refresh' && activity.note) {
+        const selection = editor?.state.selection;
+        const scroll = window.scrollY;
+        const fresh = { ...activity.note };
+        delete fresh.changedOnDisk;
+        missingIDs.current.delete(fresh.id);
+        install(fresh);
+        if (editor && selection) {
+          const end = Math.max(1, editor.state.doc.content.size - 1);
+          editor.commands.setTextSelection({from: Math.min(selection.from, end), to: Math.min(selection.to, end)});
+          window.scrollTo({top: scroll});
+        }
+        setStatus('Updated from disk');
+        setError('');
+      } else if (action === 'keep-removed-draft' && selected && !serverMissing.current) {
+        serverMissing.current = true;
+        missingIDs.current.add(selected.id);
+        updateConflict(null);
+        dirty.current = true;
+        setVersion(v => v + 1);
+        setError('This file was removed from the notes folder. Your draft is still here.');
+        if (profile) {
+          try { await device.flush(snapshot()); }
+          catch { if (mounted.current) setError('This file was removed. Keep this draft open or download it while device saving is unavailable.'); }
+        }
+      } else if (action === 'close-removed') {
+        clearNote();
+        setError('This file was removed from the notes folder.');
+      }
+    } catch {
+      // Saves and session checks retain their existing error and retry paths.
+    } finally {
+      folderPolling.current = false;
+    }
+  };
+  useEffect(() => {
+    if (!notesInFolder || remoteBlocked) return;
+    void pollFolder.current();
+    const timer = setInterval(() => void pollFolder.current(), 1200);
+    return () => clearInterval(timer);
+  }, [notesInFolder, remoteBlocked, userId, workspaceId]);
+
   async function resolveConflict(choice: 'copy' | 'server') {
     if (!current.current || !conflictRef.current || deviceAction || device.busy || writerBlocked) return;
-    if (choice === 'server' && !window.confirm('Discard your edits and load the server version?')) return;
+    if (choice === 'server' && !conflictRef.current.fileConflictDraft && !window.confirm(conflictRef.current.changedOnDisk ? 'Discard your draft and open the file version?' : 'Discard your edits and load the server version?')) return;
     const source = current.current;
-    const resolved = choice === 'copy' ? { ...source, id: id(), revision: 0, updatedAt: '' } : conflictRef.current;
+    const diskVersion = { ...conflictRef.current };
+    delete diskVersion.fileConflictDraft;
+    delete diskVersion.changedOnDisk;
+    const resolved = choice === 'copy' ? { ...source, id: id(), revision: 0, updatedAt: '' } : diskVersion;
     freezeEditing(); setDeviceAction(true);
     try {
       if (profile) {
         if (choice === 'copy') {
           // Keep both original versions until the new copy has committed.
           await device.flush({ note: resolved, dirty: true, pending: null, conflict: null });
-          await device.flush({ note: conflictRef.current, dirty: false, pending: null, conflict: null });
+          await device.flush({ note: diskVersion, dirty: false, pending: null, conflict: null });
         } else await device.flush({ note: resolved, dirty: false, pending: null, conflict: null });
       }
       install(resolved, choice === 'copy', false); manualSave.current = false; nextBackground.current = 0;
@@ -1148,6 +1249,7 @@ export function Notes({
     : device.error ? "Couldn't save on this device"
     : saveFailed ? <>Couldn't save · <button type="button" className="notes-status-retry" disabled={remoteBlocked || syncBusy || flight.current || !!recoveryMode || reconciling || deviceAction || serverMissing.current} onClick={() => void save(true)}>Retry</button></>
     : localMode ? (profile && note ? "Offline · saved on this device" : "Offline")
+    : status === 'Updated from disk' ? status
     : savingShown ? "Saving…"
     : savedFlash ? "Saved" : ""}</span>;
   const download = (format: ExportFormat) => { if (note) void (format === "json" ? Promise.resolve(undefined) : lookupMeetings(note)).then(meetings => downloadNote(note, format, meetings)); };
@@ -1709,7 +1811,7 @@ export function Notes({
             </nav>
             <div className="settings-content">
               <LoadBoundary what="Settings"><Suspense fallback={<p role="status">Loading settings…</p>}>
-                <section id="settings-general"><StartSettings userId={userId} workspaceId={workspaceId} /><JournalTemplateSetting userId={userId} workspaceId={workspaceId} load={loadTemplates} /></section>
+                <section id="settings-general"><StartSettings userId={userId} workspaceId={workspaceId} /><JournalTemplateSetting userId={userId} workspaceId={workspaceId} load={loadTemplates} /><p><a href={sourceURL} target="_blank" rel="noreferrer">Mindmax source code</a></p></section>
                 <section id="settings-appearance"><AppearanceSettings /></section>
                 <section id="settings-projects"><ProjectsSettings offline={localMode} local={localMode ? localProjects : undefined} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /></section>
                 <section id="settings-ai"><AiSettings api={settingsApi} /></section>
@@ -1868,23 +1970,29 @@ export function Notes({
                 .map(p => ({ id: p.id, name: p.name, noteCount: Math.max(0, p.noteCount ?? 0), subprojects: projectChoices.filter(x => !x.archived && (x as Project).parentId === p.id).length }))} openProject={openProject} />
           ) : (
             <>
+              {!!linkWarnings.length && <details className="notes-link-warnings">
+                <summary>{linkWarnings.length === 1 ? 'One note has links that could not be updated' : `${linkWarnings.length} notes have links that could not be updated`}</summary>
+                <ul>{linkWarnings.map(warning => <li key={warning.id}><button type="button" onClick={() => meetingHost.openNote(warning.id)}>{warning.title || 'Untitled'}</button> {warning.reason}.</li>)}</ul>
+              </details>}
               {conflict ? (
                 <section className="notes-conflict">
-                  <h1>Two versions need your attention</h1>
-                  <p>Your edits are still here. Choose what to keep.</p>
+                  <h1>{(conflict.changedOnDisk || conflict.fileConflictDraft) ? 'This file changed on disk' : 'Two versions need your attention'}</h1>
+                  {conflict.fileConflictDraft
+                    ? <p>Mindmax saved your draft in <code style={{ overflowWrap: 'anywhere' }}>{conflict.fileConflictDraft}</code>.</p>
+                    : <p>Your edits are still here. Choose what to keep.</p>}
                   <div className="notes-versions">
                     <section>
-                      <h2>Your version</h2>
+                      <h2>{(conflict.changedOnDisk || conflict.fileConflictDraft) ? 'Your draft' : 'Your version'}</h2>
                       <ReadOnly note={note} />
                     </section>
                     <section>
-                      <h2>Server version</h2>
+                      <h2>{(conflict.changedOnDisk || conflict.fileConflictDraft) ? 'File on disk' : 'Server version'}</h2>
                       <ReadOnly note={conflict} />
                     </section>
                   </div>
                   <button onClick={() => downloadNote(note)}>Download copy</button>
                   <button disabled={deviceAction || device.busy || writerBlocked} onClick={() => void resolveConflict('copy')}>Save as a separate note</button>
-                  {!serverMissing.current && <button disabled={deviceAction || device.busy || writerBlocked} onClick={() => void resolveConflict('server')}>Discard edits and load server version</button>}
+                  {!serverMissing.current && <button disabled={deviceAction || device.busy || writerBlocked} onClick={() => void resolveConflict('server')}>{(conflict.changedOnDisk || conflict.fileConflictDraft) ? 'Open file version' : 'Discard edits and load server version'}</button>}
                 </section>
               ) : (
                 <>
@@ -1918,7 +2026,7 @@ export function Notes({
                       setVersion((v) => v + 1);
                     }}
                     placeholder="Untitled"
-                    readOnly={!!recoveryMode || reconciling || writerBlocked || deviceAction || pending || accountLocked}
+                    readOnly={!!note.readOnly || !!recoveryMode || reconciling || writerBlocked || deviceAction || pending || accountLocked}
                     value={note.title}
                     onChange={(e) => {
                       const title = composing.current
@@ -1932,6 +2040,8 @@ export function Notes({
                       setVersion((v) => v + 1);
                     }}
                   />
+                  {note.diskConflict === 'copy' && <p className="notes-edited-by">This is a sync conflict copy. Review it alongside the original.</p>}
+                  {note.readOnly && <p className="notes-edited-by">{note.diskConflict === 'merge' ? 'Resolve the Git merge markers on disk to edit this note.' : 'This Markdown file is read-only.'}</p>}
                   {lastEditedBy && <p className="notes-edited-by">Last edited by {lastEditedBy}</p>}
                   <div className="notes-editor-wrap" ref={editorWrap}>
                     <EditorContent editor={editor} className="notes-editor" data-empty={editor?.isEmpty ? "true" : "false"} onClick={followNoteLink} />
@@ -1952,6 +2062,7 @@ export function Notes({
                 try { if (profile) await device.flush({ note: copied, dirty: true, pending: null, conflict: null }); install(copied, true, false); manualSave.current = false; }
                 catch { setError('The new device copy could not save. Your original draft remains open.'); }
               }}>Copy into a new note</button>}
+              {serverMissing.current && !conflict && <button onClick={() => downloadNote(note)}>Download copy</button>}
               {serverMissing.current && !conflict && <button disabled={device.busy || deviceAction || writerBlocked} onClick={async () => {
                 if (!window.confirm('Discard your unsent changes to this note? They exist only on this device and cannot be recovered.')) return;
                 const gone = current.current!.id;
@@ -1985,7 +2096,7 @@ export function Notes({
         openNote={n => { focusAfterOpen.current = "body"; openResult({ noteId: n.id, title: n.title, snippet: "", updatedAt: "", shareId: n.shareId, ownerName: n.ownerName }); }}
         createNote={title => { focusAfterOpen.current = "body"; setArea("notes"); create(title); }}
         seeAll={q => { setQuery(q); showArea("search"); setTimeout(() => searchInput.current?.focus(), 0); }} />
-      {recoveryMode && <Recovery mode={recoveryMode} note={recoveryTarget ?? note} renderPreview={n => <ReadOnly note={n} />} onApplied={(action, restored) => void appliedRecovery(action, restored)} onClose={closeRecovery} onDiscard={() => void discardRecovery()} />}
+      {recoveryMode && <Recovery mode={recoveryMode} note={recoveryTarget ?? note} current={recoveryMode === 'history' ? note : null} renderPreview={n => <ReadOnly note={n} />} onApplied={(action, restored) => void appliedRecovery(action, restored)} onClose={closeRecovery} onDiscard={() => void discardRecovery()} />}
     </div>
   );
 }

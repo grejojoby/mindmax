@@ -120,7 +120,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, err := parseQuery(r, action)
-	if err != nil {
+	if err != nil || (revision > 0 && q != "") {
 		fail(w, 400)
 		return
 	}
@@ -170,6 +170,12 @@ func parseQuery(r *http.Request, action string) (string, error) {
 		}
 		return strings.ToLower(query.Get("cursor")), nil
 	}
+	if action == "history" && len(query) == 1 && len(query["before"]) == 1 {
+		before, err := strconv.ParseInt(query.Get("before"), 10, 64)
+		if err == nil && positive(before) {
+			return strconv.FormatInt(before, 10), nil
+		}
+	}
 	if len(query) != 0 {
 		return "", errors.New("query")
 	}
@@ -187,6 +193,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 				(WITH RECURSIVE sub AS (SELECT c.id FROM mindmax_notes c WHERE c.parent_id=n.id AND c.deleted_at=n.deleted_at
 					UNION SELECT c.id FROM mindmax_notes c JOIN sub ON c.parent_id=sub.id WHERE c.deleted_at=n.deleted_at) SELECT count(*) FROM sub)
 			FROM mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NOT NULL AND ($3 IS NULL OR n.id>$3)
+			AND NOT EXISTS(SELECT 1 FROM mindmax_vault_notes v WHERE v.note_id=n.id AND v.missing_path IS NOT NULL)
 			AND NOT EXISTS(SELECT 1 FROM mindmax_notes p WHERE p.id=n.parent_id AND p.deleted_at IS NOT NULL)
 			AND EXISTS(SELECT 1 FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2) ORDER BY n.id LIMIT 51`, p.UserID, p.WorkspaceID, after)
 		if err != nil {
@@ -220,8 +227,10 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 	}
 	// Authorize within each history query so state/ownership never comes from IDs supplied by clients.
 	auth := ` EXISTS(SELECT 1 FROM mindmax_notes n JOIN mindmax_memberships m ON m.user_id=n.owner_id AND m.workspace_id=n.workspace_id WHERE n.id=$1 AND n.owner_id=$2 AND n.workspace_id=$3 AND n.deleted_at IS NULL)`
+	keep := `(COALESCE(captured_at,updated_at) > $5 OR NOT EXISTS(SELECT 1 FROM mindmax_vault_notes v WHERE v.note_id=$1))`
+	expires := database.TS(time.Now().Add(-historyLifetime))
 	if revision > 0 {
-		n, err := scan(h.pool.QueryRow(ctx, `SELECT note_id,title,revision,updated_at,schema_version,content FROM mindmax_note_versions WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 AND revision=$4 AND`+auth, id, p.UserID, p.WorkspaceID, revision))
+		n, err := scan(h.pool.QueryRow(ctx, `SELECT note_id,title,revision,updated_at,schema_version,content FROM mindmax_note_versions WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 AND revision=$4 AND `+keep+` AND`+auth, id, p.UserID, p.WorkspaceID, revision, expires))
 		if errors.Is(err, database.ErrNoRows) {
 			fail(w, 404)
 			return
@@ -242,17 +251,27 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 		fail(w, 404)
 		return
 	}
-	rows, err := h.pool.Query(ctx, `SELECT note_id,title,revision,updated_at FROM mindmax_note_versions WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 AND`+auth+` ORDER BY revision DESC LIMIT 20`, id, p.UserID, p.WorkspaceID)
+	var before any
+	if cursor != "" {
+		before, _ = strconv.ParseInt(cursor, 10, 64)
+	}
+	rows, err := h.pool.Query(ctx, `SELECT note_id,title,revision,updated_at,source FROM mindmax_note_versions
+		WHERE note_id=$1 AND owner_id=$2 AND workspace_id=$3 AND ($4 IS NULL OR revision<$4) AND `+keep+` AND`+auth+
+		` ORDER BY revision DESC LIMIT 21`, id, p.UserID, p.WorkspaceID, before, expires)
 	if err != nil {
 		fail(w, 503)
 		return
 	}
 	defer rows.Close()
-	list := make([]notes.Summary, 0)
+	type versionSummary struct {
+		notes.Summary
+		Source string `json:"source,omitempty"`
+	}
+	list := make([]versionSummary, 0)
 	for rows.Next() {
-		var n notes.Summary
+		var n versionSummary
 		var updated database.Time
-		if rows.Scan(&n.ID, &n.Title, &n.Revision, &updated) != nil {
+		if rows.Scan(&n.ID, &n.Title, &n.Revision, &updated, &n.Source) != nil {
 			fail(w, 503)
 			return
 		}
@@ -263,7 +282,11 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, p identity.Princi
 		fail(w, 503)
 		return
 	}
-	reply(w, 200, map[string]any{"versions": list, "limit": 20})
+	out := map[string]any{"versions": list, "limit": 20}
+	if len(list) > 20 {
+		out["versions"], out["nextCursor"] = list[:20], list[19].Revision
+	}
+	reply(w, 200, out)
 }
 func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Principal, id, action string, in mutationInput) {
 	ctx := r.Context()
@@ -289,7 +312,8 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 	var deleted database.NullTime
 	var updated database.Time
 	var content []byte
-	err = tx.QueryRow(ctx, `SELECT `+columns+`,owner_id,workspace_id,latest_mutation_id,latest_payload_hash,deleted_at FROM mindmax_notes WHERE id=$1`, id).Scan(&n.ID, &n.Title, &n.Revision, &updated, &n.SchemaVersion, &content, &owner, &workspace, &mutation, &receipt, &deleted)
+	err = tx.QueryRow(ctx, `SELECT `+columns+`,owner_id,workspace_id,latest_mutation_id,latest_payload_hash,deleted_at FROM mindmax_notes WHERE id=$1
+		AND NOT EXISTS(SELECT 1 FROM mindmax_vault_notes v WHERE v.note_id=mindmax_notes.id AND v.missing_path IS NOT NULL)`, id).Scan(&n.ID, &n.Title, &n.Revision, &updated, &n.SchemaVersion, &content, &owner, &workspace, &mutation, &receipt, &deleted)
 	if errors.Is(err, database.ErrNoRows) || (err == nil && (owner != p.UserID || workspace != p.WorkspaceID)) {
 		fail(w, 404)
 		return
@@ -325,7 +349,8 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 	}
 	switch action {
 	case "restore-version":
-		old, e := scan(tx.QueryRow(ctx, `SELECT note_id,title,revision,updated_at,schema_version,content FROM mindmax_note_versions WHERE owner_id=$1 AND workspace_id=$2 AND note_id=$3 AND revision=$4`, p.UserID, p.WorkspaceID, id, in.Revision))
+		old, e := scan(tx.QueryRow(ctx, `SELECT note_id,title,revision,updated_at,schema_version,content FROM mindmax_note_versions WHERE owner_id=$1 AND workspace_id=$2 AND note_id=$3 AND revision=$4
+			AND (COALESCE(captured_at,updated_at) > $5 OR NOT EXISTS(SELECT 1 FROM mindmax_vault_notes WHERE note_id=$3))`, p.UserID, p.WorkspaceID, id, in.Revision, database.TS(time.Now().Add(-historyLifetime))))
 		if errors.Is(e, database.ErrNoRows) {
 			fail(w, 404)
 			return
@@ -337,6 +362,13 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		if notes.ValidateContent(old.Title, old.SchemaVersion, old.Content) != nil {
 			fail(w, 422)
 			return
+		}
+		if in.Block != nil {
+			old, e = restoreBlock(n, old, *in.Block)
+			if e != nil {
+				fail(w, 422)
+				return
+			}
 		}
 		if notes.SnapshotPrevious(ctx, tx, id) != nil {
 			fail(w, 503)
@@ -354,7 +386,18 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, p identity.Prin
 		}
 		n, err = scan(tx.QueryRow(ctx, `UPDATE mindmax_notes SET deleted_at=NULL,parent_id=NULL,favorite=0,last_viewed_at=NULL,revision=revision+1,updated_at=mm_now(),latest_mutation_id=$2,latest_payload_hash=$3 WHERE id=$1 RETURNING `+columns, id, in.MutationID, hash[:]))
 	}
-	if err != nil || tx.Commit() != nil {
+	if err == nil {
+		err = tx.Commit()
+	}
+	var conflict *notes.FileConflict
+	switch {
+	case errors.As(err, &conflict):
+		fail(w, 409)
+		return
+	case errors.Is(err, notes.ErrFileReadOnly):
+		fail(w, 422)
+		return
+	case err != nil:
 		fail(w, 503)
 		return
 	}

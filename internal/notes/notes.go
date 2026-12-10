@@ -3,6 +3,7 @@ package notes
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -16,9 +17,17 @@ import (
 	"github.com/grejojoby/mindmax/internal/identity"
 )
 
-type Handler struct{ pool *database.DB }
+type Handler struct {
+	pool               *database.DB
+	acceptFileConflict func(context.Context, identity.Principal, *FileConflict) (Note, error)
+}
 
 func New(pool *database.DB) *Handler { return &Handler{pool: pool} }
+
+func (h *Handler) WithFileConflicts(accept func(context.Context, identity.Principal, *FileConflict) (Note, error)) *Handler {
+	h.acceptFileConflict = accept
+	return h
+}
 
 type Summary struct {
 	ID        string    `json:"id"`
@@ -28,9 +37,24 @@ type Summary struct {
 }
 type Note struct {
 	Summary
-	SchemaVersion int             `json:"schemaVersion"`
-	Content       json.RawMessage `json:"content"`
+	SchemaVersion     int             `json:"schemaVersion"`
+	Content           json.RawMessage `json:"content"`
+	ReadOnly          bool            `json:"readOnly,omitempty"`
+	FileConflictDraft string          `json:"fileConflictDraft,omitempty"`
+	DiskConflict      string          `json:"diskConflict,omitempty"`
+	ChangedOnDisk     bool            `json:"changedOnDisk,omitempty"`
 }
+
+type FileConflict struct {
+	ID, Draft string
+	Cause     error
+}
+
+func (c *FileConflict) Error() string { return "the note file changed on disk" }
+func (c *FileConflict) Unwrap() error { return c.Cause }
+
+var ErrFileReadOnly = errors.New("the note file is read-only")
+
 type saveInput struct {
 	MutationID       string          `json:"mutationId"`
 	ExpectedRevision int64           `json:"expectedRevision"`
@@ -168,6 +192,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request, p identity.Princip
 		unavailable(w)
 		return
 	}
+	_ = h.pool.QueryRow(r.Context(), `SELECT is_read_only,disk_conflict FROM mindmax_vault_notes WHERE note_id=?`, id).Scan(&n.ReadOnly, &n.DiskConflict)
 	// L3: name the last editor when someone with an edit share saved the latest revision.
 	var editor string
 	if h.pool.QueryRow(r.Context(), `SELECT u.name FROM mindmax_notes n JOIN mindmax_users u ON u.id=n.edited_by WHERE n.id=$1`, id).Scan(&editor) == nil && editor != "" {
@@ -260,6 +285,8 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 			return
 		}
 		if n.Revision != in.ExpectedRevision {
+			_ = tx.QueryRow(ctx, `SELECT is_read_only,disk_conflict,outside_revision>? FROM mindmax_vault_notes WHERE note_id=?`, in.ExpectedRevision, id).
+				Scan(&n.ReadOnly, &n.DiskConflict, &n.ChangedOnDisk)
 			reply(w, 409, map[string]any{"error": "The server has a newer version of this note.", "note": n})
 			return
 		}
@@ -285,7 +312,26 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, p identity.Princi
 			return
 		}
 	}
-	if err != nil || tx.Commit() != nil {
+	if err == nil {
+		err = tx.Commit()
+	}
+	var disk *FileConflict
+	if errors.As(err, &disk) && disk.ID == id && h.acceptFileConflict != nil {
+		outside, acceptErr := h.acceptFileConflict(ctx, p, disk)
+		if errors.Is(acceptErr, database.ErrNoRows) {
+			failure(w, 404, "The Markdown file is missing. Your draft is in the notes folder's conflict directory.")
+			return
+		}
+		if acceptErr == nil {
+			reply(w, 409, map[string]any{"error": "This Markdown file changed on disk.", "note": outside})
+			return
+		}
+	}
+	if errors.Is(err, ErrFileReadOnly) {
+		failure(w, 422, "This Markdown file is read-only.")
+		return
+	}
+	if err != nil {
 		unavailable(w)
 		return
 	}

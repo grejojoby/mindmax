@@ -86,3 +86,27 @@ test('deleting a note forever names its sub-notes', async () => {
   const { purgeFacts } = await import('../src/notes/recovery-api.ts');
   assert.match(purgeFacts({ versions: 2, files: 0, fileBytes: 0, meetings: 0, audioBytes: 0, shares: 0 }, undefined, 3)[0], /its 3 sub-notes/);
 });
+
+test('folder history pages preserve strict ordering and the outside edit source', () => {
+ const versions = Array.from({length:20}, (_,i) => ({...summary(40-i),source:'outside'}));
+ assert.ok(validHistory({versions,limit:20,nextCursor:21},id,41));
+ assert.ok(!validHistory({versions,limit:20,nextCursor:22},id,41));
+ assert.ok(!validHistory({versions,limit:20,nextCursor:21},id,40));
+});
+
+test('version comparisons ignore regenerated IDs and distinguish replacement from reinsertion',async()=>{
+ const {historyChanges} = await import('../src/notes/history-diff.ts');
+ const paragraph = (id,text) => ({type:'paragraph',attrs:{id},content:[{type:'text',text}]});
+ const version = content => ({content:{type:'doc',content}});
+ const old = version([paragraph('intro','Introduction'),paragraph('changed','Review Friday'),
+  paragraph('anchor','Anchor'),paragraph('lost','Deleted paragraph'),paragraph('end','End')]);
+ const current = version([paragraph('new01','Introduction'),paragraph('new02','Review Thursday'),
+  paragraph('new03','Anchor'),paragraph('new04','End')]);
+ const changes = historyChanges(old,current);
+ assert.equal(changes.length,2);
+ assert.deepEqual(changes[0].removed[0].restore,{from:1,at:1,replace:true});
+ assert.deepEqual(changes[1].removed[0].restore,{from:3,at:3,replace:false});
+ assert.deepEqual(historyChanges(old,old),[]);
+ const block = changes[0].removed[0].restore;
+ assert.deepEqual(JSON.parse(prepareRecovery('restore-version',summary(5),2,block).body).block,block);
+});

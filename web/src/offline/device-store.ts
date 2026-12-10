@@ -68,7 +68,7 @@ const nodeAttrs: Record<string, string[]> = {
   callout: ['id', 'kind'], decision: ['id', 'kind', 'condition', 'replaces', 'date'], markdownSource: ['id'],
 };
 const MAX_NODES = 200000, MAX_TABLE_COLUMNS = 8, MAX_TABLE_ROWS = 5000, MAX_TABLES = 20;
-const editorMarks = new Set(['bold', 'italic', 'strike', 'code', 'link']);
+const editorMarks = new Set(['bold', 'italic', 'strike', 'code', 'link', 'underline']);
 function content(value: unknown) {
   if (!object(value) || value.type !== 'doc' || !Array.isArray(value.content)) throw fail('Device note content is invalid.');
   json(value);
@@ -170,7 +170,12 @@ function content(value: unknown) {
 function note(value: unknown, accepted = false): asserts value is Note {
   if (!object(value) || !uuid(value.id) || !title(value.title) || !revision(value.revision) || !isSchemaVersion(value.schemaVersion) ||
       (value.revision === 0 ? accepted || value.updatedAt !== '' : !date(value.updatedAt))) throw fail('Device note identity or revision is invalid.');
-  exact(value, ['id', 'title', 'revision', 'updatedAt', 'schemaVersion', 'content']);
+  exact(value, ['id', 'title', 'revision', 'updatedAt', 'schemaVersion', 'content', 'readOnly', 'fileConflictDraft', 'changedOnDisk', 'diskConflict']);
+  if (value.readOnly !== undefined && typeof value.readOnly !== 'boolean') throw fail('Device note file state is invalid.');
+  if (value.changedOnDisk !== undefined && typeof value.changedOnDisk !== 'boolean') throw fail('Device note file state is invalid.');
+  if (value.diskConflict !== undefined && value.diskConflict !== 'copy' && value.diskConflict !== 'merge') throw fail('Device note file state is invalid.');
+  if (value.fileConflictDraft !== undefined && (typeof value.fileConflictDraft !== 'string' ||
+      !/^\.mindmax\/conflicts\/[0-9a-f-]{36}\.md$/i.test(value.fileConflictDraft))) throw fail('Device conflict copy path is invalid.');
   content(value.content);
   if (value.schemaVersion !== schemaVersionFor(value.content as never)) throw fail('Device note schema version does not match its content.');
 }
@@ -397,7 +402,7 @@ export async function readChangeCursor(scope: string): Promise<string | null> {
   });
 }
 
-export type RemoteUpdate = { noteId: string; kind: 'upsert' | 'trash'; revision: number; cursor?: string; note?: Note };
+export type RemoteUpdate = { outside?: boolean; noteId: string; kind: 'upsert' | 'trash'; revision: number; cursor?: string; note?: Note };
 async function deferred(tx: IDBTransaction, scope: string): Promise<DeferredChange[]> {
   const value: unknown = await request(tx.objectStore('meta').get(['syncDeferred', scope]));
   return value === undefined ? [] : validateDeferred(value);

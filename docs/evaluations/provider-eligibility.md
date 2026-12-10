@@ -35,7 +35,7 @@ Its platform FAQ describes an owner-controlled training toggle and workspace/pro
 | Backlog item | What Mindmax does | Why it stops there |
 | --- | --- | --- |
 | P5.5 Claude | **Claude API key built**: minutes, Ask AI and agents can use the Claude API with an Anthropic Console key (AI settings → Minutes, Ask AI and agents). Tested against a fake Messages API only; no live call yet. | Claude plan sign-in is not offered: Anthropic does not allow third-party products to offer claude.ai login or plan limits unless it has approved them. P5.5 stays open until that approval exists. |
-| P5.4 ChatGPT / Codex | Nothing connects. AI settings → Subscriptions says it needs OpenAI's approval and links the interest form (https://openai.com/form/sign-in-with-chatgpt-interest/). | Sign in with ChatGPT is limited to open-source partners and selected private clients; Mindmax is private (decision 0008), so it must apply and be accepted first. |
+| P5.4 ChatGPT / Codex | Nothing connects. AI settings → Subscriptions says it needs OpenAI's approval and links the interest form (https://openai.com/form/sign-in-with-chatgpt-interest/). | Sign in with ChatGPT is limited to open-source partners and selected private clients; Mindmax must apply and be accepted before connecting. |
 | P5.6 Cursor | Nothing connects. AI settings → Subscriptions says it needs Cursor's written confirmation. | Cursor's documentation does not grant embedding rights for another product; its terms forbid renting or reselling the service. Needs written confirmation. |
 
 No login, token copying or session reuse is built for any of the three plans.

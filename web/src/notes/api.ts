@@ -7,6 +7,10 @@ export type Note = {
   updatedAt: string;
   schemaVersion: SchemaVersion;
   content: JSONContent;
+  readOnly?: boolean;
+  fileConflictDraft?: string;
+  changedOnDisk?: boolean;
+  diskConflict?: 'copy' | 'merge';
 };
 export type Summary = Pick<Note, "id" | "title" | "revision" | "updatedAt">;
 export type Payload = {
@@ -37,12 +41,27 @@ export function validList(value: unknown): value is {notes: Summary[]; nextCurso
   if (new Set(ids).size !== ids.length || ids.some((id, i) => i > 0 && ids[i-1] >= id)) return false;
   return data.nextCursor === null || (validID(data.nextCursor) && ids.length > 0 && data.nextCursor === ids[ids.length - 1]);
 }
+let unsavedNotes: (() => string[]) | undefined;
+export function trackUnsavedNotes(read: () => string[]) {
+  unsavedNotes = read;
+  return () => { if (unsavedNotes === read) unsavedNotes = undefined; };
+}
+
 export async function request(path: string, init?: RequestInit) {
+  let headers = init?.headers;
+  if (init?.method && init.method !== 'GET' && /^\/api\/v1\/(notes|navigation|projects|recovery)(?:\/|$)/.test(path)) {
+    const ids = unsavedNotes?.().filter(validID).slice(0, 64);
+    if (ids?.length) {
+      headers = new Headers(headers);
+      headers.set('X-Mindmax-Unsaved-Notes', ids.join(','));
+    }
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
     const res = await fetch(path, {
       ...init,
+      headers,
       credentials: "same-origin",
       signal: controller.signal,
     });

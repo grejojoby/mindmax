@@ -57,7 +57,6 @@ export function buildExtensions(newID: () => string = () => crypto.randomUUID(),
     StarterKit.configure({
       heading: { levels: [1, 2, 3, 4, 5, 6] },
       codeBlock: false,
-      underline: false,
       link: { openOnClick: false, HTMLAttributes: { target: null, rel: null, class: null }, isAllowedUri: safeLink },
     }),
     CodeBlockNode,

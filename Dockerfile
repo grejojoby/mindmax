@@ -8,7 +8,8 @@ RUN node -e 'const u = new URL(process.env.NPM_REGISTRY); if (!["https:", "http:
 COPY web/index.html web/tsconfig.json web/vite.config.ts ./
 COPY web/src ./src
 COPY web/scripts ./scripts
-RUN npm run build
+ARG MINDMAX_SOURCE_URL=
+RUN VITE_MINDMAX_SOURCE_URL="$MINDMAX_SOURCE_URL" npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.25.5-bookworm@sha256:d9132cce84391efab786495288756d60e1da215b1f94e87860aeefc3d4c45b6d AS go-build
 WORKDIR /src

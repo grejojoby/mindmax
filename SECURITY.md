@@ -1,8 +1,9 @@
 # Security policy
 
-Mindmax is private software ([decision 0008](docs/decisions/0008-open-source-license.md)). Report security problems
-privately to the repository owner, never in an issue or a public channel. Include the version or commit, the
-deployment type (Docker or native Linux), the steps to reproduce, and the impact you expect.
+Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/grejojoby/mindmax/security/advisories/new).
+Include the version or commit, the deployment type, steps to reproduce, and the
+expected impact. Use synthetic examples and remove credentials or personal data
+from any attachments.
 
 Fixes land on `main`; there is no release line yet.
 

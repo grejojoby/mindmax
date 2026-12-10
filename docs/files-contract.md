@@ -2,8 +2,8 @@
 
 7 December 2026 · **Approved by the owner on 7 December 2026, including every choice in section 14.** Follows
 [decision 0012](decisions/0012-local-first-markdown-files.md). Defines how a notes folder on disk maps to Mindmax
-notes, for the local app and the server variant alike. Nothing here is built yet. Once approved, the Go reader and
-writer and the web serializer implement it against one set of shared fixtures (section 13).
+notes, for the local app and the server variant alike. The Go reader and writer and web serializer share the
+fixtures in section 13. The current status of the folder integration is in the [handoff](implementation-handoff.md#resume-here-9-december-2026).
 
 ## 1. Principles
 
@@ -33,7 +33,7 @@ Mindmax/                                  the notes folder the person picked
 │   ├── _attachments/                     files of the notes in Work/
 │   │   ├── budget.xlsx
 │   │   └── Weekly sync 2026-12-07/       a meeting's audio and transcript
-│   │       ├── audio.m4a
+│   │       ├── audio/                    original encoded chunks
 │   │       └── meeting.json
 │   └── Hiring/                           a sub-project
 │       └── Interview loop.md
@@ -197,9 +197,11 @@ files: _attachments/Weekly sync 2026-12-07
 ```
 ````
 
-- The meeting folder holds `audio.<ext>` and `meeting.json`. The JSON has a version number and contains the title,
-  date, language, transcript segments with times and speakers, corrections, and the minutes note's ID. Audio is
-  deleted when retention expires (P4.8); the transcript stays.
+- The meeting folder holds `meeting.json` and, when the server has audio, `audio/`. The audio directory keeps
+  the original encoded chunks. The versioned JSON records their order and checksums, title, date, transcript
+  segments with times and speakers, corrections, and the minutes note's ID. Audio is deleted when retention
+  expires (P4.8). The transcript stays. Mac-only recordings follow the existing local retention rule until
+  uploaded to the workspace.
 - Minutes stay a child note made of tables.
 - Job state (queued, running) lives in app data. An interrupted job restarts from the audio.
 - Attachments live in `_attachments/` and are listed in their note's `mindmax-attachments`. A file there that no
@@ -226,6 +228,53 @@ files: _attachments/Weekly sync 2026-12-07
 - A save writes `.<name>.mindmax-tmp` in the same folder and fsyncs it. It then checks that the file's hash still
   matches the one last read, renames the temporary file over the note, and fsyncs the folder. A hash mismatch is a
   conflict that keeps both versions (F3).
+
+### Folder setup and conflict recovery (F3)
+
+- First-account setup includes `notesFolder`, an absolute path on the server.
+  `GET /api/v1/session` suggests `defaultNotesFolder` while setup is required.
+  Setup creates the chosen directory if needed and indexes it before it creates
+  an active session. Existing accounts keep their current storage until migration.
+  Server operators can pin the folder with `MINDMAX_NOTES_DIR`. If unset, the
+  macOS server suggests `~/Documents/Mindmax` and other hosts suggest a `notes`
+  directory under `MINDMAX_DATA_DIR`. Include the chosen folder in backups.
+- In a folder workspace, a save is acknowledged after the Markdown and its
+  SQLite index state are durable. An interrupted change is recovered using the
+  transaction record under `.mindmax/` before further writes. Setup, browsing
+  and recovery never normalize Markdown merely because it was read.
+- The folder path is on the machine running the Mindmax server. A server install can
+  supply a path on that host. The local Mac app can offer the system folder picker
+  when it runs the server locally. Its suggested folder is `~/Documents/Mindmax`.
+  Opening the folder indexes the Markdown already there and leaves it untouched.
+- Keep the rejected save as a Markdown draft under `.mindmax/conflicts/`. Keep the
+  outside version at its note path. The conflict view offers the outside version
+  and a way to keep the editor draft as a separate note. No action in this view
+  replaces the outside version with the draft.
+- Never follow a symlink as a Note or Project entry. A file that cannot safely be
+  rewritten, including invalid UTF-8, is read-only. Conflict drafts and interrupted
+  temporary files are excluded from normal note discovery.
+
+### Outside changes (F4)
+
+- macOS uses kqueue notifications and Linux uses inotify. A periodic scan catches
+  missed notifications and folders outside the macOS descriptor budget.
+  A change must settle across two observations before it is indexed. The scan checks
+  the file identity and size and never writes Markdown. A file that changes during
+  the scan is tried again after it settles.
+- The server indexes additions, edits, moves and removals. A valid `mindmax-id`
+  follows the file. For files without an ID, the index uses the path, file identity
+  or an unambiguous content match. An outside deletion removes the note from the
+  tree. If the file returns, its identity is recoverable. Outside deletion creates
+  no copy in Mindmax Trash.
+- Sync conflict copies are separate notes and carry a review notice. Mindmax keeps
+  the original note's identity when its original path is still present. Detection
+  uses shared IDs, recognizable conflict names and identical numbered copies. Git
+  merge markers outside code fences open as read-only source until resolved on disk.
+- A clean open editor refreshes when the on-disk revision changes. An unsaved or
+  pending editor draft stays open beside the file version, including through a
+  browser reload when device saving is available. The user may keep their draft as
+  a separate note, download it or explicitly open the file version. An outside
+  deletion keeps any unsent draft available to copy or download.
 
 ## 11. Note schema version 6
 

@@ -104,18 +104,21 @@ tracking and stale-device migration remain later work.
 
 ## History and trash
 
-Choose **History** on a saved note to preview up to 20 previous saved versions.
-Choose a version, then **Restore this version…** and confirm. This creates a new
-current version; files and location stay unchanged. Older versions beyond the
-20-version limit are removed. Existing pre-upgrade content enters history when
-you next save it; earlier unavailable versions cannot be reconstructed.
+Choose **History** from the saved note's menu. Pick an earlier version and compare
+it with the current note or another saved version. Use **Preview earlier version**
+to see its formatting. **Restore earlier version…** restores the title and text.
+When comparing with the current note, use **Restore block…** to recover one block.
+Confirm the change to create a new current revision.
 
-Choose **Move to trash** to remove only the current note from normal views. Its
-direct children move to the top level and keep their descendants. The note and
-its files stay stored, count toward storage limits, and become available again
-when restored. Open **Trash** in the sidebar and choose **Restore note**; it
-returns at the top level without a favorite. Trash has no expiry or permanent
-deletion yet. Save edits and resolve pending uploads before opening recovery.
+Folder-backed notes keep editor and observed outside edits in the app database.
+The app keeps all captured changes for 24 hours, then hourly versions for up to
+7 days and daily versions for up to 90 days. Other notes keep up to 20 previous
+versions. Restore keeps your files and note location. Restoring an earlier title
+can rename a folder-backed note on disk.
+
+**Move to Trash** moves the note and its sub-notes. Use **Trash** in the sidebar
+to restore the branch or permanently delete it. Save edits and resolve pending
+uploads before opening recovery.
 
 If a recovery request is not acknowledged, keep the dialog open and use
 **Retry same request**. Discarding a pending request does not undo a server change;
@@ -123,8 +126,7 @@ the app refreshes the current state. Reloading loses the in-memory request.
 
 Parent notes can serve as directories for nested notes. Projects that group
 notes and meetings are planned for Phase 7, immediately after the first release.
-For server backups, preserve both PostgreSQL and the attachment directory using
-the [paired backup instructions](docker.md).
+For server backups, preserve the app data and the notes folder. See the [Docker backup guidance](docker.md).
 
 Imports, meetings, AI search, team invitations, and password recovery remain
 planned work.

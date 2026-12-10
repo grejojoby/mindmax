@@ -31,6 +31,7 @@ const defaultLockWait = 30 * time.Second
 // small read pool. This replaces row locks and advisory locks: under one writer they are not needed.
 type DB struct {
 	writer, reader *sql.DB
+	beforeCommit   CommitHook
 	// lockWait bounds how long a migration waits for the write lock (default 30 seconds).
 	lockWait time.Duration
 }
@@ -62,7 +63,7 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	if path == "" {
 		return nil, errors.New("database path is required")
 	}
-	pragmas := url.Values{"_pragma": {"foreign_keys(1)", "busy_timeout(10000)", "synchronous(NORMAL)", "journal_mode(WAL)"}}
+	pragmas := url.Values{"_pragma": {"foreign_keys(1)", "busy_timeout(10000)", "synchronous(FULL)", "journal_mode(WAL)"}}
 	var base string
 	memory := path == ":memory:"
 	if memory {

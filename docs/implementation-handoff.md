@@ -41,9 +41,9 @@ Users trust their server with readable data. External AI must be explicitly enab
 end-to-end encryption against the server is not a v1 promise. Preserve data ownership,
 account boundaries, and transparent disclosure of what is sent to providers.
 
-## Resume here (9 December 2026)
+## Resume here (10 December 2026)
 
-For a coding agent picking up mid-stream. `main` builds and every test passes; the working tree is clean.
+For a coding agent picking up mid-stream. Check Git status before starting.
 
 - **Done:** F1 file format (contract approved; Go `internal/notefile` and web `web/src/files/note-writer.ts`
   produce identical bytes from `internal/notefile/testdata`). F2 SQLite port of every package
@@ -53,11 +53,26 @@ For a coding agent picking up mid-stream. `main` builds and every test passes; t
 - **F2 still open:** the 100,000-note scale run and Hindi query fixtures on SQLite, re-measuring meaning-search p95
   against [decision 0006](decisions/0006-pgvector-halfvec.md); merging the three copies of the project-tree SQL
   (search, projects, sharing) into one helper; porting the Python smoke scripts off PostgreSQL.
-- **Next item: F3**, notes as `.md` files in a notes folder ([backlog](../tasks/todo.md), contract sections 2, 3,
-  4 and 10). It builds on `internal/notefile` (reader/writer) and `internal/filenames` (title to file name).
-  Storyboards are needed before F6 and F7 (UI).
-- **Open questions for the owner:** where version history lives (app data folder as decided, or
-  `.mindmax/history/`), decision 0012 answer 4.
+- **Done: F3**, notes as `.md` files in a chosen folder ([files contract](files-contract.md), migrations 0002–0003).
+  First-account setup indexes the chosen folder. The existing editor, hierarchy, attachment, meeting and
+  recovery routes write through `internal/vault`. Files are checked before replacement, and outside edits keep
+  the editor draft under `.mindmax/conflicts/`. An operation journal coordinates file changes with SQLite.
+  The folder can rebuild live and trashed notes, projects, attachments and meeting records. Existing installs
+  keep their SQLite workspace pending F11. On a Mac-hosted loopback workspace the native bridge opens the
+  folder picker. The remote Mac web view and browsers enter a path on the server. The Mac app still expects a
+  running server until F9. Setup and disk saves were exercised in a disposable browser and WKWebView, with the
+  folder picker response supplied by the WKWebView test harness. The system picker itself was build-checked.
+- **Done: F4**, the server watches the notes folder and periodically rescans it. Files that settle are indexed
+  without a write back to disk. The shared web editor and macOS web view refresh clean notes and keep unsent
+  drafts beside the disk version. Outside removal preserves any open draft and stays separate from app Trash.
+  Migration 0004 adds outside revisions and missing-file tracking. See [verification](evaluations/outside-folder-changes.md).
+- **Done: F5**, folder-backed note history keeps distinct saves and observed outside states in app data
+  SQLite (migration 0005). History follows the note ID and compares two versions. Whole-note and block
+  restores write through the same Markdown journal and reject stale editors. Web and WKWebView verified.
+  See the [contract](recovery-contract.md) and [verification](evaluations/folder-note-history.md).
+- **Next:** F6 Markdown as you type and paste, or F8 whole-folder ZIP export. F6 and F7 need storyboards.
+- **Public development:** AGPL-3.0-only is the current [license decision](decisions/0013-open-source-publication.md).
+  Use [CONTRIBUTING.md](../CONTRIBUTING.md) for public contributions.
 - **Deploys:** every push to `main` is tested and installed on the owner's Mac (the app in `/Applications` and the
   Docker server) by the [local deploy pipeline](local-deploy.md). Push only commits whose Go and web tests pass;
   a failing commit is reported and not retried. The old PostgreSQL volumes (`mindmax_postgres-data`,
@@ -296,7 +311,7 @@ provider connection works without its required eligibility and verification.
    gates. See [provider eligibility](evaluations/provider-eligibility.md).
 6. **Release readiness (P6).** Complete native Linux installation, reproducible
    images, paired database/file backup and restore, upgrades, accessibility,
-   resource/soak tests and documentation. Mindmax stays private, not open source ([decision 0008](decisions/0008-open-source-license.md)).
+   resource/soak tests and documentation. Public development uses AGPL-3.0-only ([decision 0013](decisions/0013-open-source-publication.md)).
 7. **Projects (P7), then native clients.** Projects group nested notes and meetings
    and later add scoped sharing/search, offline operations, and archives. macOS and
    iPhone/iPad clients follow the first post-release Projects milestone. Rich Notion

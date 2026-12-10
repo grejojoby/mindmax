@@ -1,29 +1,35 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Note, Summary } from './api';
-import { historyList, historyPreview, trashPage, prepareRecovery, sendRecovery, notePurgePreview, trashPurgePreview, preparePurge, prepareEmpty, sendPurge, type RecoveryAction, type RecoveryIntent, type TrashPage, type TrashSummary, type PurgePreview, type PurgeIntent } from './recovery-api';
+import { historyList, historyPreview, trashPage, prepareRecovery, sendRecovery, notePurgePreview, trashPurgePreview, preparePurge, prepareEmpty, sendPurge, type RecoveryAction, type RecoveryIntent, type TrashPage, type TrashSummary, type PurgePreview, type PurgeIntent, type HistoryPage } from './recovery-api';
 import { formatBytes } from '../meetings/format';
 import { plural, purgeFacts } from './recovery-api';
 import { Icon } from '../ui/icons';
+import { describeBlock, historyChanges, type BlockRestore } from './history-diff';
 import './recovery.css';
 export type RecoveryProps = {
   mode: 'history' | 'trash' | 'trash-note';
   note: Summary | null;
+  current?: Note | null;
   renderPreview: (note: Note) => ReactNode;
   onApplied: (action: RecoveryAction, note: Note) => void;
   onClose: () => void;
   onDiscard: () => void;
 };
 const date = (value: string) => new Date(value).toLocaleString();
-export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDiscard }: RecoveryProps) {
+export function Recovery({ mode, note, current, renderPreview, onApplied, onClose, onDiscard }: RecoveryProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const intent = useRef<RecoveryIntent | null>(null), flight = useRef(false);
-  const [versions, setVersions] = useState<Summary[] | null>(null);
+  const [history, setHistory] = useState<HistoryPage | null>(null);
   const [trash, setTrash] = useState<TrashPage | null>(null);
-  const [selected, setSelected] = useState<Summary | null>(null), [preview, setPreview] = useState<Note | null>(null);
+  const [selected, setSelected] = useState(0), [compare, setCompare] = useState(0);
+  const [comparison, setComparison] = useState<{ before: Note; after: Note } | null>(null);
+  const [showVersion, setShowVersion] = useState(false);
+  const [stale, setStale] = useState(false);
+  const changes = useMemo(() => comparison ? historyChanges(comparison.before, comparison.after) : [], [comparison]);
   const [error, setError] = useState(''), [readError, setReadError] = useState('');
   const [loading, setLoading] = useState(mode !== 'trash-note'), [previewLoading, setPreviewLoading] = useState(false);
   const [pending, setPending] = useState(false), [busy, setBusy] = useState(false), [reload, setReload] = useState(0);
-  const [confirmRestore, setConfirmRestore] = useState(false);
+  const [confirmRestore, setConfirmRestore] = useState<'version' | BlockRestore | null>(null);
   // Permanent deletion: the trashed note (or the whole trash) being confirmed, its server preview and the pending request.
   const [purgeTarget, setPurgeTarget] = useState<TrashSummary | 'all' | null>(null);
   const [purgeInfo, setPurgeInfo] = useState<{ preview: PurgePreview; notes?: number; asOf?: string | null } | null>(null);
@@ -46,7 +52,10 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
     const load = mode === 'trash' ? trashPage() : historyList(note!.id);
     load.then(result => {
       if (token !== generation.current) return;
-      if (Array.isArray(result)) setVersions(result); else setTrash(result);
+      if ('versions' in result) {
+        setHistory(result);
+        setSelected(result.versions[0]?.revision ?? 0);
+      } else setTrash(result);
     }).catch(() => { if (token === generation.current) setReadError(mode === 'trash' ? 'Could not load trash.' : 'Could not load previous versions.'); })
       .finally(() => { if (token === generation.current) setLoading(false); });
     return () => { generation.current++; };
@@ -92,13 +101,29 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
       else setError("The server didn't confirm. It may already be deleted. Retry sends the same request and is safe.");
     } finally { flight.current = false; setBusy(false); }
   }
-  async function select(item: Summary) {
-    if (intent.current) return;
+  useEffect(() => {
+    if (!current || !selected) return;
     const token = ++previewGeneration.current;
-    setSelected(item); setPreview(null); setPreviewLoading(true); setReadError(''); setConfirmRestore(false);
-    try { const result = await historyPreview(item.id, item.revision); if (token === previewGeneration.current) setPreview(result); }
-    catch { if (token === previewGeneration.current) setReadError('Could not load this version. Select it to retry.'); }
-    finally { if (token === previewGeneration.current) setPreviewLoading(false); }
+    setComparison(null); setPreviewLoading(true); setReadError('');
+    const earlier = historyPreview(current.id, selected);
+    const later = compare === 0 ? Promise.resolve(current) : historyPreview(current.id, compare);
+    Promise.all([earlier, later]).then(([before, after]) => {
+      if (token === previewGeneration.current) setComparison({ before, after });
+    }).catch(() => {
+      if (token === previewGeneration.current) setReadError('Could not load the selected versions. Change a selection or reopen History.');
+    }).finally(() => { if (token === previewGeneration.current) setPreviewLoading(false); });
+    return () => { previewGeneration.current++; };
+  }, [current, selected, compare]);
+  async function moreHistory() {
+    if (!history?.nextCursor || !note || loading) return;
+    const token = ++generation.current;
+    setLoading(true); setReadError('');
+    try {
+      const page = await historyList(note.id, history.nextCursor);
+      if (token === generation.current) setHistory({ ...page, versions: [...history.versions, ...page.versions] });
+    } catch {
+      if (token === generation.current) setReadError('Could not load more versions. Try again.');
+    } finally { if (token === generation.current) setLoading(false); }
   }
   async function more() {
     if (!trash?.nextCursor || loading || intent.current) return;
@@ -110,11 +135,11 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
     } catch { if (token === generation.current) setReadError('Could not load more trash. Try Load more again.'); }
     finally { if (token === generation.current) setLoading(false); }
   }
-  async function mutate(action?: RecoveryAction, target?: Summary, revision?: number) {
+  async function mutate(action?: RecoveryAction, target?: Summary, revision?: number, block?: BlockRestore) {
     if (flight.current) return;
     if (!intent.current) {
       if (!action || !target) return;
-      intent.current = prepareRecovery(action, target, revision);
+      intent.current = prepareRecovery(action, target, revision, block);
     }
     const original = intent.current;
     flight.current = true; setPending(true); setBusy(true); setError('');
@@ -122,7 +147,14 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
       const result = await sendRecovery(original);
       intent.current = null; setPending(false);
       onApplied(original.action, result);
-    } catch {
+    } catch (reason) {
+      const status = (reason as { status?: number }).status;
+      if (action === 'restore-version' && [404, 409, 422].includes(status ?? 0)) {
+        intent.current = null; setPending(false); setConfirmRestore(null);
+        setStale(true);
+        setError(status === 422 ? 'This version or block could not be restored.' : 'The note or its history changed. Close History and reopen it to compare again.');
+        return;
+      }
       setError('The request was not acknowledged. It may already have applied. Retry sends the same request. If it is stale or unavailable, discard this pending request and reopen to refresh.');
     } finally { flight.current = false; setBusy(false); }
   }
@@ -145,26 +177,65 @@ export function Recovery({ mode, note, renderPreview, onApplied, onClose, onDisc
       {mode === 'trash' && !purgeTarget && !!trash?.notes.length && <button type="button" disabled={pending || loading} onClick={() => { setAnnounce(''); setError(''); setPurgeTarget('all'); }}>Empty trash…</button>}
     </div>
     {mode === 'history' && <>
-      <p>Up to 20 previous content versions. Files do not rewind.</p>
-      <div className="recovery-history">
-        <div className="recovery-list" aria-label="Previous versions">
-          {versions?.length === 0 && <p>No previous versions yet. A version is kept when you next save.</p>}
-          {versions?.map(item => <button key={item.revision} aria-pressed={selected?.revision === item.revision} disabled={pending} onClick={() => void select(item)}>
-            {item.title || 'Untitled'}<small>{date(item.updatedAt)} · Revision {item.revision}</small>
-          </button>)}
+      {history?.versions.length === 0 && <p>No earlier versions yet. The next content change will keep the current version here.</p>}
+      {!!history?.versions.length && <>
+        <div className="history-selectors">
+          <label>Earlier version<select value={selected} disabled={pending} onChange={event => {
+            const value = Number(event.target.value);
+            setSelected(value); setConfirmRestore(null);
+            if (compare && compare <= value) setCompare(0);
+          }}>
+            {history.versions.map(item => <option key={item.revision} value={item.revision}>
+              {date(item.updatedAt)} (rev {item.revision}{item.source === 'outside' ? ', outside edit' : ''})
+            </option>)}
+          </select></label>
+          <label>Compare with<select value={compare} disabled={pending} onChange={event => {
+            setCompare(Number(event.target.value)); setConfirmRestore(null);
+          }}>
+            <option value={0}>Current version</option>
+            {history.versions.filter(item => item.revision > selected).map(item => (
+              <option key={item.revision} value={item.revision}>{date(item.updatedAt)} (rev {item.revision})</option>
+            ))}
+          </select></label>
+          {history.nextCursor && <button disabled={loading || pending} onClick={() => void moreHistory()}>Load earlier versions</button>}
         </div>
-        <section className="recovery-preview" aria-label="Read-only version preview" aria-busy={previewLoading}>
-          {previewLoading ? <p role="status">Loading version…</p> : preview ? <>
-            <p className="recovery-meta">Read-only preview · Revision {preview.revision}</p>
-            <div key={preview.revision} className="notes-page">{renderPreview(preview)}</div>
-            <p>Restore creates a new current version. Current content remains in history. Location and files stay as they are.</p>
-            {confirmRestore ? <div className="recovery-confirm"><h3>Restore revision {preview.revision}?</h3><div className="recovery-actions">
-              <button disabled={pending} onClick={() => setConfirmRestore(false)}>Cancel restore</button>
-              <button disabled={pending} onClick={() => void mutate('restore-version', note!, preview.revision)}>Confirm restore</button>
-            </div></div> : <button disabled={pending} onClick={() => setConfirmRestore(true)}>Restore this version…</button>}
-          </> : <p>Select a version to preview.</p>}
+        <section className="history-comparison" aria-label="Version comparison" aria-busy={previewLoading}>
+          {previewLoading ? <p role="status">Loading versions…</p> : comparison && <>
+            <h3>{showVersion ? 'Earlier version' : 'Changes'}</h3>
+            {showVersion ? <div className="notes-page">{renderPreview(comparison.before)}</div> : <>
+              {comparison.before.title !== comparison.after.title && <dl className="history-changes">
+                <dt>Earlier title</dt><dd className="history-removed">{comparison.before.title || 'Untitled'}</dd>
+                <dt>Later title</dt><dd className="history-added">{comparison.after.title || 'Untitled'}</dd>
+              </dl>}
+              {!changes.length && comparison.before.title === comparison.after.title && <p>These versions have the same title and content.</p>}
+              {changes.map((change, index) => <div className="history-change" key={index}>
+                {change.removed.map(item => <div className="history-removed" key={item.index}>
+                  <strong>Removed block</strong><div className="history-text">{describeBlock(item.block)}</div>
+                  {compare === 0 && item.restore && !current?.readOnly &&
+                    <button disabled={pending || stale} onClick={() => setConfirmRestore(item.restore!)}>Restore block {item.index + 1}…</button>}
+                </div>)}
+                {change.added.map(item => <div className="history-added" key={item.index}>
+                  <strong>Added block</strong><div className="history-text">{describeBlock(item.block)}</div>
+                </div>)}
+              </div>)}
+            </>}
+            <div className="recovery-actions">
+              <button disabled={pending} onClick={() => { setShowVersion(!showVersion); setConfirmRestore(null); }}>{showVersion ? 'Show changes' : 'Preview earlier version'}</button>
+              {!current?.readOnly && <button disabled={pending || stale} onClick={() => setConfirmRestore('version')}>Restore earlier version…</button>}
+            </div>
+            {confirmRestore && <div className="recovery-confirm">
+              <h3>{confirmRestore === 'version' ? `Restore revision ${selected}?` : `Restore block ${confirmRestore.from + 1}?`}</h3>
+              <p>{confirmRestore === 'version' ? 'Restore the title and text. Attachments stay as they are.' : confirmRestore.replace ?
+                `Replace block ${confirmRestore.at + 1} in the current note with this earlier block.` :
+                `Insert this earlier block at position ${confirmRestore.at + 1} in the current note.`}</p>
+              <div className="recovery-actions">
+                <button disabled={pending} onClick={() => setConfirmRestore(null)}>Cancel restore</button>
+                <button disabled={pending} onClick={() => void mutate('restore-version', note!, selected, confirmRestore === 'version' ? undefined : confirmRestore)}>Confirm restore</button>
+              </div>
+            </div>}
+          </>}
         </section>
-      </div>
+      </>}
     </>}
     {mode === 'trash' && !purgeTarget && <>
       <p>Notes stay here until you restore or delete them. Restored notes appear at root.</p>

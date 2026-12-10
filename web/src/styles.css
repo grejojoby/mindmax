@@ -434,3 +434,6 @@ footer { padding-top: 64px; }
 .navigation-subprojects { margin: 2px 0 0 10px; padding-left: 6px; border-left: 1px solid var(--divider); }
 .navigation-subprojects .navigation-section { margin-top: 6px; }
 .notes-workspace .navigation-parent-select { width: 100%; min-height: var(--control-height); margin: 4px 0 16px; padding: 4px 8px; border: 1px solid var(--divider); border-radius: 6px; background: var(--canvas); color: var(--text); font: inherit; font-size: 14px; }
+
+.project-links { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.project-links a { color: inherit; display: inline-flex; align-items: center; min-height: 44px; }

@@ -1,5 +1,8 @@
 # Native Linux service (P6.2)
 
+The package below targets the earlier PostgreSQL deployment. For the current
+SQLite server on Linux, use the [local build](development.md) or [Docker Compose](docker.md).
+
 27 November 2026. Run Mindmax as a systemd service on Debian, Ubuntu or another systemd Linux, without Docker. The
 server is one binary; background work (meeting jobs, indexing, imports, retention) runs inside `mindmax serve`, so
 there are no separate workers to install. PostgreSQL 16+ with the pgvector extension is required (see

@@ -71,11 +71,14 @@ func (h *Handler) State(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if deleted {
+		var outside bool
+		_ = h.db.QueryRow(r.Context(), `SELECT missing_path IS NOT NULL FROM mindmax_vault_notes WHERE note_id=?`, id).Scan(&outside)
 		_ = json.NewEncoder(w).Encode(struct {
 			Kind     string `json:"kind"`
 			NoteID   string `json:"noteId"`
 			Revision int64  `json:"revision"`
-		}{"trash", strings.ToLower(id), revision})
+			Outside  bool   `json:"outside,omitempty"`
+		}{"trash", strings.ToLower(id), revision, outside})
 		return
 	}
 	if !title.Valid || !updated.Valid || !version.Valid || !json.Valid(content) {
@@ -83,6 +86,7 @@ func (h *Handler) State(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	note := notes.Note{Summary: notes.Summary{ID: strings.ToLower(id), Title: title.String, Revision: revision, UpdatedAt: updated.Time}, SchemaVersion: int(version.Int32), Content: json.RawMessage(content)}
+	_ = h.db.QueryRow(r.Context(), `SELECT is_read_only,disk_conflict FROM mindmax_vault_notes WHERE note_id=?`, id).Scan(&note.ReadOnly, &note.DiskConflict)
 	_ = json.NewEncoder(w).Encode(struct {
 		Kind string     `json:"kind"`
 		Note notes.Note `json:"note"`

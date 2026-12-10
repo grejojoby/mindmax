@@ -22,11 +22,17 @@ import (
 var uploads = make(chan struct{}, 2)
 
 type Handler struct {
-	db    *database.DB
-	store *Store
+	db         *database.DB
+	store      *Store
+	folderFile func(string) (*os.File, error)
 }
 
-func New(db *database.DB, store *Store) *Handler { return &Handler{db, store} }
+func New(db *database.DB, store *Store) *Handler { return &Handler{db: db, store: store} }
+
+func (h *Handler) WithFolderFiles(open func(string) (*os.File, error)) *Handler {
+	h.folderFile = open
+	return h
+}
 
 type Attachment struct {
 	ID        string    `json:"id"`
@@ -350,7 +356,7 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, p identity.Pr
 		fail(w, 503)
 		return
 	}
-	f, err := h.store.open(item.key)
+	f, err := h.OpenBlob(item.key)
 	if err != nil {
 		fail(w, 503)
 		return
@@ -375,4 +381,11 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, p identity.Pr
 
 // OpenBlob opens a stored file by its storage key for a trusted in-process reader (the exporter);
 // callers must have already authorized the attachment row the key came from.
-func (h *Handler) OpenBlob(key string) (*os.File, error) { return h.store.open(key) }
+func (h *Handler) OpenBlob(key string) (*os.File, error) {
+	if h.folderFile != nil {
+		if f, err := h.folderFile(key); !errors.Is(err, database.ErrNoRows) {
+			return f, err
+		}
+	}
+	return h.store.open(key)
+}

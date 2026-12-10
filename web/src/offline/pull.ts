@@ -98,7 +98,7 @@ export function resolveCurrentState(change: DeferredChange, state: Record<string
   }
   if (state.kind === 'trash') {
     if (state.noteId !== change.noteId || !Number.isSafeInteger(state.revision) || (state.revision as number) < change.revision) throw new Error('Cannot refresh changed note.');
-    return { noteId: change.noteId, kind: 'trash', revision: state.revision as number, cursor: change.cursor };
+    return { noteId: change.noteId, kind: 'trash', revision: state.revision as number, cursor: change.cursor, ...(state.outside === true ? { outside: true } : {}) };
   }
   throw new Error('Cannot refresh changed note.');
 }

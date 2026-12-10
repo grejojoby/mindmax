@@ -5,12 +5,23 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
 
 // Tx wraps one SQL transaction. Write transactions run BEGIN IMMEDIATE on the single writer connection.
-type Tx struct{ tx *sql.Tx }
+type Tx struct {
+	tx           *sql.Tx
+	ctx          context.Context
+	beforeCommit CommitHook
+}
+
+// CommitHook coordinates durable storage with the writer transaction. The
+// returned finalizer runs even when the hook fails. Register before serving.
+type CommitHook func(context.Context, *Tx) (finish func(committed bool) error, err error)
+
+func (d *DB) SetCommitHook(hook CommitHook) { d.beforeCommit = hook }
 
 func (t *Tx) Exec(ctx context.Context, q string, args ...any) (sql.Result, error) {
 	return t.tx.ExecContext(ctx, q, args...)
@@ -21,7 +32,21 @@ func (t *Tx) Query(ctx context.Context, q string, args ...any) (*sql.Rows, error
 func (t *Tx) QueryRow(ctx context.Context, q string, args ...any) *sql.Row {
 	return t.tx.QueryRowContext(ctx, q, args...)
 }
-func (t *Tx) Commit() error   { return t.tx.Commit() }
+func (t *Tx) Commit() error {
+	if t.beforeCommit == nil {
+		return t.tx.Commit()
+	}
+	finish, err := t.beforeCommit(t.ctx, t)
+	if err == nil {
+		err = t.tx.Commit()
+	} else {
+		_ = t.tx.Rollback()
+	}
+	if finish != nil {
+		err = errors.Join(err, finish(err == nil))
+	}
+	return err
+}
 func (t *Tx) Rollback() error { return t.tx.Rollback() }
 
 // Begin starts a write transaction on the writer (BEGIN IMMEDIATE). Callers must Commit or Rollback.
@@ -30,7 +55,7 @@ func (d *DB) Begin(ctx context.Context) (*Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tx{tx}, nil
+	return &Tx{tx: tx, ctx: ctx, beforeCommit: d.beforeCommit}, nil
 }
 
 // BeginRead starts a read snapshot transaction on the reader pool.
@@ -39,7 +64,7 @@ func (d *DB) BeginRead(ctx context.Context) (*Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tx{tx}, nil
+	return &Tx{tx: tx}, nil
 }
 
 // Write runs fn in a write transaction: commit on nil, rollback otherwise (also on panic).
@@ -76,7 +101,16 @@ func finish(tx *Tx, fn func(tx *Tx) error) (err error) {
 
 // Exec runs one statement on the writer.
 func (d *DB) Exec(ctx context.Context, q string, args ...any) (sql.Result, error) {
-	return d.writer.ExecContext(ctx, q, args...)
+	if d.beforeCommit == nil {
+		return d.writer.ExecContext(ctx, q, args...)
+	}
+	var result sql.Result
+	err := d.Write(ctx, func(tx *Tx) error {
+		var err error
+		result, err = tx.Exec(ctx, q, args...)
+		return err
+	})
+	return result, err
 }
 
 // Query runs one statement on the reader pool.

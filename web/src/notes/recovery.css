@@ -60,3 +60,13 @@
 .recovery-compact .recovery-actions { flex-wrap: nowrap; align-items: center; }
 .notes-workspace .recovery-dialog button.recovery-primary { background: var(--button); border-color: var(--button); color: var(--on-button); }
 .recovery-sub { color: var(--secondary); font-size: 13px; }
+.history-selectors { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 20px 0; }
+.history-selectors label { flex: 1 1 210px; display: grid; min-width: 0; gap: 4px; font-size: 14px; }
+.history-selectors select { width: 100%; min-height: var(--control-height); }
+.history-comparison .notes-page { width: 100%; margin: 0; padding: 0; }
+.history-comparison .tiptap { min-height: 0; }
+.history-change, .history-changes { display: grid; gap: 4px; margin: 12px 0; font-size: 14px; }
+.history-change > div, .history-changes dd { padding: 8px 12px; margin: 0; border-left: 3px solid; overflow-wrap: anywhere; }
+.history-removed { background: var(--navigation); border-color: #b44a53; }
+.history-added { background: var(--selection); border-color: #44856a; }
+.history-text { white-space: pre-wrap; margin: 4px 0; }

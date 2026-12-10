@@ -147,3 +147,43 @@ Every affected revision advances (sync feed `trash` events). Restore brings back
 trashed with it (same `deleted_at`); a sub-note trashed on its own earlier stays in the trash. `GET .../trash` lists
 only the top of each trashed branch and adds `subNotes`. Delete forever on a note removes its trashed branch, and its
 preview counts all of it (`notes`). Deleting a project moves each top-level note to the trash with its branch.
+
+## Markdown folder history (F5)
+
+See the [storyboard](design/folder-history-storyboard.md). Folder history lives in
+the app's SQLite database under its data directory. The notes folder contains no
+history files. Notes without a folder mapping keep the previous 20-version
+behavior.
+
+The current document is already stored as the live revision. When a folder note's
+accepted title or document changes, preserve the prior revision inside the same
+transaction. This applies to editor saves, restores, and accepted outside changes,
+including outside changes discovered during a save. Compare documents ignoring
+generated block IDs and JSON object key order. Unchanged content, repeated saves,
+and metadata-only changes do not create snapshots. A return to an earlier state
+after a distinct edit is still meaningful history. Stable note IDs keep history
+across file renames and moves. The watcher records the stable file states it
+observes. Intermediate writes between observations may be missed.
+
+Keep all snapshots younger than 24 hours, the most recent snapshot of each UTC
+hour from 24 hours to 7 days, and the most recent of each UTC day from 7 to 90
+days. Retention starts when the previous state is captured, so the first edit
+to a long-idle note can still be undone. Read queries hide expired snapshots. A background sweep prunes in bounded
+transactions. Measured storage depends on edit rates and document sizes.
+
+History list accepts an optional exclusive `before` revision and returns
+`nextCursor` when there are more entries beyond the page. A historical summary
+can include `source: "outside"` when the previous accepted state came from the
+folder watcher. The existing preview API returns the full retained state.
+The editor's last saved note is the current comparison choice.
+
+Restore accepts the same request plus an optional `block` with the zero-based
+`from` index in the saved version, the `at` index in the current note, and a
+boolean `replace`. A replacement changes that one current block. An insertion
+keeps the other blocks in place. The UI identifies a changed counterpart or an
+insertion point from the comparison and only offers block restore against the
+current note. The server bounds both indexes, validates the resulting document
+and checks the current revision. A block restore keeps the current title. A
+whole-note restore can rename the Markdown file when it restores the title.
+Both go through the same folder write and disk conflict checks as an editor
+save. Attachments and note placement keep their current state.

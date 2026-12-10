@@ -1,6 +1,7 @@
 # Operations: backup, restore and upgrades (P6.3)
 
-26 November 2026. For the Docker Compose deployment with the bundled PostgreSQL ([docker.md](docker.md)). Run the
+This guide documents the 26 November 2026 PostgreSQL deployment. For the current
+SQLite Compose deployment, use [Docker Compose](docker.md). Run the
 commands from the directory that holds the deployment's `compose.yaml` and `.env`.
 
 Automatic deploys from `origin/main`: [local-deploy.md](local-deploy.md).

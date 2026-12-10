@@ -48,7 +48,8 @@ func previewSQL(where string) string {
 		COALESCE(sum((SELECT COALESCE(sum(m.audio_bytes),0) FROM mindmax_meetings m WHERE m.owner_id=n.owner_id AND m.workspace_id=n.workspace_id AND m.note_id=n.id)),0),
 		COALESCE(sum((SELECT count(*) FROM mindmax_shares s WHERE s.owner_id=n.owner_id AND s.workspace_id=n.workspace_id AND s.note_id=n.id AND s.revoked_at IS NULL)),0),
 		max(n.deleted_at)
-		FROM mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NOT NULL ` + where + `
+		FROM mindmax_notes n WHERE n.owner_id=$1 AND n.workspace_id=$2 AND n.deleted_at IS NOT NULL
+		AND NOT EXISTS(SELECT 1 FROM mindmax_vault_notes v WHERE v.note_id=n.id AND v.missing_path IS NOT NULL) ` + where + `
 		AND EXISTS(SELECT 1 FROM mindmax_memberships WHERE user_id=$1 AND workspace_id=$2)`
 }
 
@@ -73,7 +74,8 @@ func (h *Handler) purgePreview(w http.ResponseWriter, r *http.Request, p identit
 		}
 		var n trashSummary
 		var updated database.Time
-		err = h.pool.QueryRow(r.Context(), `SELECT id,title,revision,updated_at,deleted_at FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NOT NULL`, id, p.UserID, p.WorkspaceID).Scan(&n.ID, &n.Title, &n.Revision, &updated, &n.DeletedAt)
+		err = h.pool.QueryRow(r.Context(), `SELECT id,title,revision,updated_at,deleted_at FROM mindmax_notes WHERE id=$1 AND owner_id=$2 AND workspace_id=$3 AND deleted_at IS NOT NULL
+			AND NOT EXISTS(SELECT 1 FROM mindmax_vault_notes v WHERE v.note_id=mindmax_notes.id AND v.missing_path IS NOT NULL)`, id, p.UserID, p.WorkspaceID).Scan(&n.ID, &n.Title, &n.Revision, &updated, &n.DeletedAt)
 		if errors.Is(err, database.ErrNoRows) {
 			fail(w, 404)
 			return
@@ -193,7 +195,7 @@ func (h *Handler) purge(w http.ResponseWriter, r *http.Request, p identity.Princ
 	var owner, workspace string
 	var revision int64
 	var deleted database.NullTime
-	err = tx.QueryRow(ctx, `SELECT owner_id,workspace_id,revision,deleted_at FROM mindmax_notes WHERE id=$1`, id).Scan(&owner, &workspace, &revision, &deleted)
+	err = tx.QueryRow(ctx, `SELECT owner_id,workspace_id,revision,deleted_at FROM mindmax_notes WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM mindmax_vault_notes v WHERE v.note_id=mindmax_notes.id AND v.missing_path IS NOT NULL)`, id).Scan(&owner, &workspace, &revision, &deleted)
 	if errors.Is(err, database.ErrNoRows) || (err == nil && (owner != p.UserID || workspace != p.WorkspaceID)) {
 		fail(w, 404)
 		return
@@ -270,7 +272,7 @@ func (h *Handler) emptyTrash(w http.ResponseWriter, r *http.Request, p identity.
 		fail(w, 503)
 		return
 	}
-	rows, err := tx.Query(ctx, `SELECT id FROM mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NOT NULL AND deleted_at<=$3 ORDER BY deleted_at,id LIMIT $4`, p.UserID, p.WorkspaceID, database.TS(asOf), emptyBatch+1)
+	rows, err := tx.Query(ctx, `SELECT id FROM mindmax_notes WHERE owner_id=$1 AND workspace_id=$2 AND deleted_at IS NOT NULL AND deleted_at<=$3 AND NOT EXISTS(SELECT 1 FROM mindmax_vault_notes v WHERE v.note_id=mindmax_notes.id AND v.missing_path IS NOT NULL) ORDER BY deleted_at,id LIMIT $4`, p.UserID, p.WorkspaceID, database.TS(asOf), emptyBatch+1)
 	if err != nil {
 		fail(w, 503)
 		return

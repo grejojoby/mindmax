@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mindmax notes folder storyboard</title>
+<style>
+  :root { color-scheme: light; font: 14px/1.5 system-ui, sans-serif; color: #292c2d; background: #f3f2ed; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { max-width: 1080px; margin: auto; padding: 24px; }
+  section { background: #fcfbf8; border: 1px solid #dddcd6; margin: 0 0 24px; }
+  header { padding: 12px 24px; border-bottom: 1px solid #dddcd6; color: #62666a; }
+  article { max-width: 768px; margin: auto; padding: 48px 24px; }
+  h1 { margin: 0 0 8px; font-size: clamp(28px, 5vw, 40px); line-height: 1.2; }
+  h2, p { margin: 0 0 12px; }
+  p { color: #62666a; }
+  label { display: block; max-width: 480px; font-weight: 600; margin: 24px 0 16px; }
+  input { display: block; width: 100%; margin-top: 6px; }
+  button, input { min-height: 32px; padding: 5px 12px; font: inherit; color: inherit; background: transparent; border: 1px solid #dddcd6; border-radius: 6px; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #41647b; outline-offset: 2px; }
+  .primary { background: #41647b; border-color: #41647b; color: white; }
+  .versions { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 24px 0; }
+  .versions div { border-top: 1px solid #dddcd6; padding-top: 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  @media (max-width: 540px) { main, article, header { padding: 16px; } .versions { grid-template-columns: 1fr; gap: 12px; } }
+  @media (pointer: coarse), (max-width: 540px) { button, input { min-height: 44px; } }
+</style>
+<main>
+  <section aria-labelledby="setup">
+    <header>Mindmax · Getting started</header>
+    <article>
+      <h1 id="setup">Choose a notes folder</h1>
+      <p>Mindmax keeps your notes as Markdown files in this folder.</p>
+      <label>Folder on the server<input value="/var/lib/mindmax/notes"></label>
+      <button type="button" class="primary">Use this folder</button>
+    </article>
+  </section>
+  <section aria-labelledby="conflict">
+    <header>Mindmax · Launch plan</header>
+    <article>
+      <h1 id="conflict">This file changed on disk</h1>
+      <p>Mindmax kept your draft and the outside edit. Choose how to continue.</p>
+      <div class="versions">
+        <div><h2>Your draft</h2><p>Review the revised launch plan on Tuesday.</p></div>
+        <div><h2>File on disk</h2><p>Review the revised launch plan on Thursday.</p></div>
+      </div>
+      <div class="actions">
+        <button type="button" class="primary">Open file version</button>
+        <button type="button">Keep my draft as a separate note</button>
+      </div>
+    </article>
+  </section>
+  <section aria-labelledby="outside">
+    <header>Mindmax · Launch plan · <span role="status">Updated from disk</span></header>
+    <article>
+      <h1 id="outside">Launch plan</h1>
+      <p>Review the revised launch plan on Thursday.</p>
+    </article>
+  </section>
+  <section aria-labelledby="removed">
+    <header>Mindmax · Launch plan</header>
+    <article>
+      <h1 id="removed">Launch plan</h1>
+      <p role="status">This file was removed from the notes folder. Your draft is still here.</p>
+      <p>Review the revised launch plan on Tuesday.</p>
+      <div class="actions">
+        <button type="button" class="primary">Copy into a new note</button>
+        <button type="button">Download copy</button>
+      </div>
+    </article>
+  </section>
+</main>
+</html>
