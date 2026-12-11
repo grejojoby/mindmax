@@ -16,7 +16,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/grejojoby/mindmax/internal/notedoc"
 )
 
 // ErrNotUTF8 is returned by Read for a file that is not valid UTF-8 (the caller shows it as source).
@@ -36,9 +36,10 @@ type Links interface {
 }
 
 type Options struct {
-	Links        Links                         // nil resolves nothing
-	NewID        func() string                 // block ids; nil = random v4
-	MeetingFiles func(meetingID string) string // `files:` line of a meeting block; "" omits it
+	PreserveSpacing bool                          // keep separators adjacent to edited blocks in an in-place document
+	Links           Links                         // nil resolves nothing
+	NewID           func() string                 // block ids; nil = random v4
+	MeetingFiles    func(meetingID string) string // `files:` line of a meeting block; "" omits it
 }
 
 // File is the result of Read. Doc and Version are what the editor opens.
@@ -177,7 +178,7 @@ func Read(src []byte, fileTitle string, opts Options) (*File, error) {
 		assignIDs(b, opts.NewID)
 	}
 	raw := marshal(doc)
-	version, err := notes.ValidateDocument(raw)
+	version, err := notedoc.ValidateDocument(raw)
 	if err != nil {
 		f.makeReadOnly(opts)
 		return f, nil

@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/grejojoby/mindmax/internal/notedoc"
 	"github.com/yuin/goldmark/ast"
 )
 
@@ -107,7 +107,7 @@ func (p *bp) decision(v *ast.Blockquote, para *ast.Paragraph, kind, rest string,
 	}
 	attrs := map[string]any{"kind": kind}
 	if rest != "" {
-		if !notes.ValidTaskDue(rest) {
+		if !notedoc.ValidTaskDue(rest) {
 			return nil, errSource
 		}
 		attrs["date"] = rest

@@ -74,6 +74,6 @@ export function stepHistory(h: NoteHistory, delta: -1 | 1): { history: NoteHisto
 
 /** Commands the Mac app's menus and Dock run through window.mindmaxCommand (UI refresh 13); the IDs
  * must match apps/macos/Sources/MindmaxCore/MenuCommand.swift. */
-export const NATIVE_COMMANDS = ['palette', 'new-note', 'today', 'sidebar', 'back', 'forward', 'home', 'shortcuts',
+export const NATIVE_COMMANDS = ['save', 'palette', 'new-note', 'today', 'sidebar', 'back', 'forward', 'home', 'shortcuts',
   'theme-light', 'theme-dark', 'theme-system', 'go-tasks', 'go-settings', 'new-meeting'] as const;
 export type NativeCommand = typeof NATIVE_COMMANDS[number];

@@ -283,6 +283,7 @@ export function App() {
           </form>
         </>}
         <footer className="project-links">
+          {'showOpenFilePicker' in window && <a href="/markdown.html" target="_blank" rel="noreferrer">Open Markdown file</a>}
           <a href={sourceURL} target="_blank" rel="noreferrer">Source code</a>
           <a href={projectURL + "/blob/main/CONTRIBUTING.md"} target="_blank" rel="noreferrer">Contribute</a>
         </footer>

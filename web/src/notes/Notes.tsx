@@ -1680,7 +1680,7 @@ export function Notes({
   shortcutRef.current = shortcutActions;
   // The Mac app's menus and Dock run these (UI refresh 13); they never reach the page from anywhere else.
   const nativeActions: Record<NativeCommand, (() => void) | undefined> = {
-    palette: shortcutActions.palette, "new-note": shortcutActions["new-note"], today: shortcutActions.today, sidebar: shortcutActions.sidebar,
+    save: shortcutActions.save, palette: shortcutActions.palette, "new-note": shortcutActions["new-note"], today: shortcutActions.today, sidebar: shortcutActions.sidebar,
     back: shortcutActions.back, forward: shortcutActions.forward, home: shortcutActions.home, shortcuts: shortcutActions.shortcuts,
     "theme-light": () => setTheme("light"), "theme-dark": () => setTheme("dark"), "theme-system": () => setTheme("system"),
     "go-tasks": remoteBlocked && !deviceTasksReady ? undefined : () => showArea("tasks"),
@@ -1811,7 +1811,7 @@ export function Notes({
             </nav>
             <div className="settings-content">
               <LoadBoundary what="Settings"><Suspense fallback={<p role="status">Loading settings…</p>}>
-                <section id="settings-general"><StartSettings userId={userId} workspaceId={workspaceId} /><JournalTemplateSetting userId={userId} workspaceId={workspaceId} load={loadTemplates} /><p><a href={sourceURL} target="_blank" rel="noreferrer">Mindmax source code</a></p></section>
+                <section id="settings-general"><StartSettings userId={userId} workspaceId={workspaceId} /><JournalTemplateSetting userId={userId} workspaceId={workspaceId} load={loadTemplates} />{'showOpenFilePicker' in window && <p><a href="/markdown.html" target="_blank" rel="noreferrer">Open Markdown file</a></p>}<p><a href={sourceURL} target="_blank" rel="noreferrer">Mindmax source code</a></p></section>
                 <section id="settings-appearance"><AppearanceSettings /></section>
                 <section id="settings-projects"><ProjectsSettings offline={localMode} local={localMode ? localProjects : undefined} onChanged={() => { setProjectsRevision(v => v + 1); setNavigationRevision(v => v + 1); }} /></section>
                 <section id="settings-ai"><AiSettings api={settingsApi} /></section>

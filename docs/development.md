@@ -36,6 +36,9 @@ packages through the configured registry. Project npm settings keep future lockf
 writes portable and disable install scripts. A tracked empty `web/dist/.gitkeep` lets Go packages
 compile on a clean checkout; an executable compiled before the web build refuses
 to serve rather than presenting a blank page. Rebuild the binary after web edits.
+The full build also bundles the Go WebAssembly converter for standalone Markdown.
+When using Vite in development, run the built server on port 9766 to serve the
+converter and its JavaScript runtime.
 
 Web dependency versions are pinned in `web/package.json` and its lockfile.
 The welcome screen makes no requests to remote fonts, analytics, or AI providers.

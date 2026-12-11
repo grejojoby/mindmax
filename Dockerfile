@@ -5,7 +5,7 @@ COPY web/package.json web/package-lock.json ./
 ARG NPM_REGISTRY=https://registry.npmjs.org
 RUN node -e 'const u = new URL(process.env.NPM_REGISTRY); if (!["https:", "http:"].includes(u.protocol) || u.username || u.password || u.search || u.hash) process.exit(1)' \
     && npm ci --ignore-scripts --registry="$NPM_REGISTRY"
-COPY web/index.html web/tsconfig.json web/vite.config.ts ./
+COPY web/index.html web/markdown.html web/tsconfig.json web/vite.config.ts ./
 COPY web/src ./src
 COPY web/scripts ./scripts
 ARG MINDMAX_SOURCE_URL=
@@ -21,6 +21,8 @@ COPY internal ./internal
 COPY db ./db
 COPY web/embed.go ./web/embed.go
 COPY --from=web-build /src/web/dist ./web/dist
+COPY scripts/build-markdown-codec.sh ./scripts/build-markdown-codec.sh
+RUN GO_BINARY=/usr/local/go/bin/go sh scripts/build-markdown-codec.sh
 RUN mkdir /data && chown 65532:65532 /data
 ARG TARGETOS
 ARG TARGETARCH

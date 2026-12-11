@@ -15,7 +15,7 @@ struct MindmaxMacApp: App {
         }
         // UI refresh 13: the web sidebar runs under the traffic lights; native menus own the shortcuts.
         .windowStyle(.hiddenTitleBar)
-        .commands { MindmaxCommands(model: model) }
+        .commands { MindmaxCommands(model: model, documents: delegate.documents) }
         Settings { SettingsView(settings: model.settings, model: model) }
     }
 }
@@ -23,9 +23,19 @@ struct MindmaxMacApp: App {
 /// File, View and Go menus bound to the web app's own commands (keys match web/src/keys/keymap.ts).
 struct MindmaxCommands: Commands {
     let model: AppModel
+    let documents: MarkdownWindows
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
+            Button("Open…") { documents.chooseFile() }.keyboardShortcut("o")
+            Button("Save") {
+                if let view = documents.activeView {
+                    view.evaluateJavaScript("window.dispatchEvent(new Event('mindmax-save-markdown'))")
+                } else {
+                    model.run(.save)
+                }
+            }.keyboardShortcut("s")
+            Divider()
             Button("New Note") { model.run(.newNote) }.keyboardShortcut("n")
             Button("New Meeting") { model.run(.newMeeting) }
             Button("Today's Note") { model.run(.today) }.keyboardShortcut("j", modifiers: [.command, .shift])
@@ -34,7 +44,7 @@ struct MindmaxCommands: Commands {
         }
         // ⇧⌘V pastes text without formatting (the system's own item is ⌥⇧⌘V). WKWebView implements pasteAsPlainText:.
         CommandGroup(after: .pasteboard) {
-            Button("Paste as Plain Text") { model.pasteAsPlainText() }
+            Button("Paste as Plain Text") { model.pasteAsPlainText(in: documents.activeView) }
                 .keyboardShortcut("v", modifiers: [.command, .shift])
         }
         CommandGroup(before: .sidebar) {
@@ -60,8 +70,16 @@ struct MindmaxCommands: Commands {
 }
 
 /// The Dock menu: New Note and Today's Note.
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: AppModel?
+    let documents = MarkdownWindows()
+
+    func application(_ application: NSApplication, open urls: [URL]) { documents.open(urls) }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        documents.canQuit() ? .terminateNow : .terminateCancel
+    }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
@@ -69,6 +87,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Today's Note", action: #selector(today), keyEquivalent: "").target = self
         return menu
     }
-    @objc private func newNote() { MainActor.assumeIsolated { model?.run(.newNote) } }
-    @objc private func today() { MainActor.assumeIsolated { model?.run(.today) } }
+    @objc private func newNote() { model?.run(.newNote) }
+    @objc private func today() { model?.run(.today) }
 }

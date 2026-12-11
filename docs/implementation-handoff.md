@@ -41,7 +41,7 @@ Users trust their server with readable data. External AI must be explicitly enab
 end-to-end encryption against the server is not a v1 promise. Preserve data ownership,
 account boundaries, and transparent disclosure of what is sent to providers.
 
-## Resume here (10 December 2026)
+## Resume here (11 December 2026)
 
 For a coding agent picking up mid-stream. Check Git status before starting.
 
@@ -75,7 +75,12 @@ For a coding agent picking up mid-stream. Check Git status before starting.
   Markdown paste uses the browser reader and explicit plain paste keeps the syntax literal. Each conversion
   can be undone in one step. Verified in Chromium and WKWebView, including Hindi marked-text composition.
   See the [storyboard](design/markdown-shortcuts-storyboard.md) and [verification](evaluations/markdown-shortcuts.md).
-- **Next:** F7 open arbitrary Markdown in place on Mac, or F8 whole-folder ZIP export. F7 needs a storyboard.
+- **Built: F7**, standalone Markdown editing in place. The Mac app opens local files in a bundled editor
+  without a server. Chromium opens one browser-selected file in a separate editor. Both use the same Go
+  converter via WebAssembly, preserve the original bytes of untouched Markdown and keep the draft when
+  an external save conflicts. See the [storyboard](design/open-markdown-storyboard.md) and
+  [verification](evaluations/open-markdown.md) for the remaining macOS qualification.
+- **Next:** F8 whole-folder ZIP export.
 - **Public development:** AGPL-3.0-only is the current [license decision](decisions/0013-open-source-publication.md).
   Use [CONTRIBUTING.md](../CONTRIBUTING.md) for public contributions.
 - **Deploys:** every push to `main` is tested and installed on the owner's Mac (the app in `/Applications` and the

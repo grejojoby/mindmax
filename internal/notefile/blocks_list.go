@@ -3,7 +3,7 @@ package notefile
 import (
 	"regexp"
 
-	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/grejojoby/mindmax/internal/notedoc"
 	"github.com/yuin/goldmark/ast"
 	extast "github.com/yuin/goldmark/extension/ast"
 )
@@ -80,7 +80,7 @@ func (p *bp) item(li ast.Node, task bool) (*node, error) {
 				ok := true
 				for _, m := range fieldRe.FindAllStringSubmatch(line[loc[0]:], -1) {
 					val := unescapeText(m[2])
-					if _, dup := vals[m[1]]; dup || (m[1] == "owner" && !notes.ValidTaskOwner(val)) || (m[1] == "due" && !notes.ValidTaskDue(val)) {
+					if _, dup := vals[m[1]]; dup || (m[1] == "owner" && !notedoc.ValidTaskOwner(val)) || (m[1] == "due" && !notedoc.ValidTaskDue(val)) {
 						ok = false
 					}
 					vals[m[1]] = val

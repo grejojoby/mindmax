@@ -10,6 +10,7 @@ if [ ! -x "$go_binary" ]; then
 fi
 npm --prefix web ci --ignore-scripts
 npm --prefix web run build
+GO_BINARY="$go_binary" sh scripts/build-markdown-codec.sh
 mkdir -p dist
 "$go_binary" build -trimpath -o dist/mindmax ./cmd/mindmax
 printf '%s\n' 'Built dist/mindmax with embedded web assets.'

@@ -73,6 +73,19 @@ func (f *File) Write(meta Meta, doc json.RawMessage, opts Options) ([]byte, erro
 			byID[u.id] = i
 		}
 	}
+	sameSlots := opts.PreserveSpacing
+	slotCount := 0
+	for _, block := range root.Content {
+		if isEmptyPara(block) {
+			continue
+		}
+		id, _ := block.Attrs["id"].(string)
+		if index, ok := byID[id]; ok && index != slotCount {
+			sameSlots = false
+		}
+		slotCount++
+	}
+	sameSlots = sameSlots && slotCount == len(f.units)
 	w := &bw{opts: &opts}
 	var fmText string
 	if f.fm != nil {
@@ -85,10 +98,12 @@ func (f *File) Write(meta Meta, doc json.RawMessage, opts Options) ([]byte, erro
 	first, any := true, false
 	lastUnit := -2
 	firstGen := false
+	slot := -1
 	for _, n := range root.Content {
 		if isEmptyPara(n) {
 			continue
 		}
+		slot++
 		id, _ := n.Attrs["id"].(string)
 		k, ok := byID[id]
 		value := canonJSON(marshal(n))
@@ -99,6 +114,12 @@ func (f *File) Write(meta Meta, doc json.RawMessage, opts Options) ([]byte, erro
 				k = matches[0]
 				byValue[value] = matches[1:]
 			}
+		}
+		span := -1
+		if ok && (opts.PreserveSpacing || f.units[k].canon == value) {
+			span = k
+		} else if sameSlots {
+			span = slot
 		}
 		if ok && f.units[k].canon != value {
 			ok = false
@@ -115,25 +136,21 @@ func (f *File) Write(meta Meta, doc json.RawMessage, opts Options) ([]byte, erro
 		switch {
 		case first:
 			lead := ""
-			if ok && k == 0 {
+			if span == 0 {
 				lead = f.body[:f.units[0].start]
 			}
 			if lead == "" && fmText != "" {
 				lead = "\n"
 			}
 			body.WriteString(lead)
-		case ok && prev >= 0 && k == prev+1:
-			body.WriteString(f.body[f.units[prev].end:f.units[k].start])
+		case prev >= 0 && span == prev+1:
+			body.WriteString(f.body[f.units[prev].end:f.units[span].start])
 		default:
 			body.WriteString("\n\n")
 		}
 		body.WriteString(text)
 		first, any = false, true
-		if ok {
-			prev = k
-		} else {
-			prev = -2
-		}
+		prev = span
 		lastUnit = prev
 	}
 	switch {

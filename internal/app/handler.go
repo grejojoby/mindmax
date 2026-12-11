@@ -29,7 +29,11 @@ func NewHandler(assets fs.FS, ready func(context.Context) error, api ...http.Han
 		return nil, fmt.Errorf("application index.html is empty")
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
+		policy := contentSecurityPolicy
+		if r.URL.Path == "/markdown.html" {
+			policy = strings.Replace(policy, "script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", 1)
+		}
+		w.Header().Set("Content-Security-Policy", policy)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 
@@ -85,7 +89,8 @@ func NewHandler(assets fs.FS, ready func(context.Context) error, api ...http.Han
 			data = asset
 		}
 		w.Header().Set("Content-Type", contentType)
-		if path.Ext(name) == ".html" || name == "sw.js" {
+		if path.Ext(name) == ".html" || name == "sw.js" ||
+			name == "assets/markdown-wasm.js" || name == "assets/markdown-codec.wasm" {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
@@ -125,6 +130,8 @@ func assetContentType(name string) string {
 		return "text/html; charset=utf-8"
 	case ".css":
 		return "text/css; charset=utf-8"
+	case ".wasm":
+		return "application/wasm"
 	case ".js", ".mjs":
 		return "text/javascript; charset=utf-8"
 	case ".svg":

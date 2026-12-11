@@ -118,6 +118,22 @@ Press **⌘Z** on macOS or **Ctrl+Z** on other platforms to get the marker back.
 Paste Markdown from a text editor to keep its headings, lists, tables, code and
 links. Use **⇧⌘V** or **Ctrl+Shift+V** to paste the literal text.
 
+## Edit a local Markdown file
+
+On macOS, choose **File → Open** or use **Open With → Mindmax** on a
+`.md` file in Finder. The file opens in its own editor window. In Chromium,
+choose **Open Markdown file…** on the sign-in page or in Settings.
+
+Select **Save** or press **⌘S** on macOS or **Ctrl+S** in Chromium to write
+the edits to the file you opened. Mindmax preserves front matter and the
+Markdown source of untouched blocks. Files it cannot safely rewrite open
+read-only.
+
+A change on disk refreshes an editor with no unsaved changes. When you
+have a draft, **Save draft copy…** keeps it in a separate file, and
+**Open disk version…** lets you review the current file after confirming
+that you want to discard the draft in the window.
+
 ## History and trash
 
 Choose **History** from the saved note's menu. Pick an earlier version and compare

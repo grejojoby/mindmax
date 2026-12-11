@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import MindmaxCore
 import Observation
+import WebKit
 
 @MainActor @Observable
 final class AppModel {
@@ -22,9 +23,9 @@ final class AppModel {
         bridge.webView?.evaluateJavaScript(command.script)
     }
 
-    func pasteAsPlainText() {
+    func pasteAsPlainText(in document: WKWebView? = nil) {
         let action = Selector(("pasteAsPlainText:"))
-        guard let view = bridge.webView, view.window?.isKeyWindow == true else {
+        guard let view = document ?? bridge.webView, view.window?.isKeyWindow == true else {
             NSApp.sendAction(action, to: nil, from: nil)
             return
         }

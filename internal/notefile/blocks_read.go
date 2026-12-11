@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/grejojoby/mindmax/internal/notes"
+	"github.com/grejojoby/mindmax/internal/notedoc"
 	"github.com/yuin/goldmark/ast"
 	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
@@ -376,4 +376,4 @@ func meetingNode(body string) (*node, error) {
 	return &node{Type: "meetingBlock", Attrs: map[string]any{"meetingId": id}}, nil
 }
 
-var _ = notes.ValidTaskDue
+var _ = notedoc.ValidTaskDue

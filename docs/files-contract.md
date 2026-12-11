@@ -346,3 +346,28 @@ editor on web and macOS uses the existing block styles and keyboard controls.
   source can be preserved as Markdown source. Paste does not assign the
   existing note a new ID, attach files, or import meeting records. Relative
   links stay relative and unresolved wiki syntax stays literal.
+
+## 16. Standalone Markdown documents (F7)
+
+See the [storyboard](design/open-markdown-storyboard.md). Finder, Open With,
+Dock drops and File → Open open individual Markdown windows on the Mac.
+Chromium uses a browser-selected writable file handle. Safari and Firefox
+lack this in-place picker. The standalone editor runs on the client and uses
+the same F1 parser and span rewriter as the vault.
+
+- The opened file stays at its existing location. Editing its body leaves its
+  front matter, ID and unchanged block bytes intact. Opening a document or
+  saving unchanged content does not write. Folder settings, accounts,
+  attachments and meeting records are outside this document window.
+- Keep UTF-8 BOM and consistent line endings. Mixed line endings, invalid UTF-8,
+  oversized or unsupported documents, and unresolved Git merges open read-only
+  when the editor cannot preserve the source. Refuse a proposed save if its
+  generated blocks cannot be read back with their meaning intact.
+- Compare with the original bytes before publishing. On macOS, use a synced
+  sibling file and verify the displaced original as part of atomic replacement.
+  Chromium checks the handle again just before committing its staged write.
+  The browser API offers no atomic comparison with competing disk writers.
+- Refresh clean editors when the selected file changes. Keep a dirty draft
+  in the editor on conflict, removal or write failure. Allow saving a draft copy
+  and explicitly opening the disk version. Prompt before closing a dirty
+  window. File contents never go through a Mindmax server.

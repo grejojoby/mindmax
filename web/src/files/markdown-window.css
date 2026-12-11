@@ -1,0 +1,17 @@
+.markdown-start { max-width: 640px; margin: 64px auto; padding: 0 24px; }
+.notes-workspace.markdown-window { display: block; min-height: 100vh; color: var(--text); }
+.markdown-window-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--divider);
+}
+.markdown-window-header h1 { flex: 1 1 170px; font: inherit; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.markdown-window-header span { color: var(--secondary); font-size: 13px; }
+.notes-workspace .markdown-page { width: min(100%, 760px); margin: auto; padding: 28px 24px; }
+.markdown-conflict { border: 1px solid var(--divider); padding: 12px; margin-bottom: 20px; }
+.markdown-conflict p { margin: 0 0 10px; }
+.markdown-conflict button { margin: 0 8px 4px 0; }
+.markdown-read-only { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

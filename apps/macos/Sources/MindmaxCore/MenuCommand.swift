@@ -4,7 +4,7 @@ import Foundation
 /// `window.mindmaxCommand(id)`; each case's raw value is one of its command IDs (see
 /// web/src/keys/keymap.ts, `NATIVE_COMMANDS`). The keys match the web app's shortcuts.
 public enum MenuCommand: String, CaseIterable, Sendable {
-    case palette, newNote = "new-note", today, sidebar, back, forward, home, shortcuts
+    case save, palette, newNote = "new-note", today, sidebar, back, forward, home, shortcuts
     case themeLight = "theme-light", themeDark = "theme-dark", themeSystem = "theme-system"
     case tasks = "go-tasks", settings = "go-settings", newMeeting = "new-meeting"
 
