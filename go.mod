@@ -7,7 +7,7 @@ require (
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/yuin/goldmark v1.7.13
 	golang.org/x/sys v0.47.0
-	golang.org/x/text v0.29.0
+	golang.org/x/text v0.39.0
 	modernc.org/sqlite v1.58.0
 )
 
